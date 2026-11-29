@@ -71,6 +71,30 @@ class DraftStepsTest {
     }
 
     @Test
+    fun equipo_activado_sin_equipos_en_la_lista_no_cuenta() {
+        val r = resolveTeamSelection(teamEnabled = true, availableTeamIds = emptyList(), selectedTeamId = "t1")
+        assertFalse(r.active)
+        assertNull(r.teamId)
+    }
+
+    @Test
+    fun equipo_guardado_que_ya_no_esta_en_la_lista_se_trata_como_no_elegido() {
+        val r = resolveTeamSelection(true, listOf("t2"), "t1")
+        assertTrue(r.active)
+        assertNull(r.teamId)
+    }
+
+    @Test
+    fun equipo_valido_y_activado_se_conserva() {
+        assertEquals(TeamSelection(true, "t1"), resolveTeamSelection(true, listOf("t1", "t2"), "t1"))
+    }
+
+    @Test
+    fun equipo_desactivado_no_esta_activo_aunque_haya_equipos() {
+        assertFalse(resolveTeamSelection(false, listOf("t1"), "t1").active)
+    }
+
+    @Test
     fun cancha_no_tiene_anterior_y_review_no_tiene_siguiente() {
         assertNull(DraftStep.LINEUP.previous())
         assertNull(DraftStep.REVIEW.next())

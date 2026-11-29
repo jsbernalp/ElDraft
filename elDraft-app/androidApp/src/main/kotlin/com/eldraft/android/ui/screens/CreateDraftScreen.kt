@@ -98,6 +98,7 @@ import com.eldraft.domain.convocatory.MAX_SLOTS
 import com.eldraft.domain.convocatory.canAdvance
 import com.eldraft.domain.convocatory.canPublish
 import com.eldraft.domain.convocatory.isComplete
+import com.eldraft.domain.convocatory.resolveTeamSelection
 import com.eldraft.domain.team.TeamWindow
 import com.eldraft.domain.convocatory.defaultScheduledAt as sharedDefaultScheduledAt
 import com.eldraft.domain.convocatory.pickerMillisToLocalDate as sharedPickerMillisToLocalDate
@@ -294,8 +295,9 @@ fun CreateDraftScreen(
     // flags vuelven guardados, pero si la carga de equipos falla la sección se oculta
     // y un equipo "activado" bloquearía DETAILS sin forma de corregirlo. Un equipo
     // guardado que ya no está en la lista se trata como no elegido.
-    val teamActive = teamEnabled && teams.isNotEmpty()
-    val effectiveTeamId = selectedTeamId?.takeIf { id -> teams.any { it.id == id } }
+    val teamSelection = resolveTeamSelection(teamEnabled, teams.map { it.id }, selectedTeamId)
+    val teamActive = teamSelection.active
+    val effectiveTeamId = teamSelection.teamId
 
     // Lo mínimo del formulario con lo que shared decide la validez de cada paso.
     val now = LocalDateTime.now()
