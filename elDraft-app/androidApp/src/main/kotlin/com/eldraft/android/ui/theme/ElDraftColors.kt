@@ -22,6 +22,14 @@ data class ElDraftColors(
     val splashSteel: Color,
     /** Gris del tagline del splash. */
     val splashTagline: Color,
+    /** Césped de la cancha de alineación: franja clara y franja oscura (alternan a lo hondo). */
+    val pitchGrass: Color,
+    val pitchGrassAlt: Color,
+    /** Líneas de cal de la cancha (blanco con algo de transparencia sobre el césped). */
+    val pitchLine: Color,
+    /** Ficha de un puesto ya cubierto ("ya lo tengo") y su texto. El faltante usa `colorScheme.primary`. */
+    val lineupTokenCovered: Color,
+    val onLineupTokenCovered: Color,
 )
 
 /** Paleta clara de la app (modo claro siempre). */
@@ -32,6 +40,11 @@ fun defaultElDraftColors() = ElDraftColors(
     splashBackground = Color(0xFFFFFFFF),
     splashSteel = Color(0xFF1C1D20),
     splashTagline = Color(0xFF8A8B90),
+    pitchGrass = Color(0xFF2F8A4C),
+    pitchGrassAlt = Color(0xFF2A7D45),
+    pitchLine = Color(0xD1FFFFFF),
+    lineupTokenCovered = Color(0xFFF6F7F5),
+    onLineupTokenCovered = Color(0xFF1C1D20),
 )
 
 val LocalElDraftColors = staticCompositionLocalOf { defaultElDraftColors() }

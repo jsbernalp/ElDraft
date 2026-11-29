@@ -113,6 +113,7 @@
     <string name="create_section_date">📅  Fecha y hora</string>
     <string name="create_date_time_summary">%1$s · %2$s</string>
     <string name="create_time_error">La hora debe ser al menos 1 hora en el futuro</string>
+    <!-- create_section_match, create_match_summary y create_section_squad: sin uso en Android desde la cancha de alineación; se quitan al portar a iOS. -->
     <string name="create_section_match">⚽  Datos del partido</string>
     <string name="create_format_label">Formato</string>
     <string name="create_ambiente_label">Ambiente</string>
@@ -125,6 +126,52 @@
     <string name="create_conflict_title">Tienes un partido a esa hora</string>
     <string name="create_conflict_item">• %1$s%2$s</string>
     <string name="create_conflict_confirm">Crear y cancelar</string>
+    <!-- Cancha de alineación (Crear convocatoria) -->
+    <string name="create_section_lineup">⚽  Cancha</string>
+    <string name="create_lineup_formation_label">Formación</string>
+    <string name="create_lineup_team_size">%1$d por equipo</string>
+    <!-- Chip corto de formato: "F7" a partir del número de "Fútbol 7". -->
+    <string name="create_lineup_format_short">F%1$s</string>
+    <string name="create_lineup_help">Toca en la cancha los puestos que te faltan</string>
+    <string name="create_lineup_need_one">Necesitas al menos un puesto faltante.</string>
+    <string name="create_lineup_card_hint">Así se verá en la tarjeta de la convocatoria.</string>
+    <string name="create_lineup_missing">Me falta</string>
+    <string name="create_lineup_covered">Ya lo tengo</string>
+    <string name="create_lineup_all_missing">Faltan todos</string>
+    <string name="create_lineup_clear">Limpiar</string>
+    <string name="create_lineup_as_list">Ajustar como lista</string>
+    <string name="create_lineup_back_to_pitch">Volver a la cancha</string>
+    <!-- Resumen de la sección colapsada: "Fútbol 7 · 2-3-1 · 3 cupos" / "Fútbol 7 · 3 cupos · 2 posiciones". -->
+    <string name="create_lineup_summary_pitch">%1$s · %2$s · %3$s</string>
+    <string name="create_lineup_summary_list">%1$s · %2$s</string>
+    <!-- Etiqueta corta de la ficha, por posición de DomainCatalogs.POSITIONS. -->
+    <string name="create_lineup_short_goalkeeper">ARQ</string>
+    <string name="create_lineup_short_defender">DEF</string>
+    <string name="create_lineup_short_midfielder">MED</string>
+    <string name="create_lineup_short_forward">DEL</string>
+    <string name="create_lineup_short_winger">EXT</string>
+    <plurals name="create_lineup_count_goalkeeper">
+        <item quantity="one">%d Arquero</item>
+        <item quantity="other">%d Arqueros</item>
+    </plurals>
+    <plurals name="create_lineup_count_defender">
+        <item quantity="one">%d Defensa</item>
+        <item quantity="other">%d Defensas</item>
+    </plurals>
+    <plurals name="create_lineup_count_midfielder">
+        <item quantity="one">%d Mediocampista</item>
+        <item quantity="other">%d Mediocampistas</item>
+    </plurals>
+    <plurals name="create_lineup_count_forward">
+        <item quantity="one">%d Delantero</item>
+        <item quantity="other">%d Delanteros</item>
+    </plurals>
+    <plurals name="create_lineup_count_winger">
+        <item quantity="one">%d Extremo</item>
+        <item quantity="other">%d Extremos</item>
+    </plurals>
+    <string name="create_section_extras">💰  Ambiente y cuota</string>
+    <string name="create_extras_summary">%1$s · $%2$s</string>
     <string name="action_back_short">Volver</string>
     <string name="action_accept">Aceptar</string>
 
