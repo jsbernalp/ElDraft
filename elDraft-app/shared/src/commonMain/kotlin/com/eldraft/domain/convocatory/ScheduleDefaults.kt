@@ -11,6 +11,7 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 
 /** Hora habitual de partido y anticipación mínima para publicar uno. */
 private const val DEFAULT_MATCH_HOUR = 19
@@ -27,6 +28,49 @@ private fun LocalDateTime.plusOneDay(): LocalDateTime =
     LocalDateTime(date.plus(1, DateTimeUnit.DAY), time)
 
 private fun LocalDateTime.truncatedToHour(): LocalDateTime = LocalDateTime(date, LocalTime(hour, 0))
+
+/** Regla estricta: el partido debe ser posterior a [now] + [MIN_HOURS_AHEAD]. */
+fun isSchedulable(scheduledAt: LocalDateTime, now: LocalDateTime): Boolean =
+    scheduledAt > now.plusHours(MIN_HOURS_AHEAD)
+
+/**
+ * Primer minuto exacto (segundos y nanos en 0) que cumple [isSchedulable]:
+ * now + [MIN_HOURS_AHEAD] truncado al minuto, más un minuto (estricto a propósito).
+ */
+fun earliestSchedulable(now: LocalDateTime): LocalDateTime {
+    val limit = now.plusHours(MIN_HOURS_AHEAD)
+    val minute = LocalDateTime(limit.date, LocalTime(limit.hour, limit.minute))
+    return minute.toInstant(TimeZone.UTC).plus(1.minutes).toLocalDateTime(TimeZone.UTC)
+}
+
+/** Horas habituales de partido que ofrece el selector: 6, 7 (la por defecto), 8, 9 y 10 p.m. */
+val HOUR_PRESETS: List<LocalTime> = listOf(DEFAULT_MATCH_HOUR - 1, DEFAULT_MATCH_HOUR, DEFAULT_MATCH_HOUR + 1, DEFAULT_MATCH_HOUR + 2, DEFAULT_MATCH_HOUR + 3)
+    .map { LocalTime(it, 0) }
+
+/** Horas preset que todavía cumplen [isSchedulable] en [date]. */
+fun availableHours(date: LocalDate, now: LocalDateTime): List<LocalTime> =
+    HOUR_PRESETS.filter { isSchedulable(LocalDateTime(date, it), now) }
+
+/**
+ * [count] días desde hoy. Hoy se omite cuando ya no admite ninguna hora: ni
+ * siquiera las 23:59 cumplirían [isSchedulable]; entonces arranca en mañana.
+ */
+fun upcomingDays(now: LocalDateTime, count: Int = 14): List<LocalDate> {
+    val todayUsable = isSchedulable(LocalDateTime(now.date, LocalTime(23, 59)), now)
+    val start = if (todayUsable) now.date else now.date.plus(1, DateTimeUnit.DAY)
+    return List(count) { start.plus(it, DateTimeUnit.DAY) }
+}
+
+/**
+ * Cambia el día conservando la hora actual si sigue valiendo; si no, la primera
+ * hora preset válida de ese día; y si no hay ninguna, [earliestSchedulable].
+ */
+fun withDate(current: LocalDateTime, date: LocalDate, now: LocalDateTime): LocalDateTime {
+    val kept = LocalDateTime(date, current.time)
+    if (isSchedulable(kept, now)) return kept
+    val preset = availableHours(date, now).firstOrNull() ?: return earliestSchedulable(now)
+    return LocalDateTime(date, preset)
+}
 
 /**
  * Fecha/hora sugerida al abrir el formulario, en tres escalones:

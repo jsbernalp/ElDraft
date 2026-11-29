@@ -2,13 +2,9 @@ package com.eldraft.android.ui.map
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,17 +22,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.eldraft.android.R
 import com.eldraft.android.ui.components.floatingTabBarInset
+import com.eldraft.android.ui.components.ConvocatoryCardContent
 import com.eldraft.android.ui.components.EmptyState
-import com.eldraft.android.ui.components.IconFee
-import com.eldraft.android.ui.components.IconGroups
-import com.eldraft.android.ui.components.IconPlace
 import com.eldraft.android.ui.components.LoadingState
-import com.eldraft.android.ui.components.MetaItem
-import com.eldraft.android.ui.components.ScheduleBanner
-import com.eldraft.android.ui.components.formatFee
 import com.eldraft.android.ui.theme.ElDraftTheme
 import com.eldraft.data.models.Convocatory
-import com.eldraft.domain.convocatory.displaySlots
 
 /**
  * Vista de lista de "Buscar Cupo": las mismas convocatorias del mapa, pero como
@@ -128,53 +118,11 @@ private fun ConvocatoryListCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = ElDraftTheme.elevation.card),
     ) {
-        Column(modifier = Modifier.padding(ElDraftTheme.spacing.lg)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                ScheduleBanner(convocatory.scheduledAt)
-                postulationStatus?.let { PostulationBadge(it) }
-            }
-            Spacer(Modifier.height(ElDraftTheme.spacing.sm))
-
-            Text(
-                convocatory.format.ifBlank { "Convocatoria" },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            convocatory.addressText?.takeIf { it.isNotBlank() }?.let { address ->
-                Spacer(Modifier.height(ElDraftTheme.spacing.xs2))
-                MetaItem(icon = IconPlace, text = address)
-            }
-
-            Spacer(Modifier.height(ElDraftTheme.spacing.md2))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.lg)) {
-                MetaItem(icon = IconGroups, text = "${convocatory.displaySlots()} cupos")
-                MetaItem(icon = IconFee, text = formatFee(convocatory.fee))
-                if (convocatory.ambiente.isNotBlank()) {
-                    MetaItem(icon = IconGroups, text = convocatory.ambiente)
-                }
-            }
-
-            // Desglose de posiciones requeridas como chips.
-            val positions = convocatory.positionSlots
-                .takeIf { it.isNotEmpty() }
-                ?.map { "${it.position} ×${it.slots}" }
-                ?: convocatory.positionRequired
-                    .takeIf { it.isNotBlank() }
-                    ?.let { listOf(it) }
-                    .orEmpty()
-            if (positions.isNotEmpty()) {
-                Spacer(Modifier.height(ElDraftTheme.spacing.md))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.sm), verticalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.sm)) {
-                    positions.forEach { PositionChip(it) }
-                }
-            }
-        }
+        ConvocatoryCardContent(
+            convocatory = convocatory,
+            modifier = Modifier.padding(ElDraftTheme.spacing.lg),
+            scheduleTrailing = { postulationStatus?.let { PostulationBadge(it) } },
+        )
     }
 }
 
@@ -206,22 +154,6 @@ private fun PostulationBadge(status: String) {
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = color,
-            modifier = Modifier.padding(horizontal = ElDraftTheme.spacing.md2, vertical = ElDraftTheme.spacing.xs),
-        )
-    }
-}
-
-@Composable
-private fun PositionChip(text: String) {
-    Surface(
-        shape = ElDraftTheme.shape.pill,
-        color = MaterialTheme.colorScheme.primary.copy(alpha = ElDraftTheme.alpha.containerSoft),
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = ElDraftTheme.spacing.md2, vertical = ElDraftTheme.spacing.xs),
         )
     }

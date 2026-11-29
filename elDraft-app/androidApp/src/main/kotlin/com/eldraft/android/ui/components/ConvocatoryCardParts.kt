@@ -14,10 +14,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.eldraft.android.R
 import com.eldraft.android.ui.theme.ElDraftTheme
+import com.eldraft.data.models.Convocatory
+import com.eldraft.domain.convocatory.displaySlots
 import com.eldraft.domain.match.MATCH_END_MINUTES
 import com.eldraft.domain.match.minutesSinceStart
 import java.time.LocalDateTime
@@ -128,6 +131,105 @@ fun MetaItem(icon: ImageVector, text: String, modifier: Modifier = Modifier) {
             text,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textSecondary),
+        )
+    }
+}
+
+/**
+ * Zonas de la tarjeta de convocatoria. El feed las pinta tal cual; el resumen del
+ * wizard las envuelve para que cada una lleve a su paso y marque lo inválido.
+ */
+enum class CardZone { SCHEDULE, FORMAT, ADDRESS, SLOTS, FEE, AMBIENTE, POSITIONS }
+
+/**
+ * Cuerpo de la tarjeta de convocatoria del feed ("Buscar cupo" en lista): hora,
+ * formato, dirección, cupos/cuota/ambiente y posiciones. [scheduleTrailing] va a la
+ * derecha de la hora (el estado de mi postulación en el feed). [zone] envuelve
+ * cada zona; por defecto no le hace nada.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ConvocatoryCardContent(
+    convocatory: Convocatory,
+    modifier: Modifier = Modifier,
+    scheduleTrailing: @Composable () -> Unit = {},
+    zone: @Composable (CardZone, @Composable () -> Unit) -> Unit = { _, content -> content() },
+) {
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            zone(CardZone.SCHEDULE) { ScheduleBanner(convocatory.scheduledAt) }
+            scheduleTrailing()
+        }
+        Spacer(Modifier.height(ElDraftTheme.spacing.sm))
+
+        zone(CardZone.FORMAT) {
+            Text(
+                convocatory.format.ifBlank { stringResource(R.string.map_marker_default) },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+
+        convocatory.addressText?.takeIf { it.isNotBlank() }?.let { address ->
+            Spacer(Modifier.height(ElDraftTheme.spacing.xs2))
+            zone(CardZone.ADDRESS) { MetaItem(icon = IconPlace, text = address) }
+        }
+
+        Spacer(Modifier.height(ElDraftTheme.spacing.md2))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.lg),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            zone(CardZone.SLOTS) {
+                val slots = convocatory.displaySlots()
+                MetaItem(icon = IconGroups, text = pluralStringResource(R.plurals.create_slots_count, slots, slots))
+            }
+            zone(CardZone.FEE) { MetaItem(icon = IconFee, text = formatFee(convocatory.fee)) }
+            if (convocatory.ambiente.isNotBlank()) {
+                zone(CardZone.AMBIENTE) { MetaItem(icon = IconGroups, text = convocatory.ambiente) }
+            }
+        }
+
+        // Desglose de posiciones requeridas como chips.
+        val positions = convocatory.positionSlots
+            .takeIf { it.isNotEmpty() }
+            ?.map { "${it.position} ×${it.slots}" }
+            ?: convocatory.positionRequired
+                .takeIf { it.isNotBlank() }
+                ?.let { listOf(it) }
+                .orEmpty()
+        if (positions.isNotEmpty()) {
+            Spacer(Modifier.height(ElDraftTheme.spacing.md))
+            zone(CardZone.POSITIONS) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.sm),
+                ) {
+                    positions.forEach { CardPositionChip(it) }
+                }
+            }
+        }
+    }
+}
+
+/** Pastilla de una posición requerida ("Defensa ×2"). */
+@Composable
+private fun CardPositionChip(text: String) {
+    Surface(
+        shape = ElDraftTheme.shape.pill,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = ElDraftTheme.alpha.containerSoft),
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = ElDraftTheme.spacing.md2, vertical = ElDraftTheme.spacing.xs),
         )
     }
 }

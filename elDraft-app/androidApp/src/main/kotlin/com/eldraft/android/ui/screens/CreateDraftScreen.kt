@@ -1,56 +1,103 @@
 package com.eldraft.android.ui.screens
 
-import com.eldraft.android.ui.theme.ElDraftTheme
-
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.eldraft.android.R
-import com.eldraft.android.ui.components.BackTopBar
-import com.eldraft.android.ui.components.CollapsibleFormSection
-import com.eldraft.android.ui.components.ScreenHeader
 import com.eldraft.android.ui.components.formatSchedule
-import com.eldraft.android.ui.components.LineupPitch
-import com.eldraft.android.ui.components.LocationPickerMap
-import com.eldraft.android.ui.components.lineupCountLabel
-import com.eldraft.android.ui.components.PlaceAutocompleteField
-import com.eldraft.android.ui.components.TeamPrioritySection
+import com.eldraft.android.ui.components.teamWindowLabel
 import com.eldraft.android.ui.draft.CreateDraftUiState
 import com.eldraft.android.ui.draft.CreateDraftViewModel
+import com.eldraft.android.ui.screens.createdraft.DetailsStep
+import com.eldraft.android.ui.screens.createdraft.LineupStep
+import com.eldraft.android.ui.screens.createdraft.TeamBadge
+import com.eldraft.android.ui.components.CardZone
+import com.eldraft.data.models.Convocatory
+import com.eldraft.android.ui.screens.createdraft.LocationStep
+import com.eldraft.android.ui.screens.createdraft.ReviewStep
+import com.eldraft.android.ui.theme.ElDraftTheme
 import com.eldraft.android.util.LOCATION_PERMISSIONS
 import com.eldraft.android.util.rememberLocationProvider
 import com.eldraft.data.models.CreateConvocatoryRequest
-import com.eldraft.data.models.DomainCatalogs.AMBIENTES
 import com.eldraft.data.models.DomainCatalogs.FORMATS
-import com.eldraft.data.models.DomainCatalogs.POSITIONS
 import com.eldraft.data.models.PositionSlot
-import com.eldraft.domain.convocatory.LineupSpot
+import com.eldraft.domain.convocatory.DraftInput
+import com.eldraft.domain.convocatory.DraftStep
 import com.eldraft.domain.convocatory.Lineups
-import com.eldraft.domain.convocatory.MIN_HOURS_AHEAD
+import com.eldraft.domain.convocatory.MAX_SLOTS
+import com.eldraft.domain.convocatory.canAdvance
+import com.eldraft.domain.convocatory.canPublish
+import com.eldraft.domain.convocatory.isComplete
 import com.eldraft.domain.team.TeamWindow
 import com.eldraft.domain.convocatory.defaultScheduledAt as sharedDefaultScheduledAt
 import com.eldraft.domain.convocatory.pickerMillisToLocalDate as sharedPickerMillisToLocalDate
@@ -61,14 +108,9 @@ import com.google.maps.android.compose.rememberCameraPositionState
 import org.koin.androidx.compose.koinViewModel
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.datetime.LocalDate as KLocalDate
 import kotlinx.datetime.LocalDateTime as KLocalDateTime
-
-/** Secciones plegables del formulario. NONE = todas colapsadas. */
-private enum class FormSectionId { LINEUP, LOCATION, DATE, EXTRAS, NONE }
 
 // Faltantes de la cancha como lista de índices: un Set de Kotlin no siempre es
 // Bundle-able, un ArrayList<Int> sí.
@@ -83,11 +125,18 @@ private val PositionSlotsSaver = listSaver<SnapshotStateList<PositionSlot>, Any>
         }
     },
 )
+
+// Paso actual del wizard, guardado por nombre.
+private val DraftStepSaver = Saver<DraftStep, String>(save = { it.name }, restore = { DraftStep.valueOf(it) })
+
+// Fecha/hora del partido como texto ISO (evita meter un Serializable en el Bundle).
+private val LocalDateTimeSaver = Saver<LocalDateTime, String>(
+    save = { it.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME) },
+    restore = { LocalDateTime.parse(it, DateTimeFormatter.ISO_LOCAL_DATE_TIME) },
+)
+
 // Centro por defecto: Medellín (se ajusta si hay ubicación seleccionada)
 private val DEFAULT_LOCATION = LatLng(6.2442, -75.5812)
-// Formatos legibles para mostrar la fecha/hora elegida.
-private val DATE_FMT = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale("es"))
-private val TIME_FMT = DateTimeFormatter.ofPattern("h:mm a", Locale("es"))
 
 // La lógica de agenda (defaultScheduledAt, toPickerMillis, pickerMillisToLocalDate)
 // vive en shared/domain/convocatory/ScheduleDefaults.kt sobre kotlinx-datetime, para
@@ -95,15 +144,15 @@ private val TIME_FMT = DateTimeFormatter.ofPattern("h:mm a", Locale("es"))
 // el DatePickerState de Material3 (millis UTC); estos wrappers solo convierten los
 // tipos en la frontera antes de delegar el cálculo.
 
-private fun LocalDateTime.toKotlinx(): KLocalDateTime =
+internal fun LocalDateTime.toKotlinx(): KLocalDateTime =
     KLocalDateTime(year, monthValue, dayOfMonth, hour, minute, second, nano)
 
-private fun KLocalDateTime.toJavaTime(): LocalDateTime =
+internal fun KLocalDateTime.toJavaTime(): LocalDateTime =
     LocalDateTime.of(year, monthNumber, dayOfMonth, hour, minute, second, nanosecond)
 
-private fun LocalDate.toKotlinx(): KLocalDate = KLocalDate(year, monthValue, dayOfMonth)
+internal fun LocalDate.toKotlinx(): KLocalDate = KLocalDate(year, monthValue, dayOfMonth)
 
-private fun KLocalDate.toJavaTime(): LocalDate = LocalDate.of(year, monthNumber, dayOfMonth)
+internal fun KLocalDate.toJavaTime(): LocalDate = LocalDate.of(year, monthNumber, dayOfMonth)
 
 internal fun defaultScheduledAt(now: LocalDateTime = LocalDateTime.now()): LocalDateTime =
     sharedDefaultScheduledAt(now.toKotlinx()).toJavaTime()
@@ -115,7 +164,23 @@ internal fun LocalDateTime.toPickerMillis(): Long = toLocalDate().toPickerMillis
 internal fun pickerMillisToLocalDate(millis: Long): LocalDate =
     sharedPickerMillisToLocalDate(millis).toJavaTime()
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Título de cada paso del wizard (el del encabezado). */
+@Composable
+private fun stepTitle(step: DraftStep): String = stringResource(
+    when (step) {
+        DraftStep.LINEUP -> R.string.create_section_lineup
+        DraftStep.LOCATION -> R.string.create_location_title
+        DraftStep.DETAILS -> R.string.create_section_details
+        DraftStep.REVIEW -> R.string.create_review_title
+    },
+)
+
+/**
+ * Crear convocatoria como wizard de 4 pasos (cancha → ubicación → detalles →
+ * resumen). Esta pantalla solo orquesta: guarda el estado del formulario, arma el
+ * [DraftInput] que shared usa para decidir si cada paso es válido, navega entre
+ * pasos y envía el request. Cada paso es un composable sin estado propio de dominio.
+ */
 @Composable
 fun CreateDraftScreen(
     onDraftCreated: () -> Unit,
@@ -125,11 +190,11 @@ fun CreateDraftScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val locationProvider = rememberLocationProvider(context)
 
     // --- Cancha de alineación: formato → formación → puestos que faltan ---
-    // Formato, formación y faltantes sobreviven a rotaciones (rememberSaveable); la
-    // lógica de formaciones, agrupado y remapeo vive en shared (Lineups).
+    // La lógica de formaciones, agrupado y remapeo vive en shared (Lineups).
     var format by rememberSaveable { mutableStateOf(FORMATS.first()) }
     val formations = Lineups.forFormat(format)
     var formationName by rememberSaveable { mutableStateOf(formations.firstOrNull()?.name.orEmpty()) }
@@ -138,48 +203,67 @@ fun CreateDraftScreen(
     var missing by rememberSaveable(stateSaver = MissingSaver) { mutableStateOf(emptySet<Int>()) }
     val lineupSlots = Lineups.toPositionSlots(spots, missing)
 
-    // Alternativa "Ajustar como lista" (para más de un equipo, hasta 30): la
+    // Alternativa "Ajustar como lista" (para más de un equipo, hasta MAX_SLOTS): la
     // posición (clave) y sus cupos, en el orden en que el organizador los agrega.
-    // Saveable como la cancha: al rotar en modo lista no se pierde la lista ni el modo.
     var listMode by rememberSaveable { mutableStateOf(false) }
     val positionSlots = rememberSaveable(saver = PositionSlotsSaver) { mutableStateListOf<PositionSlot>() }
     // Lo que se envía: la cancha o la lista, según el modo.
     val requestSlots = if (listMode) positionSlots.toList() else lineupSlots
     val totalSlots = requestSlots.sumOf { it.slots }
-    var fee by remember { mutableStateOf("0") }
-    var ambiente by remember { mutableStateOf("") }
-    var addressText by remember { mutableStateOf("") }
-    var selectedLocation by remember { mutableStateOf<LatLng?>(null) }
 
+    // Todo el formulario es saveable: rotar en cualquier paso conserva paso y datos.
+    // (LatLng es Parcelable, así que el autoSaver lo guarda sin Saver propio.)
+    var fee by rememberSaveable { mutableStateOf("0") }
+    var ambiente by rememberSaveable { mutableStateOf("") }
+    var addressText by rememberSaveable { mutableStateOf("") }
+    var selectedLocation by rememberSaveable { mutableStateOf<LatLng?>(null) }
     // Fecha/hora del partido. Por defecto: el próximo horario habitual (19:00).
-    var scheduledAt by remember { mutableStateOf(defaultScheduledAt()) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
+    var scheduledAt by rememberSaveable(stateSaver = LocalDateTimeSaver) { mutableStateOf(defaultScheduledAt()) }
 
-    // Estado de cámara hoisted: el buscador lo recentra al elegir una dirección.
-    // (this.position evita el shadowing con la variable local `position`.)
+    // "Avisar primero a mi equipo": opcional. La sección solo existe si hay algún
+    // equipo con miembros activos (el VM ya los filtra).
+    val teams by viewModel.teams.collectAsStateWithLifecycle()
+    var teamEnabled by rememberSaveable { mutableStateOf(false) }
+    var selectedTeamId by rememberSaveable { mutableStateOf<String?>(null) }
+    var teamWindow by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    // --- Wizard ---
+    var currentStep by rememberSaveable(stateSaver = DraftStepSaver) { mutableStateOf(DraftStep.LINEUP) }
+    // True tras saltar a un paso desde el resumen: el botón principal ofrece volver
+    // directo al resumen (si todo sigue válido) en vez de recorrer los pasos.
+    var editingFromReview by rememberSaveable { mutableStateOf(false) }
+
+    // Estado de cámara hoisted: el buscador lo recentra al elegir una dirección, y
+    // al vivir aquí el mapa conserva su encuadre al salir y volver al paso.
     val cameraPositionState = rememberCameraPositionState {
         this.position = CameraPosition.fromLatLngZoom(DEFAULT_LOCATION, 14f)
     }
 
-    // Centra el mapa en la ubicación actual del usuario al abrir el formulario
-    // (sin marcar el punto: el usuario igual elige la cancha tocando/buscando).
+    // Permiso de ubicación: se pide al llegar al paso de ubicación (no al abrir el
+    // formulario), una sola vez; si lo niega, el mapa sigue usable buscando/tocando.
     var hasLocationPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
                 PackageManager.PERMISSION_GRANTED,
         )
     }
-    var centeredOnUser by remember { mutableStateOf(false) }
+    var askedLocationPermission by rememberSaveable { mutableStateOf(false) }
+    var centeredOnUser by rememberSaveable { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result -> hasLocationPermission = result.values.any { it } }
 
-    LaunchedEffect(Unit) {
-        if (!hasLocationPermission) permissionLauncher.launch(LOCATION_PERMISSIONS)
+    LaunchedEffect(currentStep) {
+        if (currentStep == DraftStep.LOCATION && !hasLocationPermission && !askedLocationPermission) {
+            askedLocationPermission = true
+            permissionLauncher.launch(LOCATION_PERMISSIONS)
+        }
     }
+    // Centra el mapa en la ubicación actual del usuario en cuanto hay permiso (sin
+    // marcar el punto: el usuario igual elige la cancha tocando/buscando). No pisa
+    // una cancha ya elegida.
     LaunchedEffect(hasLocationPermission) {
-        if (centeredOnUser || !hasLocationPermission) return@LaunchedEffect
+        if (centeredOnUser || !hasLocationPermission || selectedLocation != null) return@LaunchedEffect
         locationProvider.current()?.let { here ->
             cameraPositionState.position = CameraPosition.fromLatLngZoom(here, 15f)
         }
@@ -197,12 +281,6 @@ fun CreateDraftScreen(
         }
     }
 
-    // "Avisar primero a mi equipo": opcional. La sección solo existe si hay algún
-    // equipo con miembros activos (el VM ya los filtra).
-    val teams by viewModel.teams.collectAsStateWithLifecycle()
-    var teamEnabled by remember { mutableStateOf(false) }
-    var selectedTeamId by remember { mutableStateOf<String?>(null) }
-    var teamWindow by remember { mutableStateOf<Int?>(null) }
     val windowOptions = TeamWindow.options(scheduledAt.toKotlinx(), LocalDateTime.now().toKotlinx())
     // Cambiar la fecha puede dejar sin cabida la ventana ya elegida: se descarta
     // en vez de dejar elegida una que el backend rechazaría con 400.
@@ -211,403 +289,279 @@ fun CreateDraftScreen(
             teamWindow = null
         }
     }
-    val teamReady = !teamEnabled || (selectedTeamId != null && teamWindow != null)
 
-    val isSaving = state is CreateDraftUiState.Saving
-    // La hora del partido debe ser al menos 1 hora en el futuro.
-    val minScheduledAt = LocalDateTime.now().plusHours(MIN_HOURS_AHEAD)
-    val scheduledAtValid = scheduledAt.isAfter(minScheduledAt)
-    val canSave = requestSlots.isNotEmpty() &&
-        totalSlots in 1..30 &&
-        selectedLocation != null &&
-        scheduledAtValid &&
-        teamReady &&
-        !isSaving
+    // Lo de equipo solo cuenta si la sección existe: tras recrear el proceso los
+    // flags vuelven guardados, pero si la carga de equipos falla la sección se oculta
+    // y un equipo "activado" bloquearía DETAILS sin forma de corregirlo. Un equipo
+    // guardado que ya no está en la lista se trata como no elegido.
+    val teamActive = teamEnabled && teams.isNotEmpty()
+    val effectiveTeamId = selectedTeamId?.takeIf { id -> teams.any { it.id == id } }
 
-    // --- Formulario por secciones plegables ---
-    // Fecha/hora arranca con un valor por defecto válido, así que NO debe marcarse
-    // completa hasta que el usuario lo confirme: este flag se activa al usar el picker.
-    var dateTouched by remember { mutableStateOf(false) }
-    // "Ambiente y cuota" se confirma manualmente (la cuota es opcional): no auto-completa.
-    var extrasConfirmed by remember { mutableStateOf(false) }
-
-    // Validez de cada sección (alimenta el check de "completada").
-    // La cancha está completa con al menos un cupo; Ubicación y Ambiente parten sin
-    // valor, así que su validez ya implica que el usuario interactuó.
-    val lineupComplete = requestSlots.isNotEmpty() && totalSlots in 1..30
-    val locationComplete = selectedLocation != null
-    val dateComplete = dateTouched && scheduledAtValid
-    val extrasComplete = extrasConfirmed && ambiente.isNotBlank()
-    val completedCount = listOf(lineupComplete, locationComplete, dateComplete, extrasComplete).count { it }
-
-    // Sección abierta actualmente (solo una a la vez). Empieza en la cancha.
-    var expandedSection by remember { mutableStateOf(FormSectionId.LINEUP) }
-
-    // Resumen que se muestra al colapsar cada sección.
-    val slotsText = pluralStringResource(R.plurals.create_slots_count, totalSlots, totalSlots)
-    val positionsText = pluralStringResource(R.plurals.create_positions_count, requestSlots.size, requestSlots.size)
-    val lineupSummary = when {
-        listMode -> stringResource(
-            R.string.create_lineup_summary_list, format,
-            stringResource(R.string.create_slots_summary, slotsText, positionsText),
-        )
-        else -> stringResource(R.string.create_lineup_summary_pitch, format, formation?.name.orEmpty(), slotsText)
-    }
-    val locationSummary = when {
-        addressText.isNotBlank() -> addressText
-        selectedLocation != null -> stringResource(R.string.create_location_summary_map)
-        else -> null
-    }
-    val dateSummary = stringResource(
-        R.string.create_date_time_summary, scheduledAt.format(DATE_FMT), scheduledAt.format(TIME_FMT),
+    // Lo mínimo del formulario con lo que shared decide la validez de cada paso.
+    val now = LocalDateTime.now()
+    val input = DraftInput(
+        slotCount = totalSlots,
+        hasPositions = requestSlots.isNotEmpty(),
+        hasLocation = selectedLocation != null,
+        scheduledAt = scheduledAt.toKotlinx(),
+        now = now.toKotlinx(),
+        ambiente = ambiente,
+        teamEnabled = teamActive,
+        selectedTeamId = effectiveTeamId,
+        teamWindow = teamWindow,
     )
-    val extrasSummary = if (ambiente.isBlank()) null
-        else stringResource(R.string.create_extras_summary, ambiente, fee.ifBlank { "0" })
+    val isSaving = state is CreateDraftUiState.Saving
+    val canSave = canPublish(input) && !isSaving
+    val backToReview = editingFromReview && currentStep != DraftStep.REVIEW && canPublish(input)
 
-    // Auto-avance: al completarse la sección abierta, colapsa y abre la siguiente
-    // que aún no esté completa. Si todas están completas, las colapsa todas.
-    fun advanceFrom(current: FormSectionId) {
-        val completeByOrder = listOf(
-            FormSectionId.LINEUP to lineupComplete,
-            FormSectionId.LOCATION to locationComplete,
-            FormSectionId.DATE to dateComplete,
-            FormSectionId.EXTRAS to extrasComplete,
-        )
-        val next = completeByOrder.firstOrNull { (id, complete) -> id != current && !complete }?.first
-        expandedSection = next ?: FormSectionId.NONE
+    fun goTo(step: DraftStep) {
+        focusManager.clearFocus()
+        // Cuota borrada en "Otra" al salir del paso: se envía 0, así que se guarda "0"
+        // y al volver queda marcado "Gratis" en vez de ningún chip.
+        if (fee.isBlank()) fee = "0"
+        if (step == DraftStep.REVIEW) editingFromReview = false
+        currentStep = step
     }
-    // Las secciones con un solo dato auto-avanzan al volverse completas. Cancha y
-    // Ambiente y cuota NO están aquí: se marcan varias cosas (o una opcional) y se
-    // confirman con su botón "Listo", que llama a advanceFrom directo (al re-editarlas
-    // ya están completas y un efecto no volvería a dispararse).
-    LaunchedEffect(locationComplete) { if (expandedSection == FormSectionId.LOCATION && locationComplete) advanceFrom(FormSectionId.LOCATION) }
-    LaunchedEffect(dateComplete) { if (expandedSection == FormSectionId.DATE && dateComplete) advanceFrom(FormSectionId.DATE) }
-
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0),
-        topBar = { BackTopBar(onBack = onBack) },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(padding)
-                .padding(horizontal = ElDraftTheme.spacing.xl)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            ScreenHeader(
-                title = stringResource(R.string.create_header_title),
-                subtitle = stringResource(R.string.create_header_subtitle),
+    // Atrás (sistema, flecha y Volver): mientras publica no hace nada, para no salir
+    // a medio envío; editando desde el resumen vuelve al resumen si todo sigue
+    // válido; si no, retrocede un paso, y en el primero sale del formulario.
+    fun goBack() {
+        if (isSaving) return
+        if (backToReview) {
+            goTo(DraftStep.REVIEW)
+            return
+        }
+        val previous = currentStep.previous()
+        if (previous != null) goTo(previous) else onBack()
+    }
+    fun goNext() {
+        if (backToReview) goTo(DraftStep.REVIEW) else currentStep.next()?.let(::goTo)
+    }
+    fun publish() {
+        val loc = selectedLocation ?: return
+        viewModel.create(
+            CreateConvocatoryRequest(
+                lat = loc.latitude,
+                lng = loc.longitude,
+                addressText = addressText.ifBlank { null },
+                positionSlots = requestSlots,
+                fee = fee.toDoubleOrNull() ?: 0.0,
+                format = format,
+                ambiente = ambiente,
+                scheduledAt = scheduledAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
+                teamId = if (teamActive) effectiveTeamId else null,
+                teamWindowMinutes = if (teamActive) teamWindow else null,
             )
+        )
+    }
 
-            Spacer(Modifier.height(ElDraftTheme.spacing.xl))
+    // Se intercepta también mientras publica (para tragarse el back) y al editar desde
+    // el resumen; en el primer paso, sin nada de eso, el back del sistema sale solo.
+    BackHandler(enabled = isSaving || backToReview || currentStep.previous() != null) { goBack() }
 
-            // Barra de progreso: cuántas secciones están completas.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LinearProgressIndicator(
-                    progress = { completedCount / 4f },
-                    modifier = Modifier.weight(1f).height(6.dp),
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+    // Resumen: la convocatoria tal como la verá el jugador en el feed, armada desde
+    // el formulario (solo para mostrar; no pasa por el ViewModel). Lo que falta se
+    // muestra con un texto de "falta" para que su zona exista y se pueda tocar.
+    val preview = Convocatory(
+        id = "",
+        organizerId = "",
+        lat = selectedLocation?.latitude ?: 0.0,
+        lng = selectedLocation?.longitude ?: 0.0,
+        addressText = when {
+            addressText.isNotBlank() -> addressText
+            selectedLocation != null -> stringResource(R.string.create_location_summary_map)
+            else -> stringResource(R.string.create_review_location_missing)
+        },
+        slotsNeeded = totalSlots,
+        positionRequired = "",
+        positionSlots = requestSlots,
+        fee = fee.toDoubleOrNull() ?: 0.0,
+        format = format,
+        ambiente = ambiente.ifBlank { stringResource(R.string.create_review_ambiente_missing) },
+        scheduledAt = scheduledAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
+    )
+    val lineupValid = isComplete(DraftStep.LINEUP, input)
+    val invalidZones = buildSet {
+        if (!lineupValid) addAll(listOf(CardZone.FORMAT, CardZone.SLOTS, CardZone.POSITIONS))
+        if (!input.hasLocation) add(CardZone.ADDRESS)
+        if (!input.scheduledAtValid) add(CardZone.SCHEDULE)
+        if (!input.ambienteReady) add(CardZone.AMBIENTE)
+    }
+    val teamBadge = if (!teamActive) null else TeamBadge(
+        text = teamWindow?.let { stringResource(R.string.create_review_team_label, teamWindowLabel(it)) }
+            ?: stringResource(R.string.create_review_team_incomplete),
+        valid = input.teamReady,
+    )
+
+    // Encabezado y barra flotan siempre encima del contenido (fuera del
+    // AnimatedContent, así no saltan al cambiar de paso). Cada uno aplica sus insets
+    // y se mide: su alto es el padding que reciben los pasos. Los inmersivos (Cancha,
+    // Ubicación) dibujan césped/mapa por debajo y solo lo usan para sus controles;
+    // los demás ponen su contenido entre ambos.
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    var headerHeight by remember { mutableIntStateOf(0) }
+    var barHeight by remember { mutableIntStateOf(0) }
+    val sideInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()
+    val contentPadding = PaddingValues(
+        start = sideInsets.calculateStartPadding(layoutDirection),
+        end = sideInsets.calculateEndPadding(layoutDirection),
+        top = with(density) { headerHeight.toDp() },
+        bottom = with(density) { barHeight.toDp() },
+    )
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        // Mientras encabezado y barra no estén medidos (primer frame, tras rotar) no se
+        // dibuja ningún paso: con padding 0 la cancha elegiría su modo con un alto que
+        // no es el real y saltaría de layout un frame después.
+        val chromeMeasured = headerHeight > 0 && barHeight > 0
+        if (chromeMeasured) AnimatedContent(
+            targetState = currentStep,
+            transitionSpec = {
+                // Adelante: el paso nuevo entra por la derecha; atrás, por la izquierda.
+                val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                (slideInHorizontally { width -> direction * width } + fadeIn()) togetherWith
+                    (slideOutHorizontally { width -> -direction * width } + fadeOut())
+            },
+            modifier = Modifier.fillMaxSize(),
+            label = "draftStep",
+        ) { step ->
+            // Pasos no inmersivos: su contenido va entre encabezado y barra.
+            val stepModifier = Modifier.fillMaxSize().padding(contentPadding)
+            when (step) {
+                DraftStep.LINEUP -> LineupStep(
+                    format = format,
+                    formations = formations.map { it.name },
+                    selectedFormation = formation?.name,
+                    spots = spots,
+                    missing = missing,
+                    lineupSlots = lineupSlots,
+                    total = totalSlots,
+                    listMode = listMode,
+                    positionSlots = positionSlots,
+                    contentPadding = contentPadding,
+                    onSelectFormat = { f ->
+                        if (f != format) {
+                            // Otro formato = otro tamaño de equipo: la cancha SIEMPRE se
+                            // reinicia (formación por defecto, sin faltantes), también en
+                            // modo lista. La lista no se toca.
+                            format = f
+                            formationName = Lineups.forFormat(f).firstOrNull()?.name.orEmpty()
+                            missing = emptySet()
+                        }
+                    },
+                    onSelectFormation = { name ->
+                        val next = formations.firstOrNull { it.name == name }
+                        if (next != null && next.name != formation?.name) {
+                            // Conserva cuántos faltan por posición en la nueva formación.
+                            missing = Lineups.remapMissing(spots, Lineups.spots(next), missing)
+                            formationName = next.name
+                        }
+                    },
+                    onToggleSpot = { i -> missing = if (i in missing) missing - i else missing + i },
+                    onAllMissing = { missing = spots.indices.toSet() },
+                    onClearMissing = { missing = emptySet() },
+                    onAsList = {
+                        // La lista arranca con lo que ya estaba marcado en la cancha.
+                        positionSlots.clear()
+                        positionSlots.addAll(lineupSlots)
+                        listMode = true
+                    },
+                    onBackToPitch = { listMode = false },
+                    onAddPosition = { pos -> positionSlots.add(PositionSlot(pos, 1)) },
+                    onRemovePosition = { idx -> positionSlots.removeAt(idx) },
+                    onChangeSlots = { idx, delta ->
+                        val current = positionSlots[idx]
+                        positionSlots[idx] = current.copy(slots = (current.slots + delta).coerceIn(1, MAX_SLOTS))
+                    },
+                    modifier = Modifier.fillMaxSize(),
                 )
-                Spacer(Modifier.width(ElDraftTheme.spacing.md))
-                Text(
-                    stringResource(R.string.create_progress, completedCount),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = ElDraftTheme.alpha.textTertiary),
-                )
-            }
-
-            Spacer(Modifier.height(ElDraftTheme.spacing.lg))
-
-            // Alterna la sección: si ya está abierta la colapsa, si no la abre
-            // (cerrando las demás, porque solo una está abierta a la vez).
-            val toggle: (FormSectionId) -> Unit = { id ->
-                expandedSection = if (expandedSection == id) FormSectionId.NONE else id
-            }
-
-            // --- Sección: Cancha (formato, formación y puestos que faltan) ---
-            CollapsibleFormSection(
-                title = stringResource(R.string.create_section_lineup),
-                expanded = expandedSection == FormSectionId.LINEUP,
-                isComplete = lineupComplete,
-                summary = lineupSummary,
-                onHeaderClick = { toggle(FormSectionId.LINEUP) },
-            ) {
-                ChipLabel(stringResource(R.string.create_format_label))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.xs2),
-                ) {
-                    FORMATS.forEach { f ->
-                        FilterChip(
-                            selected = format == f,
-                            onClick = {
-                                if (f != format) {
-                                    // Otro formato = otro tamaño de equipo: la cancha SIEMPRE se
-                                    // reinicia (formación por defecto, sin faltantes), también en
-                                    // modo lista. La lista no se toca.
-                                    format = f
-                                    formationName = Lineups.forFormat(f).firstOrNull()?.name.orEmpty()
-                                    missing = emptySet()
-                                }
-                            },
-                            label = { Text(stringResource(R.string.create_lineup_format_short, f.substringAfterLast(' '))) },
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(ElDraftTheme.spacing.md))
-
-                if (!listMode) {
-                    LineupEditor(
-                        formations = formations.map { it.name },
-                        selectedFormation = formation?.name,
-                        teamSize = spots.size,
-                        spots = spots,
-                        missing = missing,
-                        slots = lineupSlots,
-                        total = totalSlots,
-                        onSelectFormation = { name ->
-                            val next = formations.firstOrNull { it.name == name }
-                            if (next != null && next.name != formation?.name) {
-                                // Conserva cuántos faltan por posición en la nueva formación.
-                                missing = Lineups.remapMissing(spots, Lineups.spots(next), missing)
-                                formationName = next.name
-                            }
-                        },
-                        onToggle = { i -> missing = if (i in missing) missing - i else missing + i },
-                        onAllMissing = { missing = spots.indices.toSet() },
-                        onClear = { missing = emptySet() },
-                        onAsList = {
-                            // La lista arranca con lo que ya estaba marcado en la cancha.
-                            positionSlots.clear()
-                            positionSlots.addAll(lineupSlots)
-                            listMode = true
-                        },
-                    )
-                } else {
-                    PositionSlotsEditor(
-                        positionSlots = positionSlots,
-                        total = totalSlots,
-                        onAdd = { pos -> positionSlots.add(PositionSlot(pos, 1)) },
-                        onRemove = { idx -> positionSlots.removeAt(idx) },
-                        onChangeSlots = { idx, delta ->
-                            val current = positionSlots[idx]
-                            val next = (current.slots + delta).coerceIn(1, 30)
-                            positionSlots[idx] = current.copy(slots = next)
-                        },
-                    )
-                    // Al volver se ve la cancha tal como está: la de antes de pasar a la
-                    // lista, o la reiniciada si se cambió de formato en modo lista. Lo
-                    // editado en la lista no se lleva a la cancha (más de un equipo no cabe).
-                    TextButton(onClick = { listMode = false }) {
-                        Text(stringResource(R.string.create_lineup_back_to_pitch))
-                    }
-                }
-
-                Spacer(Modifier.height(ElDraftTheme.spacing.md))
-                Button(
-                    onClick = { advanceFrom(FormSectionId.LINEUP) },
-                    enabled = lineupComplete,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.create_squad_done)) }
-            }
-
-            Spacer(Modifier.height(ElDraftTheme.spacing.md))
-
-            // --- Sección: Ubicación ---
-            CollapsibleFormSection(
-                title = stringResource(R.string.create_location_title),
-                expanded = expandedSection == FormSectionId.LOCATION,
-                isComplete = locationComplete,
-                summary = locationSummary,
-                onHeaderClick = { toggle(FormSectionId.LOCATION) },
-            ) {
-                Text(
-                    if (selectedLocation == null) stringResource(R.string.create_location_placeholder)
-                    else stringResource(
-                        R.string.create_location_coords,
-                        "%.4f".format(selectedLocation!!.latitude),
-                        "%.4f".format(selectedLocation!!.longitude),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary),
-                )
-                Spacer(Modifier.height(ElDraftTheme.spacing.sm))
-
-                // Buscador de direcciones (Places Autocomplete): centra el mapa y
-                // coloca el marcador al elegir una sugerencia.
-                PlaceAutocompleteField(
+                DraftStep.LOCATION -> LocationStep(
+                    selectedLocation = selectedLocation,
+                    addressText = addressText,
+                    cameraPositionState = cameraPositionState,
+                    contentPadding = contentPadding,
                     onPlaceSelected = { selection ->
                         selectedLocation = selection.location
                         if (addressText.isBlank()) addressText = selection.description
-                        cameraPositionState.position =
-                            CameraPosition.fromLatLngZoom(selection.location, 16f)
+                        cameraPositionState.position = CameraPosition.fromLatLngZoom(selection.location, 16f)
                     },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Spacer(Modifier.height(ElDraftTheme.spacing.sm))
-                LocationPickerMap(
-                    cameraPositionState = cameraPositionState,
-                    selectedLocation = selectedLocation,
                     onLocationSelected = { selectedLocation = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(220.dp),
+                    onAddressChange = { addressText = it },
+                    modifier = Modifier.fillMaxSize(),
                 )
-
-                Spacer(Modifier.height(ElDraftTheme.spacing.md))
-
-                OutlinedTextField(
-                    value = addressText,
-                    onValueChange = { addressText = it },
-                    label = { Text(stringResource(R.string.create_reference_label)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            Spacer(Modifier.height(ElDraftTheme.spacing.md))
-
-            // --- Sección: Fecha y hora ---
-            CollapsibleFormSection(
-                title = stringResource(R.string.create_section_date),
-                expanded = expandedSection == FormSectionId.DATE,
-                isComplete = dateComplete,
-                summary = dateSummary,
-                onHeaderClick = { toggle(FormSectionId.DATE) },
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md)) {
-                    OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.weight(1f)) {
-                        Text(scheduledAt.format(DATE_FMT))
-                    }
-                    OutlinedButton(
-                        onClick = { showTimePicker = true },
-                        modifier = Modifier.weight(1f),
-                        colors = if (!scheduledAtValid) ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
-                        ) else ButtonDefaults.outlinedButtonColors(),
-                        border = if (!scheduledAtValid)
-                            androidx.compose.foundation.BorderStroke(ElDraftTheme.size.borderHairline, MaterialTheme.colorScheme.error)
-                        else null,
-                    ) {
-                        Text(scheduledAt.format(TIME_FMT))
-                    }
-                }
-                if (!scheduledAtValid) {
-                    Spacer(Modifier.height(ElDraftTheme.spacing.xs))
-                    Text(
-                        stringResource(R.string.create_time_error),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(ElDraftTheme.spacing.md))
-
-            // --- Sección: Ambiente y cuota ---
-            CollapsibleFormSection(
-                title = stringResource(R.string.create_section_extras),
-                expanded = expandedSection == FormSectionId.EXTRAS,
-                isComplete = extrasComplete,
-                summary = extrasSummary,
-                onHeaderClick = { toggle(FormSectionId.EXTRAS) },
-            ) {
-                Text(stringResource(R.string.create_ambiente_label), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                Spacer(Modifier.height(ElDraftTheme.spacing.sm))
-                Row {
-                    AMBIENTES.forEachIndexed { index, opcion ->
-                        if (index > 0) Spacer(Modifier.width(ElDraftTheme.spacing.sm))
-                        FilterChip(selected = ambiente == opcion, onClick = { ambiente = opcion }, label = { Text(opcion) })
-                    }
-                }
-
-                Spacer(Modifier.height(ElDraftTheme.spacing.lg))
-                OutlinedTextField(
-                    value = fee,
-                    // El campo arranca en "0" (gratis), así que escribir encima
-                    // dejaba "010000". Se quitan los ceros a la izquierda, pero un
-                    // "0" solo se conserva: es un valor válido, no un sobrante.
-                    onValueChange = { input ->
-                        if (input.all(Char::isDigit) && input.length <= 7) {
-                            fee = if (input.isEmpty()) "" else input.trimStart('0').ifEmpty { "0" }
-                        }
-                    },
-                    label = { Text(stringResource(R.string.create_fee_label)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Spacer(Modifier.height(ElDraftTheme.spacing.lg))
-                // La cuota es opcional, así que el usuario confirma manualmente que
-                // terminó esta sección (marca el check y colapsa).
-                Button(
-                    onClick = {
-                        extrasConfirmed = true
-                        // Colapsa/avanza directamente: no dependemos de un efecto, así
-                        // funciona también al re-editar una sección ya completada.
-                        advanceFrom(FormSectionId.EXTRAS)
-                    },
-                    enabled = ambiente.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.create_squad_done)) }
-            }
-
-            if (teams.isNotEmpty()) {
-                Spacer(Modifier.height(ElDraftTheme.spacing.lg))
-                TeamPrioritySection(
+                DraftStep.DETAILS -> DetailsStep(
+                    scheduledAt = scheduledAt,
+                    now = now,
+                    scheduledAtValid = input.scheduledAtValid,
+                    onScheduledAtChange = { scheduledAt = it },
+                    ambiente = ambiente,
+                    onAmbienteChange = { ambiente = it },
+                    fee = fee,
+                    onFeeChange = { fee = it },
                     teams = teams,
-                    enabled = teamEnabled,
-                    selectedTeamId = selectedTeamId,
-                    selectedWindow = teamWindow,
+                    teamEnabled = teamEnabled,
+                    selectedTeamId = effectiveTeamId,
+                    teamWindow = teamWindow,
                     windowOptions = windowOptions,
-                    onEnabledChange = { on ->
+                    onTeamEnabledChange = { on ->
                         teamEnabled = on
                         // Con un solo equipo no hay nada que elegir.
-                        if (on && selectedTeamId == null) selectedTeamId = teams.singleOrNull()?.id
+                        if (on && effectiveTeamId == null) selectedTeamId = teams.singleOrNull()?.id
                     },
                     onSelectTeam = { selectedTeamId = it },
                     onSelectWindow = { teamWindow = it },
+                    modifier = stepModifier,
+                )
+                DraftStep.REVIEW -> ReviewStep(
+                    preview = preview,
+                    invalidZones = invalidZones,
+                    teamBadge = teamBadge,
+                    onEdit = { target ->
+                        editingFromReview = true
+                        goTo(target)
+                    },
+                    modifier = stepModifier,
                 )
             }
-
-            Spacer(Modifier.height(ElDraftTheme.spacing.xl))
-
-            Button(
-                onClick = {
-                    val loc = selectedLocation ?: return@Button
-                    viewModel.create(
-                        CreateConvocatoryRequest(
-                            lat = loc.latitude,
-                            lng = loc.longitude,
-                            addressText = addressText.ifBlank { null },
-                            positionSlots = requestSlots,
-                            fee = fee.toDoubleOrNull() ?: 0.0,
-                            format = format,
-                            ambiente = ambiente,
-                            scheduledAt = scheduledAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
-                            teamId = if (teamEnabled) selectedTeamId else null,
-                            teamWindowMinutes = if (teamEnabled) teamWindow else null,
-                        )
-                    )
-                },
-                enabled = canSave,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(modifier = Modifier.size(ElDraftTheme.size.iconLg), strokeWidth = ElDraftTheme.size.stroke, color = MaterialTheme.colorScheme.onPrimary)
-                } else {
-                    Text(stringResource(R.string.create_publish))
-                }
-            }
-
-            Spacer(Modifier.height(ElDraftTheme.spacing.lg))
         }
+
+        WizardHeader(
+            step = currentStep,
+            title = stepTitle(currentStep),
+            backEnabled = !isSaving,
+            onBack = ::goBack,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .onSizeChanged { headerHeight = it.height },
+        )
+
+        WizardBottomBar(
+            showBack = currentStep.previous() != null || backToReview,
+            primaryLabel = when {
+                currentStep == DraftStep.REVIEW -> stringResource(R.string.create_publish)
+                backToReview -> stringResource(R.string.create_review_back_to_summary)
+                else -> stringResource(R.string.action_next)
+            },
+            primaryEnabled = if (currentStep == DraftStep.REVIEW) canSave else canAdvance(currentStep, input),
+            isSaving = isSaving,
+            onBack = ::goBack,
+            onPrimary = { if (currentStep == DraftStep.REVIEW) publish() else goNext() },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .onSizeChanged { barHeight = it.height },
+        )
+
+        SnackbarHost(
+            snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(contentPadding),
+        )
     }
 
     // Diálogo: la convocatoria choca con postulaciones del organizador. Si
@@ -643,268 +597,111 @@ fun CreateDraftScreen(
             },
         )
     }
+}
 
-    // --- Diálogos de selección de fecha/hora ---
-    if (showDatePicker) {
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = scheduledAt.toPickerMillis(),
-            selectableDates = object : SelectableDates {
-                // "Hoy" se calcula en la zona local del usuario; usar
-                // LocalDate.now(UTC) adelanta el día por la noche en zonas UTC-
-                // (p.ej. UTC-5) y rechazaría incorrectamente el día actual.
-                override fun isSelectableDate(utcTimeMillis: Long): Boolean =
-                    utcTimeMillis >= LocalDate.now(ZoneId.systemDefault()).toPickerMillis()
-            },
-        )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { millis ->
-                        val picked = pickerMillisToLocalDate(millis)
-                        val candidate = picked.atTime(scheduledAt.toLocalTime())
-                        val min = LocalDateTime.now().plusHours(MIN_HOURS_AHEAD)
-                            .withSecond(0).withNano(0)
-                        // Si al cambiar la fecha la hora queda inválida, ajustamos al mínimo.
-                        scheduledAt = if (candidate.isBefore(min)) min else candidate
-                    }
-                    dateTouched = true
-                    showDatePicker = false
-                }) { Text(stringResource(R.string.action_accept)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.action_cancel)) }
-            },
+/**
+ * Encabezado compacto del wizard, igual en todos los pasos: flecha atrás, título
+ * del paso y "N de [DraftStep.total]", y debajo la barra de progreso. Flota sobre el contenido con
+ * fondo de "cristal" y aplica él mismo el inset de la barra de estado (y los
+ * laterales), así el césped o el mapa pasan por detrás y los íconos del sistema
+ * quedan sobre una superficie clara.
+ */
+@Composable
+private fun WizardHeader(
+    step: DraftStep,
+    title: String,
+    backEnabled: Boolean,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val progress by animateFloatAsState(step.number / DraftStep.total.toFloat(), label = "draftProgress")
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = ElDraftTheme.alpha.glass),
+    ) {
+        Column(
+            Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(end = ElDraftTheme.spacing.lg, bottom = ElDraftTheme.spacing.sm),
         ) {
-            DatePicker(state = datePickerState)
-        }
-    }
-
-    if (showTimePicker) {
-        val timePickerState = rememberTimePickerState(
-            initialHour = scheduledAt.hour,
-            initialMinute = scheduledAt.minute,
-            is24Hour = false,
-        )
-        AlertDialog(
-            onDismissRequest = { showTimePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    val candidate = scheduledAt
-                        .withHour(timePickerState.hour)
-                        .withMinute(timePickerState.minute)
-                        .withSecond(0)
-                        .withNano(0)
-                    val min = LocalDateTime.now().plusHours(MIN_HOURS_AHEAD)
-                        .withSecond(0).withNano(0)
-                    // Si la fecha/hora elegida no cumple el mínimo, ajustamos al mínimo.
-                    scheduledAt = if (candidate.isBefore(min)) min else candidate
-                    dateTouched = true
-                    showTimePicker = false
-                }) { Text(stringResource(R.string.action_accept)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTimePicker = false }) { Text(stringResource(R.string.action_cancel)) }
-            },
-            text = {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    TimePicker(state = timePickerState)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack, enabled = backEnabled) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                 }
-            },
-        )
-    }
-}
-
-/** Rótulo de un grupo de chips (Formato, Formación), con un texto auxiliar opcional a la derecha. */
-@Composable
-private fun ChipLabel(text: String, aside: String? = null) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-        if (aside != null) {
-            Text(
-                aside,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary),
-            )
-        }
-    }
-    Spacer(Modifier.height(ElDraftTheme.spacing.sm))
-}
-
-/**
- * Modo cancha de la sección: chips de formación, la cancha 2.5D, y el resumen de lo
- * que se va a pedir (total + chips por posición) con sus atajos. Solo presenta: el
- * estado y las reglas (formaciones, agrupado, remapeo) llegan ya resueltos.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LineupEditor(
-    formations: List<String>,
-    selectedFormation: String?,
-    teamSize: Int,
-    spots: List<LineupSpot>,
-    missing: Set<Int>,
-    slots: List<PositionSlot>,
-    total: Int,
-    onSelectFormation: (String) -> Unit,
-    onToggle: (Int) -> Unit,
-    onAllMissing: () -> Unit,
-    onClear: () -> Unit,
-    onAsList: () -> Unit,
-) {
-    ChipLabel(
-        stringResource(R.string.create_lineup_formation_label),
-        aside = stringResource(R.string.create_lineup_team_size, teamSize),
-    )
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.xs2),
-    ) {
-        formations.forEach { name ->
-            FilterChip(
-                selected = name == selectedFormation,
-                onClick = { onSelectFormation(name) },
-                label = { Text(name, fontWeight = FontWeight.Bold) },
-            )
-        }
-    }
-
-    Spacer(Modifier.height(ElDraftTheme.spacing.sm))
-    Text(
-        stringResource(R.string.create_lineup_help),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary),
-    )
-    LineupPitch(spots = spots, missing = missing, onToggle = onToggle)
-
-    // Resumen: lo mismo que verá la tarjeta de la convocatoria.
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant, ElDraftTheme.shape.sm)
-            .padding(ElDraftTheme.spacing.md),
-        verticalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.sm),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                pluralStringResource(R.plurals.create_slots_count, total, total),
-                style = MaterialTheme.typography.titleLarge,
-                color = if (total > 0) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textMuted),
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onAllMissing) { Text(stringResource(R.string.create_lineup_all_missing)) }
-            TextButton(onClick = onClear, enabled = missing.isNotEmpty()) { Text(stringResource(R.string.create_lineup_clear)) }
-        }
-        if (slots.isNotEmpty()) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.xs2),
-                verticalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.xs2),
-            ) {
-                slots.forEach { slot ->
-                    Text(
-                        lineupCountLabel(slot.position, slot.slots),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier
-                            .background(MaterialTheme.colorScheme.primaryContainer, ElDraftTheme.shape.pill)
-                            .padding(horizontal = ElDraftTheme.spacing.md2, vertical = ElDraftTheme.spacing.xs2),
-                    )
-                }
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    stringResource(R.string.create_step_counter, step.number, DraftStep.total),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary),
+                )
             }
+            LinearProgressIndicator(
+                progress = { progress },
+                // Grosor de la barra de pasos (one-off de este wizard).
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = ElDraftTheme.spacing.lg)
+                    .height(6.dp),
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            )
         }
-        Text(
-            stringResource(if (total > 0) R.string.create_lineup_card_hint else R.string.create_lineup_need_one),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (total > 0) MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary)
-                else MaterialTheme.colorScheme.error,
-        )
     }
-
-    TextButton(onClick = onAsList) { Text(stringResource(R.string.create_lineup_as_list)) }
 }
 
 /**
- * Editor de cupos por posición: una fila por posición elegida (con stepper de
- * cupos y botón de quitar) y un menú "Agregar posición" que solo ofrece las
- * posiciones aún no añadidas. Muestra el total de cupos.
+ * Barra inferior fija: Volver (si hay paso anterior) y el botón principal
+ * (Siguiente / Volver al resumen / Publicar). Flota sobre el contenido con fondo
+ * de "cristal" y aplica ella misma los insets de abajo y los laterales
+ * (`safeDrawing`: barra de navegación, teclado y recortes), así queda siempre
+ * encima del teclado y de la navegación por gestos o por 3 botones.
  */
 @Composable
-private fun PositionSlotsEditor(
-    positionSlots: List<PositionSlot>,
-    total: Int,
-    onAdd: (String) -> Unit,
-    onRemove: (Int) -> Unit,
-    onChangeSlots: (Int, Int) -> Unit,
+private fun WizardBottomBar(
+    showBack: Boolean,
+    primaryLabel: String,
+    primaryEnabled: Boolean,
+    isSaving: Boolean,
+    onBack: () -> Unit,
+    onPrimary: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val available = POSITIONS.filter { pos -> positionSlots.none { it.position == pos } }
-    var menuExpanded by remember { mutableStateOf(false) }
-
-    Column {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = ElDraftTheme.alpha.glass),
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                .padding(horizontal = ElDraftTheme.spacing.xl, vertical = ElDraftTheme.spacing.md),
+            horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.create_slots_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
-            Text(
-                stringResource(R.string.create_total, total),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (total in 1..30) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-            )
-        }
-        Spacer(Modifier.height(ElDraftTheme.spacing.sm))
-
-        if (positionSlots.isEmpty()) {
-            Text(
-                stringResource(R.string.create_slots_help),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = ElDraftTheme.alpha.textTertiary),
-            )
-            Spacer(Modifier.height(ElDraftTheme.spacing.sm))
-        }
-
-        positionSlots.forEachIndexed { index, ps ->
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = ElDraftTheme.spacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(ps.position, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onBackground)
-                // Stepper de cupos.
-                FilledTonalIconButton(
-                    onClick = { onChangeSlots(index, -1) },
-                    enabled = ps.slots > 1,
-                ) { Text("–") }
-                Text(
-                    ps.slots.toString(),
-                    modifier = Modifier.widthIn(min = 24.dp).padding(horizontal = ElDraftTheme.spacing.sm),
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                FilledTonalIconButton(onClick = { onChangeSlots(index, +1) }) { Text("+") }
-                IconButton(onClick = { onRemove(index) }) { Text("✕") }
+            if (showBack) {
+                OutlinedButton(onClick = onBack, enabled = !isSaving) {
+                    Text(stringResource(R.string.action_back_short))
+                }
             }
-        }
-
-        Spacer(Modifier.height(ElDraftTheme.spacing.sm))
-        Box {
-            OutlinedButton(
-                onClick = { menuExpanded = true },
-                enabled = available.isNotEmpty(),
-            ) { Text(stringResource(R.string.create_add_position)) }
-            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                available.forEach { pos ->
-                    DropdownMenuItem(
-                        text = { Text(pos) },
-                        onClick = {
-                            onAdd(pos)
-                            menuExpanded = false
-                        },
+            Button(
+                onClick = onPrimary,
+                enabled = primaryEnabled,
+                modifier = Modifier.weight(1f),
+            ) {
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(ElDraftTheme.size.iconLg),
+                        strokeWidth = ElDraftTheme.size.stroke,
+                        color = MaterialTheme.colorScheme.onPrimary,
                     )
+                } else {
+                    Text(primaryLabel)
                 }
             }
         }

@@ -2,6 +2,7 @@ package com.eldraft.domain.usecase.convocatory
 
 import com.eldraft.data.models.Convocatory
 import com.eldraft.data.models.CreateConvocatoryRequest
+import com.eldraft.domain.convocatory.MAX_SLOTS
 import com.eldraft.domain.repository.ConvocatoryRepository
 
 /**
@@ -19,7 +20,7 @@ class CreateConvocatoryUseCase(
         val positions = request.positionSlots.map { it.position }
         require(positions.size == positions.toSet().size) { "No repitas posiciones" }
         val total = request.positionSlots.sumOf { it.slots }
-        require(total in 1..30) { "El total de cupos debe estar entre 1 y 30" }
+        require(total in 1..MAX_SLOTS) { "El total de cupos debe estar entre 1 y $MAX_SLOTS" }
         require(request.format.isNotBlank()) { "Selecciona el formato" }
         require(request.ambiente.isNotBlank()) { "Selecciona el ambiente" }
         require(request.fee >= 0.0) { "La cuota no puede ser negativa" }

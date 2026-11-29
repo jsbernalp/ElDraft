@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,8 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -49,6 +52,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -90,6 +95,12 @@ import kotlin.math.sin
  * composables planos colocados en el punto proyectado: lo que se ve y lo que recibe
  * el toque salen de la misma cuenta.
  *
+ * Alto: la proyección no deriva el alto del ancho, sino que llena el alto que le
+ * den (ver [PitchProjection]): la profundidad se estira o se encoge con un factor
+ * vertical independiente, acotado a [MIN_STRETCH]..[MAX_STRETCH] para que la
+ * cancha no se deforme feo. Sin alto acotado (dentro de un scroll) usa su alto
+ * natural, el de antes (factor 1).
+ *
  * Toques: las fichas del fondo se ven a ~80% (perspectiva), así que el toque no lo
  * resuelve cada ficha sino la cancha: un cuadrado de `minTouchTarget` (48dp, sin
  * escalar) alrededor del centro de cada disco, y si dos se solapan gana el centro
@@ -108,6 +119,15 @@ private const val CAMERA = 2.2f
 private val TILT_SIN = sin(TILT_DEG * PI.toFloat() / 180f)
 private val TILT_COS = cos(TILT_DEG * PI.toFloat() / 180f)
 
+// Límites del estiramiento vertical. Por encima de 1,5 la cancha queda más honda
+// que vista desde arriba (cos 32° × 1,5 ≈ 1,27: el semicírculo central se ve ~27%
+// más alto que ancho) y deja de leerse como un plano inclinado; en una pantalla muy
+// alta el alto que sobra queda arriba, como césped de la mitad rival. Por debajo de
+// 0,8 se aplasta demasiado: en vez de eso se reduce el ancho de la cancha (queda
+// centrada con césped a los lados), que es lo que pasa en horizontal o en tablets.
+private const val MIN_STRETCH = 0.8f
+private const val MAX_STRETCH = 1.5f
+
 // Dimensiones de dibujo (one-off de este componente, no son tokens de la app).
 private val DISC = 36.dp // diámetro de la ficha
 private val RING = 3.dp // aro blanco alrededor de la ficha faltante
@@ -120,19 +140,52 @@ private val FOOT_GAP = 8.dp // aire bajo la línea de fondo para la sombra y la 
 /** Escala de perspectiva en la profundidad [fy] (0 = mitad de cancha): 1 en el arco propio. */
 private fun depthScale(fy: Float): Float = CAMERA * PITCH_D / (CAMERA * PITCH_D + (PITCH_D - fy) * TILT_SIN)
 
+// Alto en pantalla de la media cancha por cada metro de dibujo de ancho, sin estirar.
+private val NATURAL_DEPTH = PITCH_D * TILT_COS * depthScale(0f)
+
+/** Alto natural (factor 1) de la media cancha si su borde cercano mide [width] px. */
+private fun naturalPitchHeight(width: Float): Float = NATURAL_DEPTH * width / PITCH_W
+
 /**
- * Proyección del plano de la cancha a la pantalla. [width] es el ancho en px del
- * borde cercano (arco propio); [top] deja aire arriba para las fichas lejanas.
+ * Alto mínimo (px) que necesita [LineupPitch] para dibujarse a [width] px de ancho
+ * sin aplastarse más de [MIN_STRETCH] ni encoger su ancho, contando el aire de las
+ * fichas. Sirve para decidir, antes de dibujarla, si cabe a pantalla completa.
  */
-private class PitchProjection(private val width: Float, top: Float) {
-    private val unit = width / PITCH_W
-    val bottom: Float = top + PITCH_D * unit * TILT_COS * depthScale(0f)
+fun lineupPitchMinHeight(width: Float, density: Density): Float = with(density) {
+    naturalPitchHeight(width) * MIN_STRETCH + HEADROOM.toPx() + FOOT_GAP.toPx()
+}
+
+/**
+ * Proyección del plano de la cancha a la pantalla, dentro del área útil vertical
+ * [areaTop]..[areaBottom] (en px, ya sin el padding de los controles flotantes ni
+ * el aire de las fichas). El borde cercano (arco propio) apoya en [areaBottom].
+ *
+ * A lo ancho usa [areaLeft]..[areaRight] (sin los insets laterales, para que
+ * ninguna ficha de banda quede bajo una barra lateral o un recorte), salvo que el
+ * área sea tan baja que haría falta aplastarla más de [MIN_STRETCH]: entonces se
+ * encoge y queda centrada. La profundidad se estira con [stretch] para llenar el área, hasta
+ * [MAX_STRETCH]; lo que sobra queda arriba. Dibujo, fichas y toques usan esta misma
+ * proyección, así que lo que se ve es lo que recibe el toque.
+ */
+private class PitchProjection(areaLeft: Float, areaRight: Float, areaTop: Float, areaBottom: Float) {
+    private val unit: Float
+    /** Factor vertical aplicado a la profundidad (1 = proyección natural). */
+    val stretch: Float
+    private val centerX = (areaLeft + areaRight) / 2
+    val bottom: Float = areaBottom
+
+    init {
+        val width = (areaRight - areaLeft).coerceAtLeast(1f)
+        val available = (areaBottom - areaTop).coerceAtLeast(1f)
+        unit = minOf(width / PITCH_W, available / (NATURAL_DEPTH * MIN_STRETCH))
+        stretch = (available / (NATURAL_DEPTH * unit)).coerceIn(MIN_STRETCH, MAX_STRETCH)
+    }
 
     /** Punto (fx, fy) del plano, en metros de dibujo, a px de pantalla. */
     fun project(fx: Float, fy: Float): Offset {
         val k = depthScale(fy)
         val v = (PITCH_D - fy) * unit
-        return Offset(width / 2 + (fx - PITCH_W / 2) * unit * k, bottom - v * TILT_COS * k)
+        return Offset(centerX + (fx - PITCH_W / 2) * unit * k, bottom - v * TILT_COS * stretch * k)
     }
 
     /** Longitud de [meters] en px sobre el plano sin proyectar (grosores, radios). */
@@ -144,6 +197,14 @@ private class PitchProjection(private val width: Float, top: Float) {
  * están en [missing] son "me falta" (naranja, pulsando) y el resto "ya lo tengo".
  * Tocar una ficha llama a [onToggle] con su índice. Al cambiar de formación las
  * fichas se deslizan a su nuevo lugar.
+ *
+ * Con alto acotado (p. ej. `fillMaxSize`) la cancha llena ese alto y el césped se
+ * dibuja hasta los bordes del composable; [contentPadding] solo reserva el espacio
+ * de los controles que flotan encima (arriba/abajo) y de los insets laterales, para
+ * que ninguna ficha quede debajo de ellos. Sin alto acotado (en un scroll) usa su
+ * alto natural y se ve como siempre: césped solo en la media cancha y la mitad
+ * rival desvaneciéndose hacia [MaterialTheme]`.colorScheme.surface`. Las fichas no se
+ * estiran: mantienen su tamaño y su escala por profundidad.
  */
 @Composable
 fun LineupPitch(
@@ -151,10 +212,27 @@ fun LineupPitch(
     missing: Set<Int>,
     onToggle: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
 ) {
     val density = LocalDensity.current
     val headroomPx = with(density) { HEADROOM.toPx() }
     val footGapPx = with(density) { FOOT_GAP.toPx() }
+    val layoutDirection = LocalLayoutDirection.current
+    val padTopPx = with(density) { contentPadding.calculateTopPadding().toPx() }
+    val padBottomPx = with(density) { contentPadding.calculateBottomPadding().toPx() }
+    val padLeftPx = with(density) { contentPadding.calculateLeftPadding(layoutDirection).toPx() }
+    val padRightPx = with(density) { contentPadding.calculateRightPadding(layoutDirection).toPx() }
+    // Área útil de las fichas: sin los controles flotantes ni los insets laterales,
+    // con aire arriba para las fichas lejanas de pie y abajo para la sombra y la
+    // etiqueta del arquero.
+    fun projection(width: Float, height: Float) = PitchProjection(
+        areaLeft = padLeftPx,
+        areaRight = width - padRightPx,
+        areaTop = padTopPx + headroomPx,
+        areaBottom = height - padBottomPx - footGapPx,
+    )
+    // Sin alto acotado se dibuja como antes del modo inmersivo (ver drawPitch).
+    var fullBleed by remember { mutableStateOf(false) }
     val discPx = with(density) { DISC.toPx() }
     val touchPx = with(density) { ElDraftTheme.size.minTouchTarget.toPx() }
     val context = LocalContext.current
@@ -194,77 +272,81 @@ fun LineupPitch(
     val fade = MaterialTheme.colorScheme.surface
     val shadow = MaterialTheme.colorScheme.scrim.copy(alpha = ElDraftTheme.alpha.containerStrong)
 
-    Column(modifier) {
-        Layout(
-            content = {
-                Canvas(Modifier.fillMaxSize()) {
-                    val proj = PitchProjection(size.width, headroomPx)
-                    drawPitch(proj, grass, grassAlt, chalk, fade)
-                    // Sombras sobre el césped, bajo cada ficha (en perspectiva: elipses).
-                    val shadowPx = SHADOW.toPx()
-                    positions.forEach { state ->
-                        val p = state.value
-                        val fy = p.y * PITCH_D
-                        val foot = proj.project(p.x * PITCH_W, fy)
-                        val w = shadowPx * depthScale(fy)
-                        val h = w * TILT_COS
-                        drawOval(shadow, topLeft = Offset(foot.x - w / 2, foot.y - h / 2), size = Size(w, h))
-                    }
+    Layout(
+        content = {
+            Canvas(Modifier.fillMaxSize()) {
+                val proj = projection(size.width, size.height)
+                drawPitch(proj, grass, grassAlt, chalk, fade, fullBleed)
+                // Sombras sobre el césped, bajo cada ficha (en perspectiva: elipses).
+                val shadowPx = SHADOW.toPx()
+                positions.forEach { state ->
+                    val p = state.value
+                    val fy = p.y * PITCH_D
+                    val foot = proj.project(p.x * PITCH_W, fy)
+                    val w = shadowPx * depthScale(fy)
+                    val h = w * TILT_COS * proj.stretch
+                    drawOval(shadow, topLeft = Offset(foot.x - w / 2, foot.y - h / 2), size = Size(w, h))
                 }
-                spots.forEachIndexed { i, spot ->
-                    key(i) {
-                        LineupToken(
-                            position = spot.position,
-                            isMissing = i in missing,
-                            onToggle = { onToggle(i) },
-                            pulse = { pulseState.value },
-                            scale = { depthScale(positions[i].value.y * PITCH_D) },
-                        )
-                    }
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .pointerInput(headroomPx, discPx, touchPx) {
-                    detectTapGestures { tap ->
-                        val proj = PitchProjection(size.width.toFloat(), headroomPx)
-                        val half = touchPx / 2
-                        // Centro de cada disco en pantalla (la base apoya en el punto y el
-                        // disco se escala desde ahí), y gana el más cercano dentro de 48dp.
-                        val hit = currentPositions.indices
-                            .map { i ->
-                                val p = currentPositions[i].value
-                                val fy = p.y * PITCH_D
-                                val foot = proj.project(p.x * PITCH_W, fy)
-                                i to Offset(foot.x, foot.y - discPx / 2 * depthScale(fy))
-                            }
-                            .filter { (_, c) -> abs(tap.x - c.x) <= half && abs(tap.y - c.y) <= half }
-                            .minByOrNull { (_, c) -> (tap - c).getDistanceSquared() }
-                        hit?.let { (i, _) -> currentOnToggle(i) }
-                    }
-                },
-        ) { measurables, constraints ->
-            val width = constraints.maxWidth
-            val proj = PitchProjection(width.toFloat(), headroomPx)
-            val height = (proj.bottom + footGapPx).roundToInt()
-            val canvas = measurables.first().measure(Constraints.fixed(width, height))
-            val tokens = measurables.drop(1).map { it.measure(Constraints()) }
-            layout(width, height) {
-                canvas.place(0, 0)
-                tokens.forEachIndexed { i, token ->
-                    val p = positions[i].value
-                    val foot = proj.project(p.x * PITCH_W, p.y * PITCH_D)
-                    // El disco apoya en el punto (la etiqueta "Me falta" cuelga debajo, así
-                    // la ficha no salta al marcarla). Las más cercanas se dibujan encima.
-                    token.place(
-                        x = (foot.x - token.width / 2f).roundToInt(),
-                        y = (foot.y - discPx).roundToInt(),
-                        zIndex = 1f + p.y,
+            }
+            spots.forEachIndexed { i, spot ->
+                key(i) {
+                    LineupToken(
+                        position = spot.position,
+                        isMissing = i in missing,
+                        onToggle = { onToggle(i) },
+                        pulse = { pulseState.value },
+                        scale = { depthScale(positions[i].value.y * PITCH_D) },
                     )
                 }
             }
+        },
+        modifier = modifier
+            .pointerInput(headroomPx, footGapPx, padTopPx, padBottomPx, padLeftPx, padRightPx, discPx, touchPx) {
+                detectTapGestures { tap ->
+                    val proj = projection(size.width.toFloat(), size.height.toFloat())
+                    val half = touchPx / 2
+                    // Centro de cada disco en pantalla (la base apoya en el punto y el
+                    // disco se escala desde ahí), y gana el más cercano dentro de 48dp.
+                    val hit = currentPositions.indices
+                        .map { i ->
+                            val p = currentPositions[i].value
+                            val fy = p.y * PITCH_D
+                            val foot = proj.project(p.x * PITCH_W, fy)
+                            i to Offset(foot.x, foot.y - discPx / 2 * depthScale(fy))
+                        }
+                        .filter { (_, c) -> abs(tap.x - c.x) <= half && abs(tap.y - c.y) <= half }
+                        .minByOrNull { (_, c) -> (tap - c).getDistanceSquared() }
+                    hit?.let { (i, _) -> currentOnToggle(i) }
+                }
+            },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        // Leer la decisión aquí y escribirla solo si cambia: no invalida el dibujo en cada pasada.
+        if (fullBleed != constraints.hasBoundedHeight) fullBleed = constraints.hasBoundedHeight
+        val height = if (constraints.hasBoundedHeight) {
+            constraints.maxHeight
+        } else {
+            val usableWidth = width - padLeftPx - padRightPx
+            (padTopPx + headroomPx + naturalPitchHeight(usableWidth) + footGapPx + padBottomPx).roundToInt()
+                .coerceAtLeast(constraints.minHeight)
         }
-        LineupLegend()
+        val proj = projection(width.toFloat(), height.toFloat())
+        val canvas = measurables.first().measure(Constraints.fixed(width, height))
+        val tokens = measurables.drop(1).map { it.measure(Constraints()) }
+        layout(width, height) {
+            canvas.place(0, 0)
+            tokens.forEachIndexed { i, token ->
+                val p = positions[i].value
+                val foot = proj.project(p.x * PITCH_W, p.y * PITCH_D)
+                // El disco apoya en el punto (la etiqueta "Me falta" cuelga debajo, así
+                // la ficha no salta al marcarla). Las más cercanas se dibujan encima.
+                token.place(
+                    x = (foot.x - token.width / 2f).roundToInt(),
+                    y = (foot.y - discPx).roundToInt(),
+                    zIndex = 1f + p.y,
+                )
+            }
+        }
     }
 }
 
@@ -358,14 +440,11 @@ private fun LineupToken(
     }
 }
 
-/** Leyenda bajo la cancha: qué significa cada color de ficha. */
+/** Leyenda de la cancha: qué significa cada color de ficha. */
 @Composable
-private fun LineupLegend() {
+fun LineupLegend(modifier: Modifier = Modifier) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = ElDraftTheme.spacing.sm)
-            .clearAndSetSemantics {},
+        modifier = modifier.clearAndSetSemantics {},
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -396,17 +475,43 @@ private fun LegendItem(color: Color, label: String) {
     }
 }
 
-/** Césped a franjas, líneas de cal de media cancha y degradado hacia el rival. */
-private fun DrawScope.drawPitch(proj: PitchProjection, grass: Color, grassAlt: Color, chalk: Color, fade: Color) {
+/**
+ * Césped a franjas y líneas de cal de media cancha.
+ *
+ * [fullBleed] (modo inmersivo): el césped llena el lienzo y las franjas siguen más
+ * allá de la media cancha (mitad rival arriba, fondo abajo y a los lados), para que
+ * llegue de borde a borde detrás de los controles. Si no, se dibuja como siempre:
+ * solo la media cancha, con la mitad rival desvaneciéndose hacia [fade].
+ */
+private fun DrawScope.drawPitch(
+    proj: PitchProjection,
+    grass: Color,
+    grassAlt: Color,
+    chalk: Color,
+    fade: Color,
+    fullBleed: Boolean,
+) {
     // Franjas a lo hondo (8 en la media cancha, como el mockup).
     val bands = 8
     val band = PITCH_D / bands
-    for (b in 0 until bands) {
+    var first = 0
+    var last = bands
+    var left = 0f
+    var right = PITCH_W
+    if (fullBleed) {
+        drawRect(grassAlt)
+        // Cuántas franjas extra hacen falta para cubrir arriba y abajo (con tope, por si acaso).
+        while (first > -MAX_EXTRA_BANDS && proj.project(0f, first * band).y > 0f) first--
+        while (last < bands + MAX_EXTRA_BANDS && proj.project(0f, last * band).y < size.height) last++
+        left = -PITCH_W
+        right = 2 * PITCH_W
+    }
+    for (b in first until last) {
         val y0 = b * band
         val y1 = y0 + band
         drawPath(
-            polygon(listOf(proj.project(0f, y0), proj.project(PITCH_W, y0), proj.project(PITCH_W, y1), proj.project(0f, y1))),
-            if (b % 2 == 0) grass else grassAlt,
+            polygon(listOf(proj.project(left, y0), proj.project(right, y0), proj.project(right, y1), proj.project(left, y1))),
+            if (Math.floorMod(b, 2) == 0) grass else grassAlt,
         )
     }
 
@@ -435,15 +540,20 @@ private fun DrawScope.drawPitch(proj: PitchProjection, grass: Color, grassAlt: C
     drawCircle(chalk, radius = proj.px(0.5f) * depthScale(42f), center = proj.project(34f, 42f)) // punto penal
     drawCircle(chalk, radius = proj.px(0.5f) * depthScale(1f), center = proj.project(34f, 1f)) // punto central
 
-    // La mitad rival se insinúa y se desvanece hacia el fondo.
-    val top = proj.project(0f, 0f).y
-    val fadeEnd = proj.project(0f, PITCH_D * 0.14f).y
-    drawRect(
-        Brush.verticalGradient(listOf(fade, Color.Transparent), startY = top, endY = fadeEnd),
-        topLeft = Offset(0f, top),
-        size = Size(size.width, fadeEnd - top),
-    )
+    if (!fullBleed) {
+        // La mitad rival se insinúa y se desvanece hacia el fondo.
+        val top = proj.project(0f, 0f).y
+        val fadeEnd = proj.project(0f, PITCH_D * 0.14f).y
+        drawRect(
+            Brush.verticalGradient(listOf(fade, Color.Transparent), startY = top, endY = fadeEnd),
+            topLeft = Offset(0f, top),
+            size = Size(size.width, fadeEnd - top),
+        )
+    }
 }
+
+// Tope de franjas extra fuera de la media cancha (arriba o abajo).
+private const val MAX_EXTRA_BANDS = 40
 
 private fun polyline(points: List<Offset>) = Path().apply {
     points.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
@@ -478,11 +588,31 @@ fun lineupCountLabel(position: String, count: Int): String = when (POSITIONS.ind
 private fun LineupPitchPreview() {
     ElDraftTheme {
         val formation = Lineups.forFormat(FORMATS[1]).first()
+        Column(Modifier.padding(ElDraftTheme.spacing.lg)) {
+            LineupPitch(
+                spots = Lineups.spots(formation),
+                missing = setOf(1, 5),
+                onToggle = {},
+                modifier = Modifier.fillMaxWidth(),
+            )
+            LineupLegend(Modifier.fillMaxWidth().padding(vertical = ElDraftTheme.spacing.sm))
+        }
+    }
+}
+
+/** A pantalla completa, como en el wizard: llena el alto y deja libre arriba y abajo para los controles. */
+@Preview(widthDp = 360, heightDp = 760, showBackground = true)
+@Composable
+private fun LineupPitchFullHeightPreview() {
+    ElDraftTheme {
+        val formation = Lineups.forFormat(FORMATS[1]).first()
         LineupPitch(
             spots = Lineups.spots(formation),
             missing = setOf(1, 5),
             onToggle = {},
-            modifier = Modifier.padding(ElDraftTheme.spacing.lg),
+            modifier = Modifier.fillMaxSize(),
+            // Alto aproximado de encabezado + chips y de resumen + barra en el wizard.
+            contentPadding = PaddingValues(top = 180.dp, bottom = 230.dp),
         )
     }
 }

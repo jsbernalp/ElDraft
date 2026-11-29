@@ -58,8 +58,12 @@ sealed class Screen(val route: String) {
  * - Home: el MainScaffold gestiona sus propios insets (el de arriba por su
  *   Scaffold, el de abajo la barra de pestañas flotante); aplicar
  *   safeDrawingPadding aquí se los contaría dos veces.
+ * - CreateDraft: el wizard es inmersivo en Cancha y Ubicación (césped y mapa por
+ *   detrás de las barras del sistema) y aplica él mismo todos sus insets: barra de
+ *   estado en su encabezado, navegación + teclado (+ recortes laterales) en su barra
+ *   inferior, y el contenido de los pasos no inmersivos entre ambos.
  */
-private val FULLSCREEN_ROUTES = setOf(Screen.Splash.route, Screen.Home.route)
+private val FULLSCREEN_ROUTES = setOf(Screen.Splash.route, Screen.Home.route, Screen.CreateDraft.route)
 
 /** Rutas que pintan su propio fondo a sangre completa (no llevan el gris detrás). */
 private val EDGE_TO_EDGE_BACKGROUND_ROUTES = setOf(Screen.Splash.route)
@@ -107,7 +111,7 @@ fun ElDraftApp(deepLinkUri: Uri? = null) {
     }
 
     // Edge-to-edge centralizado: aplica safeDrawing a TODAS las pantallas
-    // automáticamente (actuales y futuras), excepto las fullscreen (Splash).
+    // automáticamente (actuales y futuras), excepto las de FULLSCREEN_ROUTES.
     // Las nuevas pantallas no necesitan manejar insets por su cuenta.
     val currentRoute by navController.currentBackStackEntryAsState()
     val route = currentRoute?.destination?.route
