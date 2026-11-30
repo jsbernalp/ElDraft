@@ -1,5 +1,6 @@
 package com.eldraft.android.ui.screens
 
+import com.eldraft.android.ui.components.ElDraftButton
 import com.eldraft.android.ui.theme.ElDraftTheme
 
 import androidx.compose.foundation.background
@@ -63,23 +64,15 @@ fun AttendanceDeclarationScreen(
         bottomBar = {
             if (state.rows.isNotEmpty()) {
                 Surface(color = MaterialTheme.colorScheme.background) {
-                    Button(
+                    ElDraftButton(
+                        text = stringResource(R.string.attendance_save),
                         onClick = { viewModel.save(convocatoryId) },
                         enabled = !state.isSaving,
+                        loading = state.isSaving,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = ElDraftTheme.spacing.xl, vertical = ElDraftTheme.spacing.lg),
-                    ) {
-                        if (state.isSaving) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(ElDraftTheme.size.iconMd),
-                                strokeWidth = ElDraftTheme.size.stroke,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        } else {
-                            Text(stringResource(R.string.attendance_save))
-                        }
-                    }
+                    )
                 }
             }
         },
@@ -102,12 +95,10 @@ fun AttendanceDeclarationScreen(
                 // Si el organizador fue marcado no-show por consenso, el backend
                 // responde 403 y la lista llega vacía: explicamos por qué.
                 state.rows.isEmpty() && state.blocked -> EmptyState(
-                    icon = "🚫",
                     title = stringResource(R.string.attendance_blocked_title),
                     message = stringResource(R.string.attendance_blocked_message),
                 )
                 state.rows.isEmpty() -> EmptyState(
-                    icon = "📋",
                     title = stringResource(R.string.attendance_empty_title),
                     message = stringResource(R.string.attendance_empty_message),
                 )

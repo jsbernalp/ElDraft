@@ -1,6 +1,7 @@
 package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.FcmService
+import com.eldraft.backend.notifications.PushText
 import com.eldraft.backend.repository.ConvocatoryRecord
 import com.eldraft.backend.repository.UserRepository
 import org.slf4j.LoggerFactory
@@ -22,7 +23,7 @@ open class NearbyNotifier(
 ) {
     private val log = LoggerFactory.getLogger(NearbyNotifier::class.java)
 
-    open fun notify(c: ConvocatoryRecord, title: String, body: String, type: String) {
+    open fun notify(c: ConvocatoryRecord, text: PushText, type: String) {
         try {
             val recipients = users.findNearbyPlayersToNotify(
                 lat = c.lat,
@@ -34,8 +35,8 @@ open class NearbyNotifier(
             recipients.forEach { r ->
                 fcm.sendToToken(
                     token = r.fcmToken,
-                    title = title,
-                    body = body,
+                    title = text.title,
+                    body = text.body,
                     data = mapOf(
                         "type" to type,
                         "convocatoryId" to c.id.toString(),

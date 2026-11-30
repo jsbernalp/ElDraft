@@ -1,5 +1,7 @@
 package com.eldraft.android.ui.screens
 
+import com.eldraft.android.ui.components.ElDraftButtonVariant
+import com.eldraft.android.ui.components.ElDraftButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,14 +23,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
-import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -230,15 +230,13 @@ private fun LazyListScope.ownedSection(
 ) {
     item(key = "create") {
         Column {
-            Button(
+            ElDraftButton(
+                text = stringResource(R.string.team_create_button),
                 onClick = onCreate,
                 enabled = state.canCreateAnotherTeam,
+                icon = Icons.Filled.Add,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(ElDraftTheme.size.iconMd))
-                Spacer(Modifier.width(ElDraftTheme.spacing.sm))
-                Text(stringResource(R.string.team_create_button))
-            }
+            )
             if (!state.canCreateAnotherTeam) {
                 Spacer(Modifier.height(ElDraftTheme.spacing.xs))
                 Text(
@@ -252,7 +250,6 @@ private fun LazyListScope.ownedSection(
     if (state.myTeams.isEmpty()) {
         item(key = "empty") {
             EmptyState(
-                icon = "👥",
                 title = stringResource(R.string.team_owned_empty_title),
                 message = stringResource(R.string.team_owned_empty_message),
             )
@@ -268,7 +265,6 @@ private fun LazyListScope.memberSection(teams: List<Team>, onOpenTeam: (String) 
     if (teams.isEmpty()) {
         item(key = "empty") {
             EmptyState(
-                icon = "🎽",
                 title = stringResource(R.string.team_member_empty_title),
                 message = stringResource(R.string.team_member_empty_message),
             )
@@ -289,7 +285,6 @@ private fun LazyListScope.invitationsSection(
     if (invitations.isEmpty()) {
         item(key = "empty") {
             EmptyState(
-                icon = "📨",
                 title = stringResource(R.string.team_invitations_empty_title),
                 message = stringResource(R.string.team_invitations_empty_message),
             )
@@ -378,26 +373,21 @@ private fun InvitationCard(
             }
             Spacer(Modifier.height(ElDraftTheme.spacing.lg))
             Row(horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md)) {
-                OutlinedButton(
+                ElDraftButton(
+                    text = stringResource(R.string.team_invitation_decline),
                     onClick = onDecline,
+                    variant = ElDraftButtonVariant.Secondary,
                     enabled = !isResponding,
                     modifier = Modifier.weight(1f),
-                ) { Text(stringResource(R.string.team_invitation_decline)) }
-                Button(
+                )
+                ElDraftButton(
+                    text = stringResource(R.string.action_accept),
                     onClick = onAccept,
+                    variant = ElDraftButtonVariant.Success,
                     enabled = !isResponding,
+                    loading = isResponding,
                     modifier = Modifier.weight(1f),
-                ) {
-                    if (isResponding) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(ElDraftTheme.size.iconMd),
-                            strokeWidth = ElDraftTheme.size.stroke,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    } else {
-                        Text(stringResource(R.string.action_accept))
-                    }
-                }
+                )
             }
         }
     }

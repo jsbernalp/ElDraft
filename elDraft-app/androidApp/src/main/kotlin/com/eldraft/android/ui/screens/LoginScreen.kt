@@ -1,5 +1,7 @@
 package com.eldraft.android.ui.screens
 
+import com.eldraft.android.ui.components.ElDraftButtonVariant
+import com.eldraft.android.ui.components.ElDraftButton
 import com.eldraft.android.ui.theme.ElDraftTheme
 
 import androidx.compose.animation.AnimatedVisibility
@@ -194,25 +196,17 @@ fun LoginScreen(
             Spacer(Modifier.height(ElDraftTheme.spacing.xl))
 
             // Botón principal email/password
-            Button(
+            ElDraftButton(
+                text = if (isRegisterMode) stringResource(R.string.login_create_account)
+                    else stringResource(R.string.login_tab_signin),
                 onClick = {
                     if (isRegisterMode) viewModel.registerWithEmail(name, email, password)
                     else viewModel.signInWithEmail(email, password)
                 },
                 enabled = canSubmitEmail,
+                loading = isLoading,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(ElDraftTheme.size.iconLg),
-                        strokeWidth = ElDraftTheme.size.stroke,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                } else {
-                    Text(if (isRegisterMode) stringResource(R.string.login_create_account)
-                        else stringResource(R.string.login_tab_signin))
-                }
-            }
+            )
 
             Spacer(Modifier.height(ElDraftTheme.spacing.lg))
 
@@ -232,13 +226,13 @@ fun LoginScreen(
             Spacer(Modifier.height(ElDraftTheme.spacing.lg))
 
             // Google Sign-In
-            OutlinedButton(
+            ElDraftButton(
+                text = stringResource(R.string.login_google),
                 onClick = { viewModel.signInWithGoogle() },
+                variant = ElDraftButtonVariant.Secondary,
                 enabled = !isLoading,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.login_google))
-            }
+            )
 
             Spacer(Modifier.height(ElDraftTheme.spacing.xxl))
         }

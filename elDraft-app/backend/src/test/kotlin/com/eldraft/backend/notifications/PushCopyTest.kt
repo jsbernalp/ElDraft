@@ -1,0 +1,97 @@
+package com.eldraft.backend.notifications
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * Fija el contrato de los textos de push: títulos cortos (el cliente Android
+ * antepone un emoji) aun con los argumentos más largos que admite el backend, y
+ * cuerpos que sí llevan los datos que el usuario necesita.
+ */
+class PushCopyTest {
+
+    // Los máximos reales: users.name es varchar(200), teams.name hasta 40.
+    private val longName = "N".repeat(200)
+    private val longTeam = "T".repeat(40)
+    private val longFormat = "Fútbol 11"
+    private val longWhen = "mié. 31 a las 12:59 p. m."
+    private val longHour = "12:59 p. m."
+
+    private val all: Map<String, PushText> = mapOf(
+        "new_postulation" to PushCopy.newPostulation(longName, longFormat),
+        "postulation_withdrawn" to PushCopy.postulationWithdrawn(longName, longFormat),
+        "postulation_approved" to PushCopy.postulationDecision("approved", longFormat),
+        "postulation_rejected" to PushCopy.postulationDecision("rejected", longFormat),
+        "postulation_other" to PushCopy.postulationDecision("pending", longFormat),
+        "postulation_cancelled/approval" to PushCopy.postulationCancelledByApproval(longFormat),
+        "postulation_cancelled/own" to PushCopy.postulationCancelledByOwnConvocatory(longFormat),
+        "convocatory_cancelled" to PushCopy.convocatoryCancelled(longFormat, "2026-12-30T19:00:00"),
+        "new_convocatory" to PushCopy.newConvocatory(longFormat),
+        "new_convocatory/free" to PushCopy.newConvocatory(longFormat, 21),
+        "convocatory_reminder" to PushCopy.convocatoryReminder(longFormat),
+        "team_invite" to PushCopy.teamInvite(longName, longTeam),
+        "team_priority" to PushCopy.teamPriority(longTeam, longFormat, longWhen, longHour),
+        "team_priority/no_deadline" to PushCopy.teamPriority(longTeam, longFormat, longWhen, null),
+        "team_window_opened/published" to PushCopy.teamWindowOpened(published = true, free = 21),
+        "team_window_opened/filled" to PushCopy.teamWindowOpened(published = false, free = 0),
+    )
+
+    @Test
+    fun `los titulos caben con el emoji del cliente aun con argumentos maximos`() {
+        all.forEach { (type, text) ->
+            assertTrue(
+                text.title.length <= PushCopy.MAX_TITLE_LENGTH,
+                "$type: '${text.title}' mide ${text.title.length} (> ${PushCopy.MAX_TITLE_LENGTH})",
+            )
+        }
+    }
+
+    @Test
+    fun `ningun titulo ni cuerpo queda vacio ni con plantilla sin resolver`() {
+        all.forEach { (type, text) ->
+            assertTrue(text.title.isNotBlank() && text.body.isNotBlank(), "$type vacío")
+            assertTrue('$' !in text.title + text.body, "$type con plantilla cruda")
+            assertTrue("null" !in text.body, "$type con null en el cuerpo")
+        }
+    }
+
+    @Test
+    fun `los cuerpos llevan los datos que el usuario necesita`() {
+        assertTrue(longName in all.getValue("new_postulation").body)
+        assertTrue(longFormat in all.getValue("new_postulation").body)
+        assertTrue(longName in all.getValue("postulation_withdrawn").body)
+        assertTrue("miércoles 30 de diciembre" in all.getValue("convocatory_cancelled").body)
+        val invite = all.getValue("team_invite").body
+        assertTrue(longName in invite && longTeam in invite)
+        val priority = all.getValue("team_priority").body
+        assertTrue(longTeam in priority && longWhen in priority && longHour in priority)
+    }
+
+    @Test
+    fun `los cupos que faltan respetan el singular`() {
+        assertTrue("falta 1" in PushCopy.newConvocatory("Fútbol 5", 1).body)
+        assertTrue("faltan 3" in PushCopy.newConvocatory("Fútbol 5", 3).body)
+        assertTrue("falta 1" in PushCopy.teamWindowOpened(published = true, free = 1).body)
+    }
+
+    @Test
+    fun `el payload de datos lleva title y body sin que los datos del servicio los pisen`() {
+        val payload = FcmService.dataPayload(
+            title = "T",
+            body = "B",
+            data = mapOf("type" to "team_invite", "teamId" to "x", "title" to "viejo"),
+        )
+        assertEquals(
+            mapOf("type" to "team_invite", "teamId" to "x", "title" to "T", "body" to "B"),
+            payload,
+        )
+    }
+
+    @Test
+    fun `la fecha del partido cancelado se lee en español`() {
+        assertEquals("jueves 3 de diciembre", PushCopy.matchDate("2026-12-03T19:00"))
+        assertEquals("El organizador canceló el partido de Fútbol 5 del jueves 3 de diciembre. Qué embarrada… pero en el mapa hay más esperándote.", PushCopy.convocatoryCancelled("Fútbol 5", "2026-12-03T19:00").body)
+        assertEquals("sin-fecha", PushCopy.matchDate("sin-fecha"))
+    }
+}

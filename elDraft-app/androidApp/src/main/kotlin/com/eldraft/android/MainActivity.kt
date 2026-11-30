@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.eldraft.android.ui.ElDraftApp
+import com.eldraft.android.ui.feedback.ProvideFeedback
 import com.eldraft.android.ui.theme.ElDraftTheme
 import com.eldraft.android.ui.theme.LightBackground
 import org.koin.androidx.compose.KoinAndroidContext
@@ -42,7 +43,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             KoinAndroidContext {
                 ElDraftTheme {
-                    ElDraftApp(deepLinkUri = pendingDeepLinkUri)
+                    ProvideFeedback {
+                        ElDraftApp(deepLinkUri = pendingDeepLinkUri)
+                    }
                 }
             }
         }

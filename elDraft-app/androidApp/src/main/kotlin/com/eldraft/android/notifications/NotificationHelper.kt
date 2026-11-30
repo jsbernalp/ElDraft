@@ -19,7 +19,8 @@ import com.eldraft.android.R
  *
  * Hay un canal por categoría para que el usuario pueda silenciar unas y no
  * otras (Ajustes de Android → Notificaciones). Cada notificación elige su canal,
- * emoji y grupo según el `type` que envía el backend en el payload de datos.
+ * emoji y grupo según el `type` que envía el backend en el payload de datos, y
+ * lleva de ícono grande la mascota con el gesto de ese `type` ([MascotLargeIcon]).
  */
 object NotificationHelper {
 
@@ -74,6 +75,8 @@ object NotificationHelper {
         "new_postulation", "postulation_withdrawn" -> Category.POSTULATIONS to "🙋 "
         "postulation_approved" -> Category.POSTULATIONS to "✅ "
         "postulation_rejected" -> Category.POSTULATIONS to "📋 "
+        // Se le cayó una postulación por choque de horario: es de las suyas, no general.
+        "postulation_cancelled" -> Category.POSTULATIONS to "📋 "
         "team_invite" -> Category.TEAMS to "👥 "
         "team_priority", "team_window_opened" -> Category.TEAMS to "👥 "
         else -> Category.GENERAL to ""
@@ -118,10 +121,13 @@ object NotificationHelper {
         "new_postulation" ->
             extraId?.let { android.net.Uri.parse("eldraft://applicants/$it") }
                 ?: android.net.Uri.parse("eldraft://tab/organizo")
-        "postulation_approved", "postulation_rejected", "convocatory_cancelled" ->
+        "postulation_approved", "postulation_rejected", "postulation_cancelled", "convocatory_cancelled" ->
             android.net.Uri.parse("eldraft://tab/juego")
         "new_convocatory", "convocatory_reminder" ->
             android.net.Uri.parse("eldraft://tab/buscar_cupo")
+        // [extraId] es el teamId, pero el detalle del equipo solo lo ve un miembro
+        // activo (el backend responde 404 a una invitación pendiente): se abre la
+        // pestaña Invitaciones, donde se acepta.
         "team_invite" ->
             android.net.Uri.parse("eldraft://teams/invitations")
         "team_priority" ->
@@ -135,7 +141,8 @@ object NotificationHelper {
      * Muestra una notificación local, eligiendo canal/emoji/grupo según [type].
      * Comprueba el permiso POST_NOTIFICATIONS (Android 13+) para no lanzar
      * SecurityException si no está concedido.
-     * [extraId] es el ID de convocatoria cuando el backend lo incluye en el payload.
+     * [extraId] es el ID de convocatoria cuando el backend lo incluye en el payload
+     * (o el teamId en `team_invite`).
      */
     fun show(
         context: Context,
@@ -176,6 +183,7 @@ object NotificationHelper {
         val notification = NotificationCompat.Builder(context, category.channelId)
             .setSmallIcon(R.drawable.ic_stat_eldraft)
             .setColor(brandColor(context))
+            .setLargeIcon(MascotLargeIcon.forPush(context, type))
             .setContentTitle(emoji + title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

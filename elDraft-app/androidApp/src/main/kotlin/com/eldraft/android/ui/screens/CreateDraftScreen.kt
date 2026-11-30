@@ -1,12 +1,16 @@
 package com.eldraft.android.ui.screens
 
+import com.eldraft.android.ui.components.ElDraftButtonVariant
+import com.eldraft.android.ui.components.ElDraftButton
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -42,11 +46,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -54,6 +54,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.clip
+import com.eldraft.android.ui.feedback.LocalFeedback
+import com.eldraft.android.ui.feedback.Sfx
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -553,6 +557,8 @@ fun CreateDraftScreen(
             isSaving = isSaving,
             onBack = ::goBack,
             onPrimary = { if (currentStep == DraftStep.REVIEW) publish() else goNext() },
+            // Avanzar ya suena con la nota del progreso (WizardHeader); publicar, con el toque.
+            primarySfx = if (currentStep == DraftStep.REVIEW) Sfx.TAP else null,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .onSizeChanged { barHeight = it.height },
@@ -616,7 +622,21 @@ private fun WizardHeader(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val progress by animateFloatAsState(step.number / DraftStep.total.toFloat(), label = "draftProgress")
+    // Ancho con resorte: al avanzar la barra se estira y rebota un poco, como un juego.
+    val progress by animateFloatAsState(
+        targetValue = step.number / DraftStep.total.toFloat(),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        label = "draftProgress",
+    )
+    // Nota ascendente al avanzar (el botón Siguiente va mudo para no sonar doble); al
+    // retroceder, silencio. `remember` y no `rememberSaveable`: tras rotar la
+    // pantalla el paso no cambió y no debe sonar.
+    val feedback = LocalFeedback.current
+    var lastNumber by remember { mutableIntStateOf(step.number) }
+    LaunchedEffect(step.number) {
+        if (step.number > lastNumber) feedback.play(Sfx.TAP, progressRate(step))
+        lastNumber = step.number
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface.copy(alpha = ElDraftTheme.alpha.glass),
@@ -645,14 +665,49 @@ private fun WizardHeader(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary),
                 )
             }
-            LinearProgressIndicator(
-                progress = { progress },
-                // Grosor de la barra de pasos (one-off de este wizard).
-                modifier = Modifier
+            WizardProgressBar(
+                progress = progress,
+                modifier = Modifier.padding(start = ElDraftTheme.spacing.lg),
+            )
+        }
+    }
+}
+
+/** Tono del toque al llegar a cada paso: 1,0 / 1,12 / 1,26 / 1,5 (notas que suben). */
+private val PROGRESS_RATES = floatArrayOf(1f, 1.12f, 1.26f, 1.5f)
+
+private fun progressRate(step: DraftStep): Float = PROGRESS_RATES.getOrElse(step.number - 1) { 1f }
+
+/**
+ * Barra de progreso del wizard: pista gris y relleno de marca con una franja de
+ * brillo arriba, como las caras de [ElDraftButton]. [progress] puede pasar de 1 por
+ * el rebote del resorte; se acota para no desbordar la pista.
+ */
+@Composable
+private fun WizardProgressBar(progress: Float, modifier: Modifier = Modifier) {
+    val shape = ElDraftTheme.shape.pill
+    Box(
+        modifier
+            .fillMaxWidth()
+            // Grosor de la barra de pasos (one-off de este wizard): cabe el brillo.
+            .height(12.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .fillMaxHeight()
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.primary),
+        ) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .padding(start = ElDraftTheme.spacing.lg)
-                    .height(6.dp),
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    .padding(horizontal = ElDraftTheme.spacing.sm, vertical = ElDraftTheme.spacing.xxs)
+                    .height(ElDraftTheme.depth.shineHeight)
+                    .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = ElDraftTheme.alpha.shine), shape),
             )
         }
     }
@@ -674,6 +729,7 @@ private fun WizardBottomBar(
     onBack: () -> Unit,
     onPrimary: () -> Unit,
     modifier: Modifier = Modifier,
+    primarySfx: Sfx? = Sfx.TAP,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -687,25 +743,21 @@ private fun WizardBottomBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showBack) {
-                OutlinedButton(onClick = onBack, enabled = !isSaving) {
-                    Text(stringResource(R.string.action_back_short))
-                }
+                ElDraftButton(
+                    text = stringResource(R.string.action_back_short),
+                    onClick = onBack,
+                    variant = ElDraftButtonVariant.Ghost,
+                    enabled = !isSaving,
+                )
             }
-            Button(
+            ElDraftButton(
+                text = primaryLabel,
                 onClick = onPrimary,
                 enabled = primaryEnabled,
+                loading = isSaving,
+                sfx = primarySfx,
                 modifier = Modifier.weight(1f),
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(ElDraftTheme.size.iconLg),
-                        strokeWidth = ElDraftTheme.size.stroke,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                } else {
-                    Text(primaryLabel)
-                }
-            }
+            )
         }
     }
 }

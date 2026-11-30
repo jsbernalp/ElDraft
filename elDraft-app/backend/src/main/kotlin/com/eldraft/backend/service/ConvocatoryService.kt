@@ -1,6 +1,7 @@
 package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.FcmService
+import com.eldraft.backend.notifications.PushCopy
 import com.eldraft.backend.repository.ConvocatoryCreate
 import com.eldraft.backend.repository.ConvocatoryRecord
 import com.eldraft.backend.repository.ConvocatoryRepository
@@ -9,10 +10,10 @@ import com.eldraft.backend.repository.PostulationRepository
 import com.eldraft.backend.repository.UserRepository
 import com.eldraft.backend.websocket.NoopPinBroadcaster
 import com.eldraft.backend.websocket.PinBroadcaster
-import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.UUID
+import org.slf4j.LoggerFactory
 
 /**
  * El organizador ya organiza OTRA convocatoria a esa hora: bloqueo duro (no
@@ -79,11 +80,11 @@ class ConvocatoryService(
             postulations.updateStatus(p.id, "cancelled")
             // Libera su cupo en la convocatoria de la que se retira (si era con equipo).
             teamPriority.onPostulationReleased(p.convocatory.id, p.id, declineInvite = true)
+            val copy = PushCopy.postulationCancelledByOwnConvocatory(p.convocatory.format)
             fcm.sendToToken(
                 token = users.getFcmToken(data.organizerId),
-                title = "Postulación cancelada",
-                body = "Cancelamos tu postulación a ${p.convocatory.format}: " +
-                    "creaste una convocatoria que se cruza con ese horario.",
+                title = copy.title,
+                body = copy.body,
                 data = mapOf(
                     "type" to "postulation_cancelled",
                     "convocatoryId" to p.convocatory.id.toString(),
@@ -96,8 +97,7 @@ class ConvocatoryService(
         } else {
             notifier.notify(
                 c = created,
-                title = "Nueva convocatoria cerca de ti",
-                body = "Partido ${created.format} cerca de tu zona. ¡Postúlate!",
+                text = PushCopy.newConvocatory(created.format),
                 type = "new_convocatory",
             )
             // No le reenvíes el pin a su propio mapa.
@@ -202,10 +202,11 @@ class ConvocatoryService(
         // Notificar a los jugadores aprobados
         approvedPlayers.forEach { p ->
             val token = users.getFcmToken(p.playerId) ?: return@forEach
+            val copy = PushCopy.convocatoryCancelled(convocatory.format, convocatory.scheduledAt)
             fcm.sendToToken(
                 token = token,
-                title = "Partido cancelado",
-                body = "El partido ${convocatory.format} del ${convocatory.scheduledAt.take(10)} fue cancelado por el organizador.",
+                title = copy.title,
+                body = copy.body,
                 data = mapOf(
                     "type" to "convocatory_cancelled",
                     "convocatoryId" to convocatoryId.toString(),
@@ -247,8 +248,7 @@ class ConvocatoryService(
         pending.forEach { c ->
             notifier.notify(
                 c = c,
-                title = "Aún hay cupos cerca de ti",
-                body = "El partido ${c.format} sigue buscando jugadores. ¡Postúlate!",
+                text = PushCopy.convocatoryReminder(c.format),
                 type = "convocatory_reminder",
             )
         }

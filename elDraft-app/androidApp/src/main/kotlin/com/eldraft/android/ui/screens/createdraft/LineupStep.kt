@@ -1,5 +1,7 @@
 package com.eldraft.android.ui.screens.createdraft
 
+import com.eldraft.android.ui.components.ElDraftButtonVariant
+import com.eldraft.android.ui.components.ElDraftButton
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateDpAsState
@@ -40,7 +42,6 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -590,10 +591,12 @@ private fun PositionSlotsEditor(
 
         Spacer(Modifier.height(ElDraftTheme.spacing.sm))
         Box {
-            OutlinedButton(
+            ElDraftButton(
+                text = stringResource(R.string.create_add_position),
                 onClick = { menuExpanded = true },
+                variant = ElDraftButtonVariant.Secondary,
                 enabled = available.isNotEmpty(),
-            ) { Text(stringResource(R.string.create_add_position)) }
+            )
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                 available.forEach { pos ->
                     DropdownMenuItem(

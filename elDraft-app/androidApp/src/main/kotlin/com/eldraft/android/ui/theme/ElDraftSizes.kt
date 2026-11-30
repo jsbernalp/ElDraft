@@ -42,6 +42,16 @@ data class ElDraftSizes(
      * cuando lo visible es más chico, p. ej. las fichas del fondo de la cancha.
      */
     val minTouchTarget: Dp = 48.dp,
+    /** Diámetro del botón redondo (`ElDraftButtonVariant.Round`). */
+    val buttonRound: Dp = 54.dp,
+    /** Borde del botón secundario: más grueso que el hairline para que se lea como botón. */
+    val borderStrong: Dp = 2.dp,
+    /** Mascota chica (dentro de una hoja o una fila). */
+    val mascotSm: Dp = 56.dp,
+    /** Mascota mediana (estados vacíos, revisión de la convocatoria). */
+    val mascotMd: Dp = 112.dp,
+    /** Mascota grande (protagonista de la pantalla). */
+    val mascotLg: Dp = 160.dp,
 )
 
 val LocalElDraftSizes = staticCompositionLocalOf { ElDraftSizes() }

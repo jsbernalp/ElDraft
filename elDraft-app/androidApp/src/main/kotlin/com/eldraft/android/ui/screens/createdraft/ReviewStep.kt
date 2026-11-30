@@ -29,12 +29,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import com.eldraft.android.R
 import com.eldraft.android.ui.components.CardZone
 import com.eldraft.android.ui.components.ConvocatoryCardContent
+import com.eldraft.android.ui.components.MascotView
 import com.eldraft.android.ui.theme.ElDraftTheme
 import com.eldraft.data.models.Convocatory
 import com.eldraft.domain.convocatory.DraftStep
+import com.eldraft.domain.mascot.momentForReview
 
 /** A qué paso lleva tocar cada zona de la tarjeta. */
 private fun CardZone.step(): DraftStep = when (this) {
@@ -50,7 +53,8 @@ internal data class TeamBadge(val text: String, val valid: Boolean)
  * Paso 4 del wizard: la convocatoria en vivo, como la verá el jugador en el feed
  * (el mismo [ConvocatoryCardContent] de la lista de "Buscar cupo"), armada desde
  * el formulario en [preview]. Cada zona es tocable (mín. 48dp) y lleva a su paso;
- * las de [invalidZones] se marcan en rojo. Publicar va en la barra inferior.
+ * las de [invalidZones] se marcan en rojo. Debajo, la mascota con el gesto de
+ * [momentForReview]. Publicar va en la barra inferior.
  */
 @Composable
 internal fun ReviewStep(
@@ -98,10 +102,19 @@ internal fun ReviewStep(
                 }
             }
         }
+        // La mascota acompaña la pista: tranquila si todo está listo, preocupada si
+        // queda algo en rojo (incluida la etiqueta de equipo).
+        val hasInvalid = invalidZones.isNotEmpty() || teamBadge?.valid == false
+        MascotView(
+            moment = momentForReview(hasInvalid),
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
         Text(
             stringResource(R.string.create_review_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = ElDraftTheme.alpha.textTertiary),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

@@ -24,6 +24,11 @@ data class ApplicantsUiState(
     val error: String? = null,
     /** IDs de postulaciones con una decisión en curso (para deshabilitar botones). */
     val decidingIds: Set<String> = emptySet(),
+    /**
+     * El backend acaba de confirmar una aprobación. La pantalla lo consume para
+     * sonar "aprobado" y lo limpia con [ApplicantsViewModel.clearApprovedConfirmed].
+     */
+    val approvedConfirmed: Boolean = false,
 )
 
 class ApplicantsViewModel(
@@ -61,11 +66,11 @@ class ApplicantsViewModel(
         }
     }
 
-    fun approve(postulationId: String) = decide(postulationId) { approveApplicant(it) }
+    fun approve(postulationId: String) = decide(postulationId, approving = true) { approveApplicant(it) }
 
-    fun reject(postulationId: String) = decide(postulationId) { rejectApplicant(it) }
+    fun reject(postulationId: String) = decide(postulationId, approving = false) { rejectApplicant(it) }
 
-    private fun decide(postulationId: String, action: suspend (String) -> Postulation) {
+    private fun decide(postulationId: String, approving: Boolean, action: suspend (String) -> Postulation) {
         if (postulationId in _state.value.decidingIds) return
         _state.update { it.copy(decidingIds = it.decidingIds + postulationId) }
         viewModelScope.launch {
@@ -75,6 +80,7 @@ class ApplicantsViewModel(
                     s.copy(
                         applicants = s.applicants.map { if (it.id == updated.id) updated else it },
                         decidingIds = s.decidingIds - postulationId,
+                        approvedConfirmed = s.approvedConfirmed || approving,
                     )
                 }
             } catch (e: Exception) {
@@ -89,4 +95,6 @@ class ApplicantsViewModel(
     }
 
     fun clearError() = _state.update { it.copy(error = null) }
+
+    fun clearApprovedConfirmed() = _state.update { it.copy(approvedConfirmed = false) }
 }

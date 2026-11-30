@@ -11,15 +11,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -145,27 +142,22 @@ fun TeamPriorityCard(
             )
             Spacer(Modifier.height(ElDraftTheme.spacing.md))
             Row(horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.sm)) {
-                Button(
+                ElDraftButton(
+                    text = stringResource(R.string.team_priority_go),
                     onClick = { showPositions = true },
+                    variant = ElDraftButtonVariant.Success,
                     // Sin cupos libres no hay nada que apartar: solo queda "No puedo".
                     enabled = !isResponding && invite.freePositions.isNotEmpty(),
+                    loading = isResponding,
                     modifier = Modifier.weight(1f),
-                ) {
-                    if (isResponding) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(ElDraftTheme.size.iconMd),
-                            strokeWidth = ElDraftTheme.size.stroke,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    } else {
-                        Text(stringResource(R.string.team_priority_go))
-                    }
-                }
-                OutlinedButton(
+                )
+                ElDraftButton(
+                    text = stringResource(R.string.team_priority_cant),
                     onClick = { showCantConfirm = true },
+                    variant = ElDraftButtonVariant.Secondary,
                     enabled = !isResponding,
                     modifier = Modifier.weight(1f),
-                ) { Text(stringResource(R.string.team_priority_cant)) }
+                )
             }
         }
     }
@@ -210,11 +202,12 @@ private fun PositionPickerSheet(
                     )
                 }
             }
-            Button(
+            ElDraftButton(
+                text = stringResource(R.string.team_priority_position_confirm),
                 onClick = { selected?.let(onConfirm) },
                 enabled = selected != null,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.team_priority_position_confirm)) }
+            )
         }
     }
 }

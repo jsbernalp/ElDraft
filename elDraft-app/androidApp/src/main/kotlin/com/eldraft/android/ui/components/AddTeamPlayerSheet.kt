@@ -17,12 +17,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -155,10 +153,10 @@ private fun SuggestedTab(
             color = MaterialTheme.colorScheme.error,
         )
         suggestions.isEmpty() -> EmptyState(
-            icon = "🤝",
             title = stringResource(R.string.team_suggestions_empty_title),
             message = stringResource(R.string.team_suggestions_empty_message),
             modifier = Modifier.heightIn(max = SHEET_LIST_MAX_HEIGHT),
+            mascotSize = ElDraftTheme.size.mascotSm,
         )
         else -> LazyColumn(
             modifier = Modifier.heightIn(max = SHEET_LIST_MAX_HEIGHT),
@@ -208,16 +206,13 @@ private fun SuggestionRow(
             )
         }
         Spacer(Modifier.width(ElDraftTheme.spacing.sm))
-        OutlinedButton(onClick = onInvite, enabled = enabled && !isInviting) {
-            if (isInviting) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(ElDraftTheme.size.iconMd),
-                    strokeWidth = ElDraftTheme.size.stroke,
-                )
-            } else {
-                Text(stringResource(R.string.team_invite_button))
-            }
-        }
+        ElDraftButton(
+            text = stringResource(R.string.team_invite_button),
+            onClick = onInvite,
+            variant = ElDraftButtonVariant.Secondary,
+            enabled = enabled && !isInviting,
+            loading = isInviting,
+        )
     }
 }
 
@@ -255,21 +250,13 @@ private fun EmailTab(
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-        Button(
+        ElDraftButton(
+            text = stringResource(R.string.team_invite_button),
             onClick = onInvite,
             enabled = canSend,
+            loading = isInviting,
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            if (isInviting) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(ElDraftTheme.size.iconLg),
-                    strokeWidth = ElDraftTheme.size.stroke,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-            } else {
-                Text(stringResource(R.string.team_invite_button))
-            }
-        }
+        )
     }
 }
 
