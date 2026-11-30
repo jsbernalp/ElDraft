@@ -711,6 +711,7 @@ private fun QuickAction(
     ) {
         Box(
             modifier = Modifier
+                // Disco del ícono de acceso rápido (one-off de este layout).
                 .size(46.dp)
                 .clip(CircleShape)
                 .background(container),
@@ -721,7 +722,7 @@ private fun QuickAction(
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else ElDraftTheme.alpha.disabled),
         )
     }
 }

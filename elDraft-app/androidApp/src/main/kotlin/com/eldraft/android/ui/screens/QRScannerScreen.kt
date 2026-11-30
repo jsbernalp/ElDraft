@@ -107,7 +107,7 @@ fun QRScannerScreen(
                         Icons.Filled.QrCodeScanner,
                         contentDescription = null,
                         tint = Color.White.copy(alpha = ElDraftTheme.alpha.textSecondary),
-                        modifier = Modifier.size(56.dp),
+                        modifier = Modifier.size(ElDraftTheme.size.iconXl),
                     )
                     Spacer(Modifier.height(ElDraftTheme.spacing.lg))
                     Text(
@@ -289,6 +289,7 @@ private fun StepLine(number: String, text: String) {
     ) {
         Box(
             modifier = Modifier
+                // Diámetro de la insignia numerada del paso (one-off).
                 .size(26.dp)
                 .clip(androidx.compose.foundation.shape.CircleShape)
                 .background(MaterialTheme.colorScheme.primary),

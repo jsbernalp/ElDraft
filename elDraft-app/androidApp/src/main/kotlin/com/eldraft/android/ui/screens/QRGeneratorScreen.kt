@@ -57,6 +57,7 @@ fun QRGeneratorScreen(
 
         Box(
             modifier = Modifier
+                // Lado fijo del QR: tamaño de escaneo, no escala con el tema.
                 .size(280.dp)
                 .clip(ElDraftTheme.shape.md)
                 .background(Color.White)

@@ -43,7 +43,7 @@ fun LocationPermissionRequired(
         Icon(
             Icons.Filled.LocationOff,
             contentDescription = null,
-            modifier = Modifier.size(56.dp),
+            modifier = Modifier.size(ElDraftTheme.size.iconXl),
             tint = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(ElDraftTheme.spacing.lg))

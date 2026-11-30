@@ -4,6 +4,8 @@
 
     <!-- Comunes -->
     <string name="action_open_settings">Abrir ajustes</string>
+    <string name="splash_tagline">ENCUENTRA TU PARTIDO</string>
+    <string name="splash_logo_content_description">elDraft</string>
     <string name="action_back">Volver</string>
     <string name="location_picker_marker">Cancha</string>
     <string name="action_logout">Cerrar sesión</string>

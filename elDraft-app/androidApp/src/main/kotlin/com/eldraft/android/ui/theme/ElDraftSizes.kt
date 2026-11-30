@@ -20,6 +20,8 @@ data class ElDraftSizes(
     val iconMd: Dp = 18.dp,
     /** Ícono grande (botones destacados, headers). */
     val iconLg: Dp = 20.dp,
+    /** Ícono grande de estado (permiso de ubicación, visor de QR). */
+    val iconXl: Dp = 56.dp,
     /** Avatar circular estándar (cards de personas). */
     val avatar: Dp = 44.dp,
     /** Avatar mediano (edición de perfil). */

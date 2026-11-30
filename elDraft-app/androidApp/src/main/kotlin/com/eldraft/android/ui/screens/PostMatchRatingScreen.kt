@@ -200,6 +200,7 @@ private fun StarRow(score: Int, contentDescriptionPrefix: String, onScore: (Int)
                 contentDescription = stringResource(R.string.rating_star_content_description, contentDescriptionPrefix, star),
                 tint = if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f), // design-tokens-ignore: estrella vacía del rating
                 modifier = Modifier
+                    // Zona táctil de la estrella del rating (one-off).
                     .size(28.dp)
                     .clip(CircleShape)
                     .clickable { onScore(star) }
