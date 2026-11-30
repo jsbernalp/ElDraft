@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.eldraft.android.notifications.NotificationRefreshBus
 import com.eldraft.android.notifications.RefreshEvent
+import com.eldraft.data.models.ApprovalOutcome
 import com.eldraft.data.models.Postulation
 import com.eldraft.domain.usecase.postulation.ApproveApplicantUseCase
 import com.eldraft.domain.usecase.postulation.GetApplicantsUseCase
@@ -29,6 +30,12 @@ data class ApplicantsUiState(
      * sonar "aprobado" y lo limpia con [ApplicantsViewModel.clearApprovedConfirmed].
      */
     val approvedConfirmed: Boolean = false,
+    /**
+     * Con la última aprobación el partido quedó completo (lo decide el backend,
+     * `ApprovalOutcome.filledMatch`). La pantalla muestra la celebración en vez del
+     * sonido de "aprobado" y lo limpia con [ApplicantsViewModel.clearMatchFilled].
+     */
+    val matchFilled: Boolean = false,
 )
 
 class ApplicantsViewModel(
@@ -68,19 +75,25 @@ class ApplicantsViewModel(
 
     fun approve(postulationId: String) = decide(postulationId, approving = true) { approveApplicant(it) }
 
-    fun reject(postulationId: String) = decide(postulationId, approving = false) { rejectApplicant(it) }
+    fun reject(postulationId: String) = decide(postulationId, approving = false) {
+        ApprovalOutcome(postulation = rejectApplicant(it))
+    }
 
-    private fun decide(postulationId: String, approving: Boolean, action: suspend (String) -> Postulation) {
+    private fun decide(postulationId: String, approving: Boolean, action: suspend (String) -> ApprovalOutcome) {
         if (postulationId in _state.value.decidingIds) return
         _state.update { it.copy(decidingIds = it.decidingIds + postulationId) }
         viewModelScope.launch {
             try {
-                val updated = action(postulationId)
+                val outcome = action(postulationId)
+                val updated = outcome.postulation
+                val filled = approving && outcome.filledMatch
                 _state.update { s ->
                     s.copy(
                         applicants = s.applicants.map { if (it.id == updated.id) updated else it },
                         decidingIds = s.decidingIds - postulationId,
-                        approvedConfirmed = s.approvedConfirmed || approving,
+                        // Si se llenó, suena la celebración (silbatazo + fanfarria), no "aprobado".
+                        approvedConfirmed = s.approvedConfirmed || (approving && !filled),
+                        matchFilled = s.matchFilled || filled,
                     )
                 }
             } catch (e: Exception) {
@@ -97,4 +110,6 @@ class ApplicantsViewModel(
     fun clearError() = _state.update { it.copy(error = null) }
 
     fun clearApprovedConfirmed() = _state.update { it.copy(approvedConfirmed = false) }
+
+    fun clearMatchFilled() = _state.update { it.copy(matchFilled = false) }
 }

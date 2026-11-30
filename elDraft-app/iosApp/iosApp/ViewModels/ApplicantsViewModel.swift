@@ -39,7 +39,7 @@ final class ApplicantsViewModel {
 
     func approve(postulationId: String) {
         decide(postulationId: postulationId) {
-            try await IosKoin.shared.approveApplicant.invoke(postulationId: postulationId)
+            try await IosKoin.shared.approveApplicant.invoke(postulationId: postulationId).postulation
         }
     }
 

@@ -1,8 +1,6 @@
 package com.eldraft.android.ui.components
 
-import android.content.Context
 import android.os.SystemClock
-import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -35,6 +33,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.eldraft.android.ui.theme.ElDraftTheme
+import com.eldraft.android.util.systemAnimationsEnabled
 import com.eldraft.domain.mascot.MascotFrame
 import com.eldraft.domain.mascot.MascotGesture
 import com.eldraft.domain.mascot.MascotMoment
@@ -109,7 +108,7 @@ fun MascotView(
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             // "Reducir movimiento": con la escala de animaciones del sistema en 0,
             // cuadro fijo. Se relee en cada RESUMED: pudo cambiarlo en Ajustes.
-            if (!animationsEnabled(context)) {
+            if (!systemAnimationsEnabled(context)) {
                 frame = MascotFrame(gesture, gesture.stillFrame)
                 sheets.keys.retainAll(setOf(gesture))
                 return@repeatOnLifecycle
@@ -151,9 +150,6 @@ fun MascotView(
         sheets[from]?.let { drawFrame(it, MascotSheet.BASE_FRAME, alpha = current.overlayAlpha) }
     }
 }
-
-private fun animationsEnabled(context: Context): Boolean =
-    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
 
 /** Pinta el cuadro [frame] de la hoja ocupando todo el lienzo. */
 private fun DrawScope.drawFrame(sheet: ImageBitmap, frame: Int, alpha: Float) {

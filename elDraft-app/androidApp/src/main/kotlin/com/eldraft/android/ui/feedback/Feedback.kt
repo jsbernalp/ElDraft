@@ -24,8 +24,9 @@ enum class Haptic { TAP, CONFIRM, REJECT }
 
 /**
  * Efectos cortos de la app (`res/raw/sfx_*.ogg`, generados por
- * `scripts/sfx-sounds.sh`) y la vibración que los acompaña. El silbato de las push
- * no está aquí: es el sonido del canal de notificaciones (`notification_eldraft`).
+ * `scripts/sfx-sounds.sh`) y la vibración que los acompaña. [WHISTLE] reutiliza el
+ * silbato del canal de notificaciones (`notification_eldraft`): es el mismo sonido de
+ * las push, ahora también dentro de la app para abrir las celebraciones.
  */
 enum class Sfx(@RawRes val res: Int, val haptic: Haptic) {
     /** Cualquier [com.eldraft.android.ui.components.ElDraftButton]. */
@@ -38,8 +39,14 @@ enum class Sfx(@RawRes val res: Int, val haptic: Haptic) {
     BADGE(R.raw.sfx_badge, Haptic.CONFIRM),
     /** Cancelación o retiro confirmado por el backend. */
     CANCELLED(R.raw.sfx_cancelled, Haptic.REJECT),
-    /** Partido completo (capa 2; generado, sin conectar). */
+    /** Fanfarria de una celebración (partido completo, subir de nivel); suena tras [WHISTLE]. */
     FANFARE(R.raw.sfx_fanfare, Haptic.CONFIRM),
+    /**
+     * Silbatazo que abre una celebración (`CelebrationOverlay`), antes de [FANFARE].
+     * Es el `notification_eldraft.mp4` del canal de push (~0,42 s, AAC): SoundPool lo
+     * decodifica igual que los `.ogg`.
+     */
+    WHISTLE(R.raw.notification_eldraft, Haptic.CONFIRM),
 }
 
 /**
@@ -66,8 +73,8 @@ interface FeedbackPlayer {
 /**
  * Reproductor de sonidos y vibración de la app. Singleton de proceso (Koin).
  *
- * - Sonido: [SoundPool] con `USAGE_ASSISTANCE_SONIFICATION`; precarga los seis
- *   efectos al crearse para que el primer toque no llegue tarde. Un efecto que
+ * - Sonido: [SoundPool] con `USAGE_ASSISTANCE_SONIFICATION`; precarga todos
+ *   los efectos al crearse para que el primer toque no llegue tarde. Un efecto que
  *   aún no termina de cargar simplemente no suena.
  * - Vibración: `View.performHapticFeedback`, que no pide el permiso VIBRATE y
  *   respeta el ajuste de "respuesta táctil" del sistema. CONFIRM/REJECT existen

@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,11 +22,13 @@ import coil3.compose.AsyncImage
 import com.eldraft.android.R
 import com.eldraft.android.ui.theme.ElDraftTheme
 import com.eldraft.data.models.PlayerProfile
+import com.eldraft.domain.profile.CromoTier
 
 /**
  * Carta visual del Cromo de un jugador (ficha técnica + reputación), con estilo
  * de "carta coleccionable": cabecera de marca, posiciones en chips, ficha en
- * grid y reputación con barras de progreso.
+ * grid y reputación con barras de progreso, dentro del marco de su nivel
+ * ([CromoFrame], nivel calculado con [CromoTier.of]).
  *
  * Componente compartido entre [com.eldraft.android.ui.screens.PlayerCromoScreen]
  * (cromo ajeno) y el tab Perfil (cromo propio). El parámetro [footer] permite
@@ -46,39 +49,45 @@ fun CromoContent(
             .padding(ElDraftTheme.spacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        ElevatedCard(
-            colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-            shape = ElDraftTheme.shape.lg,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            CromoHeader(profile = profile, name = name, avatarUrl = avatarUrl)
+        // Marco por nivel (Novato/Titular/Crack/Ídolo), inclinación y holográfico.
+        val tier = remember(profile.totalMatches, profile.attendancePct) {
+            CromoTier.of(profile.totalMatches, profile.attendancePct)
+        }
+        CromoFrame(tier = tier) { innerShape ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = innerShape,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                CromoHeader(profile = profile, name = name, avatarUrl = avatarUrl)
 
-            Column(Modifier.padding(ElDraftTheme.spacing.lg)) {
-                TechnicalGrid(profile)
+                Column(Modifier.padding(ElDraftTheme.spacing.lg)) {
+                    TechnicalGrid(profile)
 
-                Spacer(Modifier.height(ElDraftTheme.spacing.lg2))
+                    Spacer(Modifier.height(ElDraftTheme.spacing.lg2))
 
-                // Reputación entre pares (calificación post-partido en 3 criterios).
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.xs2)) {
-                    Icon(
-                        MetricIcons.Skill,
-                        contentDescription = null,
-                        modifier = Modifier.size(ElDraftTheme.spacing.lg),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        stringResource(R.string.cromo_reputation),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary),
-                    )
+                    // Reputación entre pares (calificación post-partido en 3 criterios).
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.xs2)) {
+                        Icon(
+                            MetricIcons.Skill,
+                            contentDescription = null,
+                            modifier = Modifier.size(ElDraftTheme.spacing.lg),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            stringResource(R.string.cromo_reputation),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary),
+                        )
+                    }
+                    Spacer(Modifier.height(ElDraftTheme.spacing.md))
+
+                    ScoreBar(MetricIcons.Skill, stringResource(R.string.cromo_metric_skill), profile.skillScore)
+                    Spacer(Modifier.height(ElDraftTheme.spacing.md))
+                    ScoreBar(MetricIcons.Sportsmanship, stringResource(R.string.cromo_metric_sportsmanship), profile.sportsmanshipScore)
+                    Spacer(Modifier.height(ElDraftTheme.spacing.md))
+                    ScoreBar(MetricIcons.Responsibility, stringResource(R.string.cromo_metric_responsibility), profile.responsibilityScore)
                 }
-                Spacer(Modifier.height(ElDraftTheme.spacing.md))
-
-                ScoreBar(MetricIcons.Skill, stringResource(R.string.cromo_metric_skill), profile.skillScore)
-                Spacer(Modifier.height(ElDraftTheme.spacing.md))
-                ScoreBar(MetricIcons.Sportsmanship, stringResource(R.string.cromo_metric_sportsmanship), profile.sportsmanshipScore)
-                Spacer(Modifier.height(ElDraftTheme.spacing.md))
-                ScoreBar(MetricIcons.Responsibility, stringResource(R.string.cromo_metric_responsibility), profile.responsibilityScore)
             }
         }
 

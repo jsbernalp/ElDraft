@@ -153,6 +153,38 @@ fun Application.configureDatabases() {
             """.trimIndent()
         )
 
+        // total_matches = partidos distintos con asistencia validada por QR (antes
+        // contaba aprobaciones). Backfill idempotente: recalcula todas las fichas
+        // en cada arranque con la misma regla que
+        // AttendanceRepository.recomputeAttendancePct, y solo escribe las filas
+        // cuyo valor cambia. attendance_records se agrega en una sola pasada
+        // (GROUP BY) y las fichas sin registros quedan en 0 por el LEFT JOIN.
+        exec(
+            """
+            UPDATE player_profiles p
+            SET total_matches = s.played
+            FROM (
+                SELECT pp.user_id, COALESCE(a.played, 0)::int AS played
+                FROM player_profiles pp
+                LEFT JOIN (
+                    SELECT player_id, COUNT(DISTINCT convocatory_id) AS played
+                    FROM attendance_records
+                    WHERE validated = true
+                    GROUP BY player_id
+                ) a ON a.player_id = pp.user_id
+            ) s
+            WHERE p.user_id = s.user_id AND p.total_matches IS DISTINCT FROM s.played;
+            """.trimIndent()
+        )
+        // recomputeAttendancePct filtra attendance_records por jugador en cada
+        // escaneo; sin índice es un recorrido completo de la tabla.
+        exec(
+            """
+            CREATE INDEX IF NOT EXISTS attendance_records_player_idx
+            ON attendance_records (player_id);
+            """.trimIndent()
+        )
+
         // Los atributos derivados de la calificación solo se reinician junto con
         // el borrado de `ratings`: sin esa tabla vacía, este UPDATE destruiría las
         // reputaciones acumuladas de todos los jugadores en cada arranque.

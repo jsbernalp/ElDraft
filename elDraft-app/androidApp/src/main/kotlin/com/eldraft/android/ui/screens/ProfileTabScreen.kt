@@ -16,7 +16,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.eldraft.android.BuildConfig
 import com.eldraft.android.R
 import com.eldraft.android.ui.components.floatingTabBarInset
+import com.eldraft.android.ui.components.CelebrationOverlay
 import com.eldraft.android.ui.components.CromoContent
+import com.eldraft.android.ui.components.labelRes
 import com.eldraft.android.ui.components.ElDraftButton
 import com.eldraft.android.ui.components.ElDraftButtonVariant
 import com.eldraft.android.ui.feedback.Feedback
@@ -47,8 +49,9 @@ fun ProfileTabScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showLogoutDialog by remember { mutableStateOf(false) }
 
-    // Recargar al volver al tab (p. ej. tras editar el perfil).
-    LaunchedEffect(Unit) { viewModel.load() }
+    // Recargar al volver al tab (p. ej. tras editar el perfil). Solo este tab
+    // comprueba la subida de nivel del Cromo, porque es el que la celebra.
+    LaunchedEffect(Unit) { viewModel.load(checkLevelUp = true) }
 
     LaunchedEffect(state.loggedOut) {
         if (state.loggedOut) onLoggedOut()
@@ -58,6 +61,17 @@ fun ProfileTabScreen(
             snackbarHostState.showSnackbar(it)
             viewModel.clearError()
         }
+    }
+
+    // El Cromo subió de nivel desde la última vez que se vio en este teléfono.
+    state.levelUp?.let { tier ->
+        CelebrationOverlay(
+            moment = MascotMoment.LEVEL_UP,
+            title = stringResource(R.string.cromo_level_up_title),
+            message = stringResource(R.string.cromo_level_up_message, stringResource(tier.labelRes())),
+            actionLabel = stringResource(R.string.cromo_level_up_action),
+            onDismiss = viewModel::clearLevelUp,
+        )
     }
 
     if (showLogoutDialog) {

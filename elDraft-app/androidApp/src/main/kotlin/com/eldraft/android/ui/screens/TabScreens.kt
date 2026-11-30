@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Directions
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Star
@@ -60,6 +61,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,7 +78,10 @@ import com.eldraft.android.ui.components.LoadingState
 import com.eldraft.android.ui.components.MatchListTab
 import com.eldraft.android.ui.components.MatchListTabs
 import com.eldraft.android.ui.components.MetaItem
+import com.eldraft.android.ui.components.ScanWindowHint
 import com.eldraft.android.ui.components.ScheduleBanner
+import com.eldraft.android.ui.components.rememberScanWindow
+import com.eldraft.android.ui.components.scanWindowHintText
 import com.eldraft.android.ui.components.ScreenHeader
 import com.eldraft.android.ui.components.TeamPriorityCard
 import com.eldraft.android.ui.components.rememberMinutesLeft
@@ -87,6 +93,7 @@ import com.eldraft.domain.convocatory.phase
 import androidx.compose.ui.res.pluralStringResource
 import com.eldraft.android.ui.components.MatchStateBadge
 import com.eldraft.android.ui.components.formatFee
+import com.eldraft.domain.match.ScanWindow
 import com.eldraft.domain.match.canReportNoShowByTime
 import com.eldraft.domain.match.hasMatchStarted
 import com.eldraft.domain.match.isMatchOver
@@ -135,6 +142,7 @@ fun OrganizoScreen(
     onOpenQrScanner: (String) -> Unit,
     onOpenRating: (String) -> Unit,
     onOpenAttendance: (String) -> Unit,
+    onOpenMatchSummary: (String) -> Unit,
     viewModel: MyMatchesViewModel = koinViewModel(),
     cancelViewModel: CancelConvocatoryViewModel = koinViewModel(),
 ) {
@@ -279,6 +287,7 @@ fun OrganizoScreen(
                                 onOpenQrScanner = { onOpenQrScanner(match.id) },
                                 onOpenRating = { onOpenRating(match.id) },
                                 onOpenAttendance = { onOpenAttendance(match.id) },
+                                onOpenSummary = { onOpenMatchSummary(match.id) },
                                 onCancelMatch = { cancelTargetId = match.id },
                                 onOpenNow = { openTargetId = match.id },
                             )
@@ -512,6 +521,7 @@ private fun MyMatchCard(
     onOpenQrScanner: () -> Unit,
     onOpenRating: () -> Unit,
     onOpenAttendance: () -> Unit,
+    onOpenSummary: () -> Unit,
     onCancelMatch: () -> Unit,
     onOpenNow: () -> Unit,
 ) {
@@ -601,25 +611,45 @@ private fun MyMatchCard(
                 Spacer(Modifier.height(ElDraftTheme.spacing.xs))
             }
 
+            // "Ya llegué" y "Mostrar QR" solo dentro de la ventana del QR (regla en
+            // shared); fuera de ella, deshabilitados con el motivo debajo.
+            val scanWindow = rememberScanWindow(match.scheduledAt, match.status)
+            val scanHint = scanWindowHintText(scanWindow)
+            // Ya cerró: el QR no vuelve a abrirse, así que no se ofrecen sus acciones.
+            val qrClosed = scanWindow == ScanWindow.Closed
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceAround,
             ) {
                 // El organizador marca su propia presencia escaneando el QR que le
                 // genere un aprobado: ya no se asume presente.
-                if (!match.attended) {
+                // Ya escaneó: en lugar de "Ya llegué", su resumen del partido.
+                if (match.attended) {
+                    QuickAction(
+                        icon = Icons.Filled.EmojiEvents,
+                        label = stringResource(R.string.summary_open),
+                        onClick = onOpenSummary,
+                    )
+                } else if (!qrClosed) {
                     QuickAction(
                         icon = Icons.Filled.WhereToVote,
                         label = stringResource(R.string.action_arrived),
                         onClick = onOpenQrScanner,
                         primary = true,
+                        enabled = scanWindow.allowsQr,
+                        disabledReason = scanHint,
                     )
                 }
-                QuickAction(
-                    icon = Icons.Filled.QrCode2,
-                    label = stringResource(R.string.action_show_qr),
-                    onClick = onOpenQrGenerator,
-                )
+                if (!qrClosed) {
+                    QuickAction(
+                        icon = Icons.Filled.QrCode2,
+                        label = stringResource(R.string.action_show_qr),
+                        onClick = onOpenQrGenerator,
+                        enabled = scanWindow.allowsQr,
+                        disabledReason = scanHint,
+                    )
+                }
                 // Tras el cierre del partido (inicio + 45 min): el organizador
                 // declara quién no llegó y puede calificar a los presentes.
                 if (isMatchOver(match.scheduledAt)) {
@@ -637,6 +667,7 @@ private fun MyMatchCard(
                     )
                 }
             }
+            ScanWindowHint(scanHint)
 
             // Botón cancelar: solo visible si el partido aún no comenzó y está
             // activo. Una vez arrancado ya no hay nada que cancelar —la gente está
@@ -692,6 +723,7 @@ private fun QuickAction(
     onClick: () -> Unit,
     primary: Boolean = false,
     enabled: Boolean = true,
+    disabledReason: String? = null,
 ) {
     val baseContainer = if (primary) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.primaryContainer
@@ -707,6 +739,9 @@ private fun QuickAction(
         modifier = Modifier
             .clip(ElDraftTheme.shape.sm)
             .clickable(enabled = enabled, onClick = onClick)
+            // Deshabilitado con motivo: TalkBack lo anuncia junto a la acción
+            // ("Mostrar QR, Disponible desde las 6:00 p. m.").
+            .semantics { if (!enabled && disabledReason != null) stateDescription = disabledReason }
             .padding(horizontal = ElDraftTheme.spacing.sm, vertical = ElDraftTheme.spacing.xs),
     ) {
         Box(
@@ -734,6 +769,7 @@ fun JuegoScreen(
     onOpenQrScanner: (String) -> Unit,
     onOpenQrGenerator: (String) -> Unit,
     onOpenRating: (String) -> Unit,
+    onOpenMatchSummary: (String) -> Unit,
     viewModel: MyPostulationsViewModel = koinViewModel(),
     noShowViewModel: NoShowViewModel = koinViewModel(),
     priorityViewModel: TeamPriorityViewModel = koinViewModel(),
@@ -887,6 +923,7 @@ fun JuegoScreen(
                                 onScanQr = { onOpenQrScanner(p.convocatory.id) },
                                 onGenerateQr = { onOpenQrGenerator(p.convocatory.id) },
                                 onRate = { onOpenRating(p.convocatory.id) },
+                                onOpenSummary = { onOpenMatchSummary(p.convocatory.id) },
                                 noShowViewModel = noShowViewModel,
                                 onWithdraw = { withdrawTargetId = p.id },
                             )
@@ -965,6 +1002,7 @@ private fun MyGameCard(
     onScanQr: () -> Unit,
     onGenerateQr: () -> Unit,
     onRate: () -> Unit,
+    onOpenSummary: () -> Unit,
     noShowViewModel: NoShowViewModel,
     onWithdraw: () -> Unit,
 ) {
@@ -1039,6 +1077,13 @@ private fun MyGameCard(
                     Spacer(Modifier.height(ElDraftTheme.spacing.xs))
                 }
 
+                // "Ya llegué" y "Mostrar QR" solo dentro de la ventana del QR (regla
+                // en shared); fuera de ella, deshabilitados con el motivo debajo.
+                val scanWindow = rememberScanWindow(c.scheduledAt, c.status)
+                val scanHint = scanWindowHintText(scanWindow)
+                // Ya cerró: el QR no vuelve a abrirse, así que no se ofrecen sus acciones.
+                val qrClosed = scanWindow == ScanWindow.Closed
+
                 // Accesos rápidos del día del partido. "Calificar" aparece según la fase.
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1065,20 +1110,33 @@ private fun MyGameCard(
                             },
                         )
                     }
-                    if (!postulation.attended) {
+                    // Ya escaneó: en lugar de "Ya llegué", su resumen del partido.
+                    if (postulation.attended) {
+                        QuickAction(
+                            icon = Icons.Filled.EmojiEvents,
+                            label = stringResource(R.string.summary_open),
+                            onClick = onOpenSummary,
+                        )
+                    } else if (!qrClosed) {
                         QuickAction(
                             icon = Icons.Filled.WhereToVote,
                             label = stringResource(R.string.action_arrived),
                             onClick = onScanQr,
                             primary = true,
+                            enabled = scanWindow.allowsQr,
+                            disabledReason = scanHint,
                         )
                     }
                     // Un aprobado puede generar el QR para que el organizador lo escane.
-                    QuickAction(
-                        icon = Icons.Filled.QrCode2,
-                        label = stringResource(R.string.action_show_qr),
-                        onClick = onGenerateQr,
-                    )
+                    if (!qrClosed) {
+                        QuickAction(
+                            icon = Icons.Filled.QrCode2,
+                            label = stringResource(R.string.action_show_qr),
+                            onClick = onGenerateQr,
+                            enabled = scanWindow.allowsQr,
+                            disabledReason = scanHint,
+                        )
+                    }
                     if (showRate) {
                         QuickAction(
                             icon = Icons.Filled.Star,
@@ -1087,6 +1145,7 @@ private fun MyGameCard(
                         )
                     }
                 }
+                ScanWindowHint(scanHint)
 
                 // Reporte "el organizador no llegó": visible tras la tolerancia de
                 // inicio (+15 min) para que el convocado no se quede atascado en el

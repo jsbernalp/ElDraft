@@ -50,6 +50,9 @@ interface TeamPriorityHooks {
 
     /** Completa freeSlots (y, para el organizador, el conteo de respuestas). */
     fun decorate(c: ConvocatoryRecord, forOrganizer: Boolean): ConvocatoryRecord
+
+    /** Jugadores invitados por prioridad de equipo: sus pendientes ocupan cupo (ver [SlotMath]). */
+    fun teamPlayers(convocatoryId: UUID): Set<UUID>
 }
 
 object NoTeamPriorityHooks : TeamPriorityHooks {
@@ -61,6 +64,7 @@ object NoTeamPriorityHooks : TeamPriorityHooks {
     override fun onTeamDeleted(teamId: UUID) = Unit
     override fun maybeOpen(convocatoryId: UUID) = false
     override fun decorate(c: ConvocatoryRecord, forOrganizer: Boolean) = c
+    override fun teamPlayers(convocatoryId: UUID): Set<UUID> = emptySet()
 }
 
 /** Una convocatoria de mis equipos que espera mi respuesta. */
@@ -329,19 +333,16 @@ class TeamPriorityService(
 
     // ── Cupos libres ─────────────────────────────────────────────────────────
 
+    override fun teamPlayers(convocatoryId: UUID): Set<UUID> =
+        invites.findByConvocatory(convocatoryId).map { it.playerId }.toSet()
+
     /**
      * libres(pos) = cupos − aprobados − pendientes de miembros del equipo. Los
      * pendientes del público (tras abrir) no cuentan: el organizador aún no los
-     * aceptó. Rechazar a uno del equipo libera su cupo.
+     * aceptó. Rechazar a uno del equipo libera su cupo. La fórmula vive en [SlotMath].
      */
-    fun freeByPosition(c: ConvocatoryRecord): Map<String, Int> {
-        val teamPlayers = invites.findByConvocatory(c.id).map { it.playerId }.toSet()
-        val taken = postulations.findByConvocatory(c.id)
-            .filter { it.status == "approved" || (it.status == "pending" && it.playerId in teamPlayers) }
-            .groupingBy { it.position }
-            .eachCount()
-        return c.positionSlots.associate { it.position to maxOf(0, it.slots - (taken[it.position] ?: 0)) }
-    }
+    fun freeByPosition(c: ConvocatoryRecord): Map<String, Int> =
+        SlotMath.freeByPosition(c.positionSlots, postulations.findByConvocatory(c.id), teamPlayers(c.id))
 
     fun freeSlots(c: ConvocatoryRecord): Int = freeByPosition(c).values.sum()
 

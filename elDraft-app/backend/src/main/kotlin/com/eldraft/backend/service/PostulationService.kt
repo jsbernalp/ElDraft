@@ -2,6 +2,7 @@ package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.FcmService
 import com.eldraft.backend.notifications.PushCopy
+import com.eldraft.backend.repository.ConvocatoryRecord
 import com.eldraft.backend.repository.ConvocatoryRepository
 import com.eldraft.backend.repository.MyPostulationRecord
 import com.eldraft.backend.repository.PostulationRecord
@@ -16,6 +17,20 @@ class PostulationConflict(message: String) : RuntimeException(message)
 class PostulationForbidden(message: String) : RuntimeException(message)
 class PostulationNotFound(message: String) : RuntimeException(message)
 class PostulationWithdrawForbidden(message: String) : RuntimeException(message)
+
+/**
+ * Resultado de aprobar: la postulación más lo que la app necesita para celebrar.
+ *
+ * - [slotsLeft]: cupos libres con la fórmula de [SlotMath.freeByPosition]
+ *   (aprobados y pendientes de miembros del equipo restan).
+ * - [filledMatch]: esta aprobación cambió el estado (no estaba aprobada) y con
+ *   ella los cupos libres contando SOLO aprobados quedaron en 0.
+ */
+data class ApprovalResult(
+    val record: PostulationRecord,
+    val slotsLeft: Int,
+    val filledMatch: Boolean,
+)
 
 /**
  * Lógica de postulaciones (El Draft, lado jugador y organizador):
@@ -80,11 +95,31 @@ class PostulationService(
         return postulations.findByConvocatory(convocatoryId)
     }
 
-    fun approve(postulationId: UUID, requesterId: UUID): PostulationRecord =
-        decide(postulationId, requesterId, "approved")
+    /**
+     * Aprueba la postulación y calcula los cupos que quedan. No escribe
+     * `status='full'` ni bloquea aprobaciones de más: solo informa.
+     */
+    fun approve(postulationId: UUID, requesterId: UUID): ApprovalResult {
+        val decision = decide(postulationId, requesterId, "approved")
+        val all = postulations.findByConvocatory(decision.convocatory.id)
+        val slots = decision.convocatory.positionSlots
+        val slotsLeft = SlotMath.freeSlots(slots, all, teamPriority.teamPlayers(decision.convocatory.id))
+        // "¡Partido completo!" solo en la aprobación que cierra el último cupo:
+        // antes quedaban libres y ahora no. Así no se celebra al aprobar de más
+        // sobre un partido ya lleno, ni cuando position_slots no parsea (sin
+        // cupos, antes y después dan 0).
+        val before = all.map { if (it.id == decision.updated.id) it.copy(status = decision.previousStatus) else it }
+        val filledMatch = SlotMath.freeApprovedOnly(slots, before) > 0 &&
+            SlotMath.freeApprovedOnly(slots, all) == 0
+        return ApprovalResult(
+            record = decision.updated,
+            slotsLeft = slotsLeft,
+            filledMatch = filledMatch,
+        )
+    }
 
     fun reject(postulationId: UUID, requesterId: UUID): PostulationRecord =
-        decide(postulationId, requesterId, "rejected")
+        decide(postulationId, requesterId, "rejected").updated
 
     /**
      * El jugador retira su propia postulación. Solo se puede si aún está
@@ -153,9 +188,11 @@ class PostulationService(
 
     /**
      * Aprueba o rechaza una postulación. Solo el organizador de la convocatoria
-     * asociada puede decidir. Idempotente sobre el mismo estado.
+     * asociada puede decidir. Idempotente sobre el mismo estado. Devuelve también
+     * el estado ANTERIOR (leído antes de actualizar), que decide si aprobar llenó
+     * el partido.
      */
-    private fun decide(postulationId: UUID, requesterId: UUID, newStatus: String): PostulationRecord {
+    private fun decide(postulationId: UUID, requesterId: UUID, newStatus: String): Decision {
         val postulation = postulations.findById(postulationId)
             ?: throw PostulationNotFound("Postulación no encontrada")
         val convocatory = convocatories.findById(postulation.convocatoryId)
@@ -191,8 +228,14 @@ class PostulationService(
                 "postulationId" to updated.id.toString(),
             ),
         )
-        return updated
+        return Decision(previousStatus = postulation.status, updated = updated, convocatory = convocatory)
     }
+
+    private data class Decision(
+        val previousStatus: String,
+        val updated: PostulationRecord,
+        val convocatory: ConvocatoryRecord,
+    )
 
     /**
      * Marca como "cancelled" las postulaciones PENDIENTES del jugador que se

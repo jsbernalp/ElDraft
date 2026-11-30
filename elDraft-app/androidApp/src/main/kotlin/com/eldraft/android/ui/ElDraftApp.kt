@@ -40,6 +40,10 @@ sealed class Screen(val route: String) {
     object QRScanner : Screen("qr_scanner/{convocatoryId}?organizer={organizer}") {
         fun route(id: String, isOrganizer: Boolean) = "qr_scanner/$id?organizer=$isOrganizer"
     }
+    /** Resumen del partido de quien escaneó el QR. */
+    object MatchSummary : Screen("match_summary/{convocatoryId}") {
+        fun route(id: String) = "match_summary/$id"
+    }
     object PostMatchRating : Screen("post_match_rating/{convocatoryId}") {
         fun route(id: String) = "post_match_rating/$id"
     }
@@ -180,6 +184,7 @@ fun ElDraftApp(deepLinkUri: Uri? = null) {
                 },
                 onOpenRating = { id -> navController.navigate(Screen.PostMatchRating.route(id)) },
                 onOpenAttendance = { id -> navController.navigate(Screen.Attendance.route(id)) },
+                onOpenMatchSummary = { id -> navController.navigate(Screen.MatchSummary.route(id)) },
                 onEditProfile = { navController.navigate(Screen.ProfileEdit.route) },
                 onOpenTeam = { id -> navController.navigate(Screen.TeamDetail.route(id)) },
                 onLoggedOut = {
@@ -264,8 +269,19 @@ fun ElDraftApp(deepLinkUri: Uri? = null) {
             QRScannerScreen(
                 convocatoryId = it.arguments?.getString("convocatoryId") ?: "",
                 isOrganizer = it.arguments?.getBoolean("organizer") ?: false,
-                onScanComplete = { navController.popBackStack() },
+                // El escáner sale de la pila: atrás desde el resumen vuelve a Mis partidos.
+                onScanComplete = { id ->
+                    navController.navigate(Screen.MatchSummary.route(id)) {
+                        popUpTo(Screen.QRScanner.route) { inclusive = true }
+                    }
+                },
                 onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.MatchSummary.route) {
+            MatchSummaryScreen(
+                convocatoryId = it.arguments?.getString("convocatoryId") ?: "",
+                onClose = { navController.popBackStack() },
             )
         }
         composable(Screen.PostMatchRating.route) {

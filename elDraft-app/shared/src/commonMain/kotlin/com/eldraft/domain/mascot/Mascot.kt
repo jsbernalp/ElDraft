@@ -89,6 +89,15 @@ enum class MascotMoment(val gesture: MascotGesture, val pushType: String?) {
     CONVOCATORY_CANCELLED(MascotGesture.TRISTE, "convocatory_cancelled"),
     CONVOCATORY_REMINDER(MascotGesture.PREOCUPADO, "convocatory_reminder"),
     TEAM_WINDOW_OPENED(MascotGesture.TRANQUILO, "team_window_opened"),
+
+    /** El organizador aprobó al último postulante y el partido quedó completo. */
+    MATCH_FILLED(MascotGesture.CELEBRANDO, null),
+
+    /** Resumen del partido tras escanear el QR de asistencia. */
+    MATCH_SUMMARY(MascotGesture.CELEBRANDO, null),
+
+    /** El Cromo subió de nivel. */
+    LEVEL_UP(MascotGesture.CELEBRANDO, null),
 }
 
 /** Momento de la mascota para un push según su `type`, o null si el tipo no se conoce. */

@@ -33,14 +33,17 @@ actividad, la gente se postularía a todo y no llegaría.
 | Textos de las push | Las 9 push que ya existen pasan a la **voz pícara** de la mascota. Solo texto en el backend: sin tablas ni endpoints. |
 | Dónde aparece la mascota | Estados vacíos, revisión de la convocatoria e ícono grande de las push. Las celebraciones llegan en la capa 2. |
 
-### Capa 2 — recomendadas (confirmar al arrancar la capa)
+### Capa 2 — confirmadas (30 nov 2026)
 
-| Tema | Recomendación |
+| Tema | Decisión |
 |---|---|
-| Niveles del Cromo | Bronce < 20 partidos · Plata 20 · Oro 40 · Holográfico 75 y ≥ 95 % de asistencia. |
-| Cómo se entera el jugador del escaneo | Push `attendance_validated` que refresca la pantalla del QR si está abierta (patrón `NotificationRefreshBus`). El resumen también queda en la tarjeta del partido. |
-| Compartir alineación | Solo texto en esta capa, sin imagen. |
-| Cromo | Inclinación con giroscopio. Holográfico con shader en Android 13+ (AGSL) y degradado en versiones anteriores. |
+| Niveles del Cromo | **Novato** < 20 partidos · **Titular** 20 · **Crack** 40 · **Ídolo** 75 y ≥ 95 % de asistencia. Sin metales: "bronce" se lee como veredicto sobre una persona. |
+| Qué es un partido jugado | `total_matches` = partidos distintos con asistencia validada por QR (antes contaba aprobaciones). Se recalcula al arrancar. |
+| Cómo llega el jugador al resumen | Sin push: el QR valida a quien **escanea**, así que el escáner lleva directo al resumen. "Resumen" en la tarjeta de Mis partidos para volver después. |
+| Ventana del QR | Solo se genera y se escanea de 60 min antes a 45 min después del inicio, nunca en un partido cancelado. Quien no escanea a tiempo no puede calificar después: sin QR no hay partido verificado. |
+| Partido completo | Lo decide el backend: la aprobación que deja en 0 los cupos contando solo aprobados. No se escribe `status = 'full'` ni se bloquean aprobaciones de más. |
+| Compartir alineación | Fuera de la capa 2. |
+| Cromo | Inclinación con giroscopio. Holográfico (solo Ídolo) con AGSL en Android 13+ y degradado en versiones anteriores. |
 
 ### Capa 3 — recomendadas (confirmar al arrancar cada entrega)
 

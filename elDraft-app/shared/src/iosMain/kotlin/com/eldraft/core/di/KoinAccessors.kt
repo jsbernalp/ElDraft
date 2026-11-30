@@ -6,6 +6,7 @@ import com.eldraft.domain.repository.ProfileRepository
 import com.eldraft.domain.usecase.attendance.DeclareAttendanceUseCase
 import com.eldraft.domain.usecase.attendance.GenerateAttendanceQrUseCase
 import com.eldraft.domain.usecase.attendance.GetAttendanceListUseCase
+import com.eldraft.domain.usecase.attendance.GetMatchSummaryUseCase
 import com.eldraft.domain.usecase.attendance.GetNoShowStatusUseCase
 import com.eldraft.domain.usecase.attendance.ReportOrganizerNoShowUseCase
 import com.eldraft.domain.usecase.attendance.ScanAttendanceUseCase
@@ -74,6 +75,7 @@ object IosKoin {
     val scanAttendance: ScanAttendanceUseCase get() = KoinPlatformTools.defaultContext().get().get()
     val getAttendanceList: GetAttendanceListUseCase get() = KoinPlatformTools.defaultContext().get().get()
     val declareAttendance: DeclareAttendanceUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val getMatchSummary: GetMatchSummaryUseCase get() = KoinPlatformTools.defaultContext().get().get()
     val profileRepository: ProfileRepository get() = KoinPlatformTools.defaultContext().get().get()
     val getMyAccount: GetMyAccountUseCase get() = KoinPlatformTools.defaultContext().get().get()
     val updateAccount: UpdateAccountUseCase get() = KoinPlatformTools.defaultContext().get().get()

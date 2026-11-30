@@ -5,6 +5,8 @@ import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Fase temporal del partido respecto a su hora de inicio, calculada con la hora
@@ -67,3 +69,75 @@ fun hasMatchStarted(
     now: Instant = Clock.System.now(),
     zone: TimeZone = TimeZone.currentSystemDefault(),
 ): Boolean = (minutesSinceStart(scheduledAt, now, zone) ?: Long.MIN_VALUE) >= 0
+
+// Ventana del QR de asistencia (minutos respecto al inicio). Espejo de
+// AttendanceService.SCAN_OPENS_BEFORE / SCAN_CLOSES_AFTER del backend: fuera de
+// ella el servidor rechaza generar y escanear (422 WINDOW_CLOSED).
+const val SCAN_OPENS_BEFORE_MINUTES = 60L
+const val SCAN_CLOSES_AFTER_MINUTES = 45L
+
+/**
+ * Si el QR de asistencia se puede generar/escanear ahora. Decide si las cards
+ * habilitan "Mostrar QR" y "Ya llegué" y qué pista muestran cuando no.
+ */
+sealed class ScanWindow {
+    /**
+     * Si la UI debe habilitar "Mostrar QR" / "Ya llegué". [Unknown] cuenta como
+     * habilitado: sin fecha legible no se bloquea, y el backend tiene la última palabra.
+     */
+    val allowsQr: Boolean get() = this == Open || this == Unknown
+
+    /** Dentro de la ventana: inicio - 60 min .. inicio + 45 min, ambos incluidos. */
+    data object Open : ScanWindow()
+
+    /** Aún no abre. [opensAt] es la hora local (zona del dispositivo) a la que abre. */
+    data class NotYetOpen(val opensAt: LocalDateTime) : ScanWindow()
+
+    /** Ya pasó inicio + 45 min. */
+    data object Closed : ScanWindow()
+
+    /** La convocatoria se canceló: el QR no abre nunca (409 CONVOCATORY_CANCELLED). */
+    data object Cancelled : ScanWindow()
+
+    /** Fecha ilegible: no se puede decidir; la UI deja la acción y decide el backend. */
+    data object Unknown : ScanWindow()
+}
+
+/**
+ * Estado de la ventana del QR para un partido que empieza en [scheduledAt].
+ * Si se pasa [convocatoryStatus] y es `"cancelled"`, devuelve [ScanWindow.Cancelled]
+ * sea la hora que sea. Compara instantes exactos (no minutos truncados) para
+ * coincidir con el backend en los bordes: a 45 min 30 s del inicio ya está cerrado.
+ */
+fun scanWindow(
+    scheduledAt: String,
+    convocatoryStatus: String? = null,
+    now: Instant = Clock.System.now(),
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+): ScanWindow {
+    if (convocatoryStatus == "cancelled") return ScanWindow.Cancelled
+    val start = runCatching { LocalDateTime.parse(scheduledAt).toInstant(zone) }.getOrNull()
+        ?: return ScanWindow.Unknown
+    val opens = start - SCAN_OPENS_BEFORE_MINUTES.minutes
+    val closes = start + SCAN_CLOSES_AFTER_MINUTES.minutes
+    return when {
+        now < opens -> ScanWindow.NotYetOpen(opens.toLocalDateTime(zone))
+        now > closes -> ScanWindow.Closed
+        else -> ScanWindow.Open
+    }
+}
+
+/** Cómo llegó el jugador respecto a la hora de inicio, según su escaneo del QR. */
+enum class Arrival { EARLY, ON_TIME, LATE }
+
+/**
+ * Llegada a partir de `MatchSummary.minutesBeforeStart`: > 0 antes ([Arrival.EARLY]),
+ * 0 a la hora ([Arrival.ON_TIME]), < 0 tarde ([Arrival.LATE]). Null si el backend
+ * no informó los minutos (la pantalla no muestra la línea de llegada).
+ */
+fun arrivalOf(minutesBeforeStart: Int?): Arrival? = when {
+    minutesBeforeStart == null -> null
+    minutesBeforeStart > 0 -> Arrival.EARLY
+    minutesBeforeStart == 0 -> Arrival.ON_TIME
+    else -> Arrival.LATE
+}

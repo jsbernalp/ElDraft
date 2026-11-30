@@ -3,6 +3,7 @@ package com.eldraft.backend.routes
 import com.eldraft.backend.plugins.currentUserId
 import com.eldraft.backend.repository.MyPostulationRecord
 import com.eldraft.backend.repository.PostulationRecord
+import com.eldraft.backend.service.ApprovalResult
 import com.eldraft.backend.service.PostulationService
 import com.eldraft.backend.service.PostulationWithdrawForbidden
 import io.ktor.http.*
@@ -42,6 +43,24 @@ data class PostulationDto(
     val status: String,
     val createdAt: String,
     val player: PostulantSummaryDto? = null,
+)
+
+/**
+ * Respuesta de aprobar: los mismos campos de [PostulationDto] (plano, para que un
+ * cliente viejo que decodifica PostulationDto con ignoreUnknownKeys siga
+ * funcionando) más los cupos que quedan y si esta aprobación llenó el partido.
+ */
+@Serializable
+data class ApprovalDto(
+    val id: String,
+    val convocatoryId: String,
+    val playerId: String,
+    val position: String? = null,
+    val status: String,
+    val createdAt: String,
+    val player: PostulantSummaryDto? = null,
+    val slotsLeft: Int,
+    val filledMatch: Boolean,
 )
 
 /** Mi postulación con la convocatoria embebida (vista "mis partidos" del jugador). */
@@ -141,6 +160,21 @@ private fun PostulationRecord.toDto() = PostulationDto(
         )
     },
 )
+
+private fun ApprovalResult.toDto(): ApprovalDto {
+    val p = record.toDto()
+    return ApprovalDto(
+        id = p.id,
+        convocatoryId = p.convocatoryId,
+        playerId = p.playerId,
+        position = p.position,
+        status = p.status,
+        createdAt = p.createdAt,
+        player = p.player,
+        slotsLeft = slotsLeft,
+        filledMatch = filledMatch,
+    )
+}
 
 private fun MyPostulationRecord.toMyDto() = MyPostulationDto(
     id = id.toString(),
