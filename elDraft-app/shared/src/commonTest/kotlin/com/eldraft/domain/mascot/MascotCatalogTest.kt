@@ -82,6 +82,14 @@ class MascotCatalogTest {
     }
 
     @Test
+    fun los_momentos_de_celebracion_celebran_y_no_vienen_de_push() {
+        for (m in listOf(MascotMoment.MATCH_FILLED, MascotMoment.MATCH_SUMMARY, MascotMoment.LEVEL_UP)) {
+            assertEquals(MascotGesture.CELEBRANDO, m.gesture, m.name)
+            assertNull(m.pushType, m.name)
+        }
+    }
+
+    @Test
     fun la_clave_devuelve_su_gesto() {
         for (g in MascotGesture.entries) assertEquals(g, MascotGesture.fromKey(g.key))
         assertNull(MascotGesture.fromKey("nada"))

@@ -57,7 +57,8 @@ import java.util.concurrent.Executors
 fun QRScannerScreen(
     convocatoryId: String,
     isOrganizer: Boolean,
-    onScanComplete: () -> Unit,
+    /** Escaneo validado: recibe la convocatoria del QR para abrir su resumen. */
+    onScanComplete: (convocatoryId: String) -> Unit,
     onBack: () -> Unit,
     viewModel: AttendanceViewModel = koinViewModel(),
 ) {
@@ -78,14 +79,13 @@ fun QRScannerScreen(
         if (!hasCameraPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
     }
 
-    // Al validar con éxito suena "QR", espera un momento y vuelve atrás.
+    // Al validar con éxito suena "QR", espera un momento y abre el resumen del partido.
     val feedback = LocalFeedback.current
     LaunchedEffect(scanState) {
-        if (scanState is ScanUiState.Success) {
-            feedback.play(Sfx.QR)
-            kotlinx.coroutines.delay(1200)
-            onScanComplete()
-        }
+        val success = scanState as? ScanUiState.Success ?: return@LaunchedEffect
+        feedback.play(Sfx.QR)
+        kotlinx.coroutines.delay(1200)
+        onScanComplete(success.convocatoryId)
     }
 
     // Color del marco según el estado del escaneo.

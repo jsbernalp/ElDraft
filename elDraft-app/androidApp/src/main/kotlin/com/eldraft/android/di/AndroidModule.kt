@@ -13,6 +13,7 @@ import com.eldraft.android.notifications.NotificationRefreshBus
 import com.eldraft.android.ui.auth.AuthViewModel
 import com.eldraft.android.ui.attendance.AttendanceDeclarationViewModel
 import com.eldraft.android.ui.attendance.AttendanceViewModel
+import com.eldraft.android.ui.attendance.MatchSummaryViewModel
 import com.eldraft.android.ui.attendance.NoShowViewModel
 import com.eldraft.android.ui.draft.CancelConvocatoryViewModel
 import com.eldraft.android.ui.draft.CreateDraftViewModel
@@ -105,6 +106,7 @@ val androidModule = module {
     viewModelOf(::ApplyViewModel)
     viewModelOf(::ApplicantsViewModel)
     viewModelOf(::AttendanceViewModel)
+    viewModelOf(::MatchSummaryViewModel)
     viewModelOf(::AttendanceDeclarationViewModel)
     viewModelOf(::NoShowViewModel)
     viewModelOf(::RatingViewModel)

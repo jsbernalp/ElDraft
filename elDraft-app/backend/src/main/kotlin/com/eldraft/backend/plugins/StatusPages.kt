@@ -1,6 +1,8 @@
 package com.eldraft.backend.plugins
 
 import com.eldraft.backend.service.AttendanceConflict
+import com.eldraft.backend.service.AttendanceConvocatoryCancelled
+import com.eldraft.backend.service.AttendanceWindowClosed
 import com.eldraft.backend.service.AttendanceForbidden
 import com.eldraft.backend.service.ConvocatoryCancelForbidden
 import com.eldraft.backend.service.ConvocatoryConflict
@@ -96,6 +98,12 @@ fun Application.configureStatusPages() {
         }
         exception<AttendanceInvalidQr> { call, cause ->
             call.respond(HttpStatusCode.UnprocessableEntity, ErrorResponse("INVALID_QR", cause.message ?: "Código QR inválido"))
+        }
+        exception<AttendanceWindowClosed> { call, cause ->
+            call.respond(HttpStatusCode.UnprocessableEntity, ErrorResponse("WINDOW_CLOSED", cause.message ?: "Fuera de plazo"))
+        }
+        exception<AttendanceConvocatoryCancelled> { call, cause ->
+            call.respond(HttpStatusCode.Conflict, ErrorResponse("CONVOCATORY_CANCELLED", cause.message ?: "Este partido fue cancelado"))
         }
         exception<RatingForbidden> { call, cause ->
             call.respond(HttpStatusCode.Forbidden, ErrorResponse("FORBIDDEN", cause.message ?: "No autorizado"))

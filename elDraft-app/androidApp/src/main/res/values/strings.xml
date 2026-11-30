@@ -90,6 +90,7 @@
     <string name="cromo_value_none">—</string>
     <string name="cromo_attendance_value">%1$d%%</string>
     <string name="cromo_initial_fallback">?</string>
+    <!-- Subida de nivel del Cromo (celebración en el tab Perfil) -->
 
     <!-- Crear convocatoria -->
     <string name="create_location_title">📍  Ubicación</string>
@@ -232,6 +233,10 @@
     <string name="applicants_status_rejected">Rechazado</string>
     <string name="applicants_status_cancelled">Cancelado</string>
     <string name="applicants_status_pending">Pendiente</string>
+    <!-- Celebración al aprobar al último cupo -->
+    <string name="applicants_full_title">¡Partido completo!</string>
+    <string name="applicants_full_message">No queda ni un cupo libre. Ahora sí: que nadie te deje plantado.</string>
+    <string name="applicants_full_action">¡A jugar!</string>
 
     <!-- Conmutador de las listas de partidos (Organizo y Juego).
          "Cerrados" y no "Terminados": en Juego también guarda las postulaciones
@@ -334,6 +339,10 @@
     <string name="qr_generator_renews">Se renueva automáticamente</string>
     <string name="qr_generator_draw_error">No se pudo dibujar el QR</string>
     <string name="qr_generator_expires_in">Expira en %1$s</string>
+    <string name="qr_generator_retry">Reintentar</string>
+    <!-- Ventana del QR (60 min antes .. 45 min después del inicio): pista bajo "Ya llegué" / "Mostrar QR" -->
+    <string name="qr_window_opens_at">Disponible desde las %1$s</string>
+    <string name="qr_window_cancelled">Partido cancelado: no hay QR</string>
 
     <!-- QR escáner -->
     <string name="qr_scanner_permission_message">Necesitamos permiso de cámara para escanear el código.</string>
@@ -483,6 +492,46 @@
     <string name="team_open_now_message">Los jugadores de tu equipo que no han respondido pierden la prioridad y la convocatoria se publica con los cupos que queden libres.</string>
     <string name="team_open_now_confirm">Abrir</string>
     <string name="team_open_now_done">Convocatoria abierta al público</string>
+
+    <!-- Celebraciones (CelebrationOverlay) -->
+    <string name="celebration_continue">Seguir</string>
+    <string name="celebration_close">Cerrar la celebración</string>
+
+    <!-- Resumen del partido (tras escanear el QR) -->
+    <string name="summary_title">¡Llegaste y quedó registrado!</string>
+    <string name="summary_match_line">%1$s · %2$s</string>
+    <string name="summary_arrival_on_time">Llegaste justo a la hora. Puntualidad de reloj suizo.</string>
+    <plurals name="summary_arrival_early">
+        <item quantity="one">Llegaste %d minuto antes. Así da gusto.</item>
+        <item quantity="other">Llegaste %d minutos antes. Así da gusto.</item>
+    </plurals>
+    <plurals name="summary_arrival_late">
+        <item quantity="one">Llegaste %d minuto tarde. Casi, casi.</item>
+        <item quantity="other">Llegaste %d minutos tarde. La próxima, más temprano.</item>
+    </plurals>
+    <string name="summary_matches_label">Partidos jugados</string>
+    <string name="summary_attendance_label">Asistencia</string>
+    <string name="summary_level">Nivel %1$s</string>
+    <plurals name="summary_progress_matches">
+        <item quantity="one">Te falta %1$d partido para ser %2$s.</item>
+        <item quantity="other">Te faltan %1$d partidos para ser %2$s.</item>
+    </plurals>
+    <plurals name="summary_progress_matches_attendance">
+        <item quantity="one">Te falta %1$d partido y llegar al 95%% de asistencia para ser %2$s.</item>
+        <item quantity="other">Te faltan %1$d partidos y llegar al 95%% de asistencia para ser %2$s.</item>
+    </plurals>
+    <string name="summary_progress_attendance">Sube tu asistencia al 95%% para ser %1$s.</string>
+    <string name="summary_progress_max">Ya eres %1$s: el nivel más alto. Ahora a no aflojar.</string>
+    <string name="summary_done">Listo</string>
+    <string name="summary_retry">Reintentar</string>
+    <string name="summary_error_hint">Si ya escaneaste el QR, revisa tu conexión y vuelve a intentarlo.</string>
+    <string name="summary_open">Resumen</string>
+
+    <!-- Niveles del Cromo (CromoTier). Los usan el resumen del partido y el Cromo. -->
+    <string name="cromo_tier_novato">Novato</string>
+    <string name="cromo_tier_titular">Titular</string>
+    <string name="cromo_tier_crack">Crack</string>
+    <string name="cromo_tier_idolo">Ídolo</string>
 
     <!-- Mascota: descripción para TalkBack, una por gesto (mascot_cd_<key> de MascotGesture). -->
     <string name="mascot_cd_parpadeo">Mascota de elDraft parpadeando</string>

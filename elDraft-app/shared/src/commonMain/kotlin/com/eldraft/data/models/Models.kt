@@ -162,6 +162,51 @@ data class Postulation(
     val player: PostulantSummary? = null
 )
 
+/**
+ * Respuesta de `PUT /postulations/{id}/approve`: los campos de [Postulation] en
+ * plano más el efecto de la aprobación sobre los cupos. Un backend viejo no manda
+ * [slotsLeft] ni [filledMatch]; por eso tienen default y se leen como "no se llenó".
+ */
+@Serializable
+data class ApprovalResponse(
+    val id: String,
+    val convocatoryId: String,
+    val playerId: String,
+    val position: String? = null,
+    val status: String = "pending",
+    val createdAt: String? = null,
+    val player: PostulantSummary? = null,
+    /** Cupos libres que quedan tras la aprobación (null si el backend no lo informa). */
+    val slotsLeft: Int? = null,
+    /** True si esta aprobación fue la que dejó el partido completo. */
+    val filledMatch: Boolean = false,
+) {
+    fun toOutcome(): ApprovalOutcome = ApprovalOutcome(
+        postulation = Postulation(
+            id = id,
+            convocatoryId = convocatoryId,
+            playerId = playerId,
+            position = position,
+            status = status,
+            createdAt = createdAt,
+            player = player,
+        ),
+        slotsLeft = slotsLeft,
+        filledMatch = filledMatch,
+    )
+}
+
+/**
+ * Resultado de aprobar a un postulante: la postulación actualizada y si con ella
+ * se llenó el partido. [filledMatch] lo decide el backend (la aprobación cambió el
+ * estado y los cupos libres contando solo aprobados quedaron en 0).
+ */
+data class ApprovalOutcome(
+    val postulation: Postulation,
+    val slotsLeft: Int? = null,
+    val filledMatch: Boolean = false,
+)
+
 /** Mi postulación con la convocatoria embebida (vista "mis partidos" del jugador). */
 @Serializable
 data class MyPostulation(
@@ -231,6 +276,26 @@ data class PlayerAttendanceRow(
     val positionPrimary: String? = null,
     val scanned: Boolean = false,
     val markedNoShow: Boolean = false
+)
+
+/**
+ * Resumen del partido para quien escaneó el QR (`GET /attendance/{id}/summary`).
+ * [scannedAt] y [scheduledAt] son hora local sin zona ("2026-06-10T18:52:00").
+ * [minutesBeforeStart]: > 0 llegó antes, 0 a la hora, < 0 tarde (ver
+ * [com.eldraft.domain.match.arrivalOf]). [totalMatches] y [attendancePct] ya
+ * cuentan este partido. El backend no envía los null, así que todo opcional tiene default.
+ */
+@Serializable
+data class MatchSummary(
+    val convocatoryId: String,
+    val validated: Boolean = false,
+    val scannedAt: String,
+    val scheduledAt: String,
+    val minutesBeforeStart: Int? = null,
+    val format: String,
+    val addressText: String? = null,
+    val totalMatches: Int? = null,
+    val attendancePct: Double? = null,
 )
 
 /** Compañero de partido calificable (asistió a la convocatoria). */

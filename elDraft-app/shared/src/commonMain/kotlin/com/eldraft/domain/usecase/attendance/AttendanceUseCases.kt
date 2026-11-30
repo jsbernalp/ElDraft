@@ -2,6 +2,7 @@ package com.eldraft.domain.usecase.attendance
 
 import com.eldraft.data.models.AttendanceQr
 import com.eldraft.data.models.AttendanceScanResult
+import com.eldraft.data.models.MatchSummary
 import com.eldraft.data.models.NoShowStatus
 import com.eldraft.data.models.PlayerAttendanceRow
 import com.eldraft.domain.repository.AttendanceRepository
@@ -29,6 +30,20 @@ class ScanAttendanceUseCase(
     suspend operator fun invoke(qrCode: String): AttendanceScanResult {
         require(qrCode.isNotBlank()) { "Código QR vacío" }
         return repository.scan(qrCode)
+    }
+}
+
+/**
+ * Resumen del partido tras escanear el QR: a qué hora llegó, cuántos partidos
+ * lleva y su asistencia. Falla con 403 si no participa y 404 si no escaneó.
+ */
+class GetMatchSummaryUseCase(
+    private val repository: AttendanceRepository,
+) {
+    @Throws(Exception::class)
+    suspend operator fun invoke(convocatoryId: String): MatchSummary {
+        require(convocatoryId.isNotBlank()) { "Convocatoria inválida" }
+        return repository.matchSummary(convocatoryId)
     }
 }
 

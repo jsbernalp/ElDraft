@@ -41,6 +41,12 @@ data class ElDraftColors(
     val edgeSuccess: Color,
     val edgeDanger: Color,
     val edgeSecondary: Color,
+    /**
+     * Papelitos del confeti de las celebraciones (`Confetti`): naranja y rojo de
+     * marca, verde de éxito, amarillo de tarjeta, azul acero y blanco. Se reparten
+     * al azar, así que el orden no importa.
+     */
+    val confetti: List<Color>,
 )
 
 /** Paleta clara de la app (modo claro siempre). */
@@ -62,6 +68,14 @@ fun defaultElDraftColors() = ElDraftColors(
     edgeSuccess = Color(0xFF137043),
     edgeDanger = Color(0xFFA82421),
     edgeSecondary = Color(0xFFD0CCC2),
+    confetti = listOf(
+        Color(0xFFFF5722),
+        Color(0xFFE53935),
+        Color(0xFF1E9E5A),
+        Color(0xFFFFC21A),
+        Color(0xFF3A6EA5),
+        Color(0xFFFFFFFF),
+    ),
 )
 
 val LocalElDraftColors = staticCompositionLocalOf { defaultElDraftColors() }

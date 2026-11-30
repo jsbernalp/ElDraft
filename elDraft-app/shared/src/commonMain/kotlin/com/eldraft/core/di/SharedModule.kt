@@ -53,6 +53,7 @@ import com.eldraft.domain.usecase.convocatory.ObserveMapEventsUseCase
 import com.eldraft.domain.usecase.attendance.DeclareAttendanceUseCase
 import com.eldraft.domain.usecase.attendance.GenerateAttendanceQrUseCase
 import com.eldraft.domain.usecase.attendance.GetAttendanceListUseCase
+import com.eldraft.domain.usecase.attendance.GetMatchSummaryUseCase
 import com.eldraft.domain.usecase.attendance.GetNoShowStatusUseCase
 import com.eldraft.domain.usecase.attendance.ReportOrganizerNoShowUseCase
 import com.eldraft.domain.usecase.attendance.ScanAttendanceUseCase
@@ -126,6 +127,7 @@ val sharedModule = module {
     factoryOf(::GetNoShowStatusUseCase)
     factoryOf(::GetAttendanceListUseCase)
     factoryOf(::DeclareAttendanceUseCase)
+    factoryOf(::GetMatchSummaryUseCase)
     factoryOf(::GetTeammatesToRateUseCase)
     factoryOf(::SubmitRatingUseCase)
     factoryOf(::GetMyTeamsUseCase)

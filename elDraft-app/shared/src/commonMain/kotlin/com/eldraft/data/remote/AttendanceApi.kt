@@ -5,6 +5,7 @@ import com.eldraft.core.network.AuthTokenProvider
 import com.eldraft.core.network.BaseApi
 import com.eldraft.data.models.AttendanceQr
 import com.eldraft.data.models.AttendanceScanResult
+import com.eldraft.data.models.MatchSummary
 import com.eldraft.data.models.NoShowStatus
 import com.eldraft.data.models.PlayerAttendanceRow
 import io.ktor.client.*
@@ -31,6 +32,13 @@ class AttendanceApi(
             contentType(ContentType.Application.Json)
             setBody(mapOf("qrCode" to qrCode))
         }.body()
+
+    /**
+     * Resumen del partido para quien escaneó el QR. 403 si quien llama no
+     * participa; 404 si no escaneó o la convocatoria no existe.
+     */
+    suspend fun summary(convocatoryId: String): MatchSummary =
+        client.get("$baseUrl/api/v1/attendance/$convocatoryId/summary") { auth() }.body()
 
     /** Un asistente reporta que el organizador no se presentó. */
     suspend fun reportNoShow(convocatoryId: String): NoShowStatus =

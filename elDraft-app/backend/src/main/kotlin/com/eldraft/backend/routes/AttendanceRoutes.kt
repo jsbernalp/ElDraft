@@ -24,6 +24,24 @@ data class ScanQrRequest(val qrCode: String)
 @Serializable
 data class ScanQrResponse(val validated: Boolean, val convocatoryId: String, val playerId: String)
 
+/**
+ * Resumen del partido para quien escaneó. `minutesBeforeStart`: positivo = llegó
+ * antes, 0 = a la hora, negativo = tarde. Fechas en hora local sin zona
+ * (`2026-06-10T18:52:00`).
+ */
+@Serializable
+data class MatchSummaryDto(
+    val convocatoryId: String,
+    val validated: Boolean,
+    val scannedAt: String,
+    val scheduledAt: String,
+    val minutesBeforeStart: Int? = null,
+    val format: String,
+    val addressText: String? = null,
+    val totalMatches: Int? = null,
+    val attendancePct: Double? = null,
+)
+
 fun Route.attendanceRoutes() {
     val service = application.get<AttendanceService>()
 
@@ -53,6 +71,27 @@ fun Route.attendanceRoutes() {
                         validated = result.validated,
                         convocatoryId = result.convocatoryId,
                         playerId = result.playerId,
+                    ),
+                )
+            }
+
+            // Resumen del partido para quien llama (tras escanear el QR).
+            get("/{convocatoryId}/summary") {
+                val convocatoryId = parseUuid(call.parameters["convocatoryId"], "convocatoryId")
+                val requesterId = call.currentUserId()
+                val s = service.summary(convocatoryId, requesterId)
+                call.respond(
+                    HttpStatusCode.OK,
+                    MatchSummaryDto(
+                        convocatoryId = convocatoryId.toString(),
+                        validated = s.validated,
+                        scannedAt = s.scannedAt,
+                        scheduledAt = s.scheduledAt,
+                        minutesBeforeStart = s.minutesBeforeStart,
+                        format = s.format,
+                        addressText = s.addressText,
+                        totalMatches = s.totalMatches,
+                        attendancePct = s.attendancePct,
                     ),
                 )
             }

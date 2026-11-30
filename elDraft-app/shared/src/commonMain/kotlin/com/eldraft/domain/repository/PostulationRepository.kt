@@ -1,5 +1,6 @@
 package com.eldraft.domain.repository
 
+import com.eldraft.data.models.ApprovalOutcome
 import com.eldraft.data.models.MyPostulation
 import com.eldraft.data.models.Postulation
 
@@ -18,9 +19,9 @@ interface PostulationRepository {
     @Throws(Exception::class)
     suspend fun getApplicants(convocatoryId: String): List<Postulation>
 
-    /** El organizador aprueba una postulación. */
+    /** El organizador aprueba una postulación; informa si con ella se llenó el partido. */
     @Throws(Exception::class)
-    suspend fun approve(postulationId: String): Postulation
+    suspend fun approve(postulationId: String): ApprovalOutcome
 
     /** El organizador rechaza una postulación. */
     @Throws(Exception::class)

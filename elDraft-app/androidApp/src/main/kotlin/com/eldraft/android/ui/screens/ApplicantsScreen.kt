@@ -29,12 +29,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.eldraft.android.R
 import com.eldraft.android.ui.components.BackTopBar
+import com.eldraft.android.ui.components.CelebrationOverlay
 import com.eldraft.android.ui.components.EmptyState
 import com.eldraft.android.ui.components.MetricIcons
 import com.eldraft.android.ui.components.ScreenHeader
 import com.eldraft.android.ui.components.LoadingState
 import com.eldraft.android.ui.postulation.ApplicantsViewModel
 import com.eldraft.data.models.Postulation
+import com.eldraft.domain.mascot.MascotMoment
 import com.eldraft.data.models.PostulantSummary
 import org.koin.androidx.compose.koinViewModel
 
@@ -63,6 +65,17 @@ fun ApplicantsScreen(
             snackbarHostState.showSnackbar(it)
             viewModel.clearError()
         }
+    }
+
+    // El último cupo: celebración con silbatazo y fanfarria (suena dentro del overlay).
+    if (state.matchFilled) {
+        CelebrationOverlay(
+            moment = MascotMoment.MATCH_FILLED,
+            title = stringResource(R.string.applicants_full_title),
+            message = stringResource(R.string.applicants_full_message),
+            actionLabel = stringResource(R.string.applicants_full_action),
+            onDismiss = viewModel::clearMatchFilled,
+        )
     }
 
     Scaffold(

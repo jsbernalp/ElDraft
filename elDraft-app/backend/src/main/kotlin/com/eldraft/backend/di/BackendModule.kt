@@ -223,7 +223,8 @@ fun backendModule(config: ApplicationConfig) = module {
             teamPriority = get(),
         )
     }
-    singleOf(::AttendanceService)
+    // Explícito: singleOf no resuelve el parámetro por defecto `clock`.
+    single { AttendanceService(get(), get(), get()) }
     singleOf(::RatingService)
     single { NoShowService(repository = get(), declarations = get(), lifecycle = get()) }
     single { AttendanceDeclarationService(repository = get()) }

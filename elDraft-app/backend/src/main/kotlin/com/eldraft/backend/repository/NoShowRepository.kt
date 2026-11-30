@@ -132,6 +132,15 @@ open class NoShowRepository {
      * attendance_pct y baja su responsibility_score. Si no tiene ficha, no hace
      * nada. Idempotente a nivel de partido porque solo se invoca una vez (al
      * alcanzar consenso).
+     *
+     * Ya NO toca total_matches: ese número cuenta solo asistencias validadas por
+     * QR y lo mantiene AttendanceRepository.recomputeAttendancePct.
+     *
+     * Fallo conocido, sin arreglar a propósito (decisión 2026-11-30): el cálculo
+     * de attendance_pct de aquí usa total_matches como base, pero ese total ya no
+     * es "partidos convocados" sino "partidos jugados", y además el siguiente
+     * recomputeAttendancePct del organizador pisa este porcentaje con el modelo
+     * explícito. La penalización de pct es, por tanto, aproximada y transitoria.
      */
     open fun penalizeOrganizer(organizerId: UUID) = transaction {
         val profile = PlayerProfilesTable.selectAll()
@@ -153,7 +162,6 @@ open class NoShowRepository {
 
         PlayerProfilesTable.update({ PlayerProfilesTable.userId eq organizerId }) {
             it[attendancePct] = newPct
-            it[totalMatches] = newTotal
             it[responsibilityScore] = newResponsibility
         }
         Unit

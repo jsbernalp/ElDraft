@@ -71,6 +71,7 @@ fun MainScaffold(
     onOpenQrScanner: (String, Boolean) -> Unit,
     onOpenRating: (String) -> Unit,
     onOpenAttendance: (String) -> Unit,
+    onOpenMatchSummary: (String) -> Unit,
     onEditProfile: () -> Unit,
     onOpenTeam: (String) -> Unit,
     onLoggedOut: () -> Unit,
@@ -116,6 +117,7 @@ fun MainScaffold(
                         onOpenQrScanner = { id -> onOpenQrScanner(id, true) },
                         onOpenRating = onOpenRating,
                         onOpenAttendance = onOpenAttendance,
+                        onOpenMatchSummary = onOpenMatchSummary,
                     )
                   }
                 }
@@ -126,6 +128,7 @@ fun MainScaffold(
                         // Un aprobado puede generar el QR para que el organizador lo escane.
                         onOpenQrGenerator = onOpenQrGenerator,
                         onOpenRating = onOpenRating,
+                        onOpenMatchSummary = onOpenMatchSummary,
                     )
                   }
                 }

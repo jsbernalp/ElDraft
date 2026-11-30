@@ -13,6 +13,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -66,6 +67,7 @@ class PostulationServiceTest {
         override fun create(convocatoryId: UUID, playerId: UUID, position: String): PostulationRecord? = createResult
         override fun findById(id: UUID): PostulationRecord? = byId
         override fun findByPlayer(playerId: UUID): List<MyPostulationRecord> = mine
+        override fun findByConvocatory(convocatoryId: UUID): List<PostulationRecord> = emptyList()
         override fun updateStatus(id: UUID, status: String): Boolean {
             lastStatus = status
             statusUpdates += id to status
@@ -246,5 +248,120 @@ class PostulationServiceTest {
         val repo = FakePostulationRepo(mine = listOf(mine("approved", futureConvocatory())))
         val result = service(repo, FakeConvocatoryRepo(null)).getMyPostulations(playerId)
         assertEquals(1, result.size, "Un partido futuro vigente debe seguir listado")
+    }
+
+    // --- Aprobar: cupos que quedan y "¡partido completo!" ---
+
+    /** Repo con estado: las postulaciones de la convocatoria cambian al decidir. */
+    private class StatefulPostulationRepo(initial: List<PostulationRecord>) : PostulationRepository() {
+        val byId = initial.associateBy { it.id }.toMutableMap()
+        override fun findById(id: UUID): PostulationRecord? = byId[id]
+        override fun findByConvocatory(convocatoryId: UUID): List<PostulationRecord> =
+            byId.values.filter { it.convocatoryId == convocatoryId }
+        override fun findByPlayer(playerId: UUID): List<MyPostulationRecord> = emptyList()
+        override fun updateStatus(id: UUID, status: String): Boolean {
+            val p = byId[id] ?: return false
+            byId[id] = p.copy(status = status)
+            return true
+        }
+    }
+
+    /** Hooks inertes salvo quiénes son del equipo priorizado. */
+    private class TeamHooks(val team: Set<UUID>) : TeamPriorityHooks by NoTeamPriorityHooks {
+        override fun teamPlayers(convocatoryId: UUID): Set<UUID> = team
+    }
+
+    private fun post(status: String, player: UUID = UUID.randomUUID(), position: String = "Delantero") =
+        PostulationRecord(
+            id = UUID.randomUUID(), convocatoryId = convocatoryId, playerId = player,
+            position = position, status = status, createdAt = "2026-06-07T10:00:00", player = null,
+        )
+
+    /** Convocatoria de 3 delanteros (ver [convocatory]). */
+    private fun approvalService(repo: PostulationRepository, team: Set<UUID> = emptySet()) =
+        PostulationService(
+            repo, FakeConvocatoryRepo(convocatory()), FakeUserRepo(), fcmDisabled,
+            inertMatchLifecycle(), TeamHooks(team),
+        )
+
+    @Test
+    fun aprobar_el_ultimo_cupo_llena_el_partido() {
+        val last = post("pending")
+        val repo = StatefulPostulationRepo(listOf(post("approved"), post("approved"), last))
+        val result = approvalService(repo).approve(last.id, organizerId)
+        assertEquals("approved", result.record.status)
+        assertEquals(0, result.slotsLeft)
+        assertTrue(result.filledMatch)
+    }
+
+    @Test
+    fun aprobar_sin_ser_el_ultimo_cupo_no_llena() {
+        val target = post("pending")
+        val repo = StatefulPostulationRepo(listOf(post("approved"), target))
+        val result = approvalService(repo).approve(target.id, organizerId)
+        assertEquals(1, result.slotsLeft)
+        assertFalse(result.filledMatch)
+    }
+
+    @Test
+    fun cupo_restante_ocupado_por_pendiente_del_equipo_no_llena_hasta_aprobarlo() {
+        val teamMate = UUID.randomUUID()
+        val teamPending = post("pending", player = teamMate)
+        val target = post("pending")
+        val repo = StatefulPostulationRepo(listOf(post("approved"), target, teamPending))
+        val service = approvalService(repo, team = setOf(teamMate))
+
+        // El pendiente del equipo ocupa el último cupo: no quedan libres, pero
+        // contando solo aprobados el partido todavía no está completo.
+        val first = service.approve(target.id, organizerId)
+        assertEquals(0, first.slotsLeft)
+        assertFalse(first.filledMatch)
+
+        // Aprobar a ese miembro es lo que llena el partido.
+        val second = service.approve(teamPending.id, organizerId)
+        assertEquals(0, second.slotsLeft)
+        assertTrue(second.filledMatch)
+    }
+
+    @Test
+    fun reaprobar_una_ya_aprobada_no_vuelve_a_celebrar() {
+        val already = post("approved")
+        val repo = StatefulPostulationRepo(listOf(post("approved"), post("approved"), already))
+        val result = approvalService(repo).approve(already.id, organizerId)
+        assertEquals(0, result.slotsLeft)
+        assertFalse(result.filledMatch)
+    }
+
+    @Test
+    fun aprobar_de_mas_en_un_partido_ya_completo_no_vuelve_a_celebrar() {
+        val extra = post("pending")
+        val repo = StatefulPostulationRepo(listOf(post("approved"), post("approved"), post("approved"), extra))
+        val result = approvalService(repo).approve(extra.id, organizerId)
+        assertEquals("approved", result.record.status)
+        assertEquals(0, result.slotsLeft)
+        assertFalse(result.filledMatch)
+    }
+
+    @Test
+    fun aprobar_sin_cupos_definidos_no_celebra() {
+        // position_slots vacío (o que no parseó): la suma de libres es 0 antes y
+        // después, así que no hay un cupo que se haya cerrado.
+        val target = post("pending")
+        val repo = StatefulPostulationRepo(listOf(target))
+        val service = PostulationService(
+            repo, FakeConvocatoryRepo(convocatory().copy(positionSlots = emptyList())), FakeUserRepo(),
+            fcmDisabled, inertMatchLifecycle(), TeamHooks(emptySet()),
+        )
+        val result = service.approve(target.id, organizerId)
+        assertEquals(0, result.slotsLeft)
+        assertFalse(result.filledMatch)
+    }
+
+    @Test
+    fun aprobar_sin_ser_organizador_no_calcula_nada() {
+        val target = post("pending")
+        val repo = StatefulPostulationRepo(listOf(target))
+        assertFailsWith<PostulationForbidden> { approvalService(repo).approve(target.id, playerId) }
+        assertEquals("pending", repo.byId[target.id]?.status)
     }
 }

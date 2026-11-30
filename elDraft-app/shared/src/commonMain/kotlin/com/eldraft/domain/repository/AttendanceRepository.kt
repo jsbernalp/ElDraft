@@ -2,6 +2,7 @@ package com.eldraft.domain.repository
 
 import com.eldraft.data.models.AttendanceQr
 import com.eldraft.data.models.AttendanceScanResult
+import com.eldraft.data.models.MatchSummary
 import com.eldraft.data.models.NoShowStatus
 import com.eldraft.data.models.PlayerAttendanceRow
 
@@ -15,6 +16,10 @@ interface AttendanceRepository {
     /** El participante escanea un QR para registrar su asistencia. */
     @Throws(Exception::class)
     suspend fun scan(qrCode: String): AttendanceScanResult
+
+    /** Resumen del partido de quien ya escaneó el QR (llegada, partidos, asistencia). */
+    @Throws(Exception::class)
+    suspend fun matchSummary(convocatoryId: String): MatchSummary
 
     /** Un asistente reporta que el organizador no se presentó. */
     @Throws(Exception::class)
