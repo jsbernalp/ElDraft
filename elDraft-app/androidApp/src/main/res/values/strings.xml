@@ -91,6 +91,9 @@
     <string name="cromo_attendance_value">%1$d%%</string>
     <string name="cromo_initial_fallback">?</string>
     <!-- Subida de nivel del Cromo (celebración en el tab Perfil) -->
+    <string name="cromo_level_up_title">¡Subiste de nivel!</string>
+    <string name="cromo_level_up_message">Ahora eres %1$s. Que se note en la cancha.</string>
+    <string name="cromo_level_up_action">Ver mi Cromo</string>
 
     <!-- Crear convocatoria -->
     <string name="create_location_title">📍  Ubicación</string>
