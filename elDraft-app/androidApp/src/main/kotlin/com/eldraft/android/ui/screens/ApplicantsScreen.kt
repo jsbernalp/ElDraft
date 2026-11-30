@@ -1,5 +1,9 @@
 package com.eldraft.android.ui.screens
 
+import com.eldraft.android.ui.feedback.Sfx
+import com.eldraft.android.ui.feedback.LocalFeedback
+import com.eldraft.android.ui.components.ElDraftButtonVariant
+import com.eldraft.android.ui.components.ElDraftButton
 import com.eldraft.android.ui.theme.ElDraftTheme
 
 import androidx.compose.foundation.background
@@ -44,8 +48,16 @@ fun ApplicantsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val feedback = LocalFeedback.current
 
     LaunchedEffect(convocatoryId) { viewModel.load(convocatoryId) }
+    // "Aprobado" suena cuando el backend confirma la aprobación, no al tocar.
+    LaunchedEffect(state.approvedConfirmed) {
+        if (state.approvedConfirmed) {
+            feedback.play(Sfx.APPROVED)
+            viewModel.clearApprovedConfirmed()
+        }
+    }
     LaunchedEffect(state.error) {
         state.error?.let {
             snackbarHostState.showSnackbar(it)
@@ -89,7 +101,6 @@ fun ApplicantsScreen(
                     if (state.applicants.isEmpty()) {
                         item {
                             EmptyState(
-                                icon = "📋",
                                 title = stringResource(R.string.applicants_empty_title),
                                 message = stringResource(R.string.applicants_empty_message),
                                 modifier = Modifier.fillParentMaxHeight(),
@@ -175,26 +186,23 @@ private fun ApplicantCard(
             if (postulation.status == "pending") {
                 Spacer(Modifier.height(ElDraftTheme.spacing.lg))
                 Row(horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md)) {
-                    OutlinedButton(
+                    ElDraftButton(
+                        text = stringResource(R.string.applicants_reject),
                         onClick = onReject,
+                        variant = ElDraftButtonVariant.Secondary,
                         enabled = !isDeciding,
                         modifier = Modifier.weight(1f),
-                    ) { Text(stringResource(R.string.applicants_reject)) }
-                    Button(
+                    )
+                    // Suena "aprobado" cuando el backend confirma (ver ApplicantsScreen),
+                    // no al tocar: aquí solo el toque.
+                    ElDraftButton(
+                        text = stringResource(R.string.applicants_approve),
                         onClick = onApprove,
+                        variant = ElDraftButtonVariant.Success,
                         enabled = !isDeciding,
+                        loading = isDeciding,
                         modifier = Modifier.weight(1f),
-                    ) {
-                        if (isDeciding) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(ElDraftTheme.size.iconMd),
-                                strokeWidth = ElDraftTheme.size.stroke,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        } else {
-                            Text(stringResource(R.string.applicants_approve))
-                        }
-                    }
+                    )
                 }
             }
         }

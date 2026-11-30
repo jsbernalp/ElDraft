@@ -40,10 +40,15 @@ fi
 # Nota: las dimensiones .dp/.sp NO se vigilan aquí porque hay one-off legítimos
 # (dibujo de pines, avatares, layout fullscreen) que darían falsos positivos.
 # El foco es color / opacidad / forma, donde un literal casi siempre es un error.
+# Además, los botones con cara de Material (Button, OutlinedButton, ElevatedButton,
+# FilledTonalButton): todos pasan por ElDraftButton (canto, sonido, vibración).
+# Elevated/FilledTonal no se usan en la app, así que se vigila cualquier mención
+# (también el import). TextButton, IconButton y FAB quedan fuera a propósito.
 declare -a RULES=(
   "color hardcodeado (usa ElDraftTheme.colors.* o MaterialTheme.colorScheme.*)|Color\(0x"
   "opacidad mágica (usa ElDraftTheme.alpha.*)|copy\(alpha = [0-9]"
   "radio literal (usa ElDraftTheme.shape.*)|RoundedCornerShape\([0-9]"
+  "botón Material (usa ElDraftButton con su variante)|(^|[^A-Za-z.])(Outlined|Elevated|FilledTonal)?Button\(|(^|[^A-Za-z])(Elevated|FilledTonal)Button([^A-Za-z]|$)"
 )
 
 # Una línea con el comentario `design-tokens-ignore` se considera una excepción
@@ -53,7 +58,7 @@ IGNORE_MARK="design-tokens-ignore"
 violations=0
 for rule in "${RULES[@]}"; do
   desc="${rule%%|*}"
-  pat="${rule##*|}"
+  pat="${rule#*|}"   # tras el PRIMER |: el patrón puede llevar alternancias
   for f in "${FILES[@]}"; do
     while IFS= read -r match; do
       [ -z "$match" ] && continue
@@ -75,6 +80,7 @@ if [ "$violations" -gt 0 ]; then
   echo "    color → ElDraftTheme.colors.*   opacidad → ElDraftTheme.alpha.*"
   echo "    radio → ElDraftTheme.shape.*    spacing  → ElDraftTheme.spacing.*"
   echo "    tamaño → ElDraftTheme.size.*    elevación→ ElDraftTheme.elevation.*"
+  echo "    botón  → ElDraftButton(variant = …) en vez de Button/OutlinedButton/ElevatedButton/FilledTonalButton"
   echo "  Si es un caso one-off legítimo (dibujo en Canvas, etc.), documéntalo con un comentario."
   exit 1
 fi

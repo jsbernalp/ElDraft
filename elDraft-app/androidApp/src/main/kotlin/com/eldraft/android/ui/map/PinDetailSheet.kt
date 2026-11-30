@@ -1,5 +1,6 @@
 package com.eldraft.android.ui.map
 
+import com.eldraft.android.ui.components.ElDraftButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
@@ -177,9 +178,10 @@ fun PinDetailSheet(
 
             val isSending = applyState is ApplyUiState.Sending
             val position = selectedPosition
-            Button(
+            ElDraftButton(
                 onClick = { position?.let { viewModel.apply(convocatory.id, it) } },
                 enabled = !alreadyApplied && !isSending && position != null,
+                loading = isSending,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 when {
@@ -191,11 +193,6 @@ fun PinDetailSheet(
                             "cancelled" -> stringResource(R.string.postulation_cancelled)
                             else -> stringResource(R.string.postulation_already)
                         }
-                    )
-                    isSending -> CircularProgressIndicator(
-                        modifier = Modifier.size(ElDraftTheme.size.iconLg),
-                        strokeWidth = ElDraftTheme.size.stroke,
-                        color = MaterialTheme.colorScheme.onPrimary,
                     )
                     position == null -> Text(stringResource(R.string.pin_choose_position))
                     else -> Text(stringResource(R.string.postulation_apply_as, position))

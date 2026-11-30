@@ -60,6 +60,7 @@ fun ElDraftTheme(content: @Composable () -> Unit) {
         LocalElDraftShapes provides ElDraftShapes(),
         LocalElDraftSizes provides ElDraftSizes(),
         LocalElDraftElevation provides ElDraftElevation(),
+        LocalElDraftDepth provides ElDraftDepth(),
     ) {
         MaterialTheme(
             colorScheme = ElDraftLightScheme,
@@ -88,4 +89,6 @@ object ElDraftTheme {
         @Composable @ReadOnlyComposable get() = LocalElDraftSizes.current
     val elevation: ElDraftElevation
         @Composable @ReadOnlyComposable get() = LocalElDraftElevation.current
+    val depth: ElDraftDepth
+        @Composable @ReadOnlyComposable get() = LocalElDraftDepth.current
 }

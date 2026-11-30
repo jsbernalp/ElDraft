@@ -1,6 +1,7 @@
 package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.FcmService
+import com.eldraft.backend.notifications.PushCopy
 import com.eldraft.backend.repository.ConvocatoryRepository
 import com.eldraft.backend.repository.PostulationRecord
 import com.eldraft.backend.repository.PostulationRepository
@@ -60,10 +61,11 @@ class PostulationCreator(
 
         // Notifica al organizador (best-effort).
         val playerName = users.findById(playerId)?.name ?: "Un jugador"
+        val copy = PushCopy.newPostulation(playerName, convocatory.format)
         fcm.sendToToken(
             token = users.getFcmToken(convocatory.organizerId),
-            title = "Nueva postulación",
-            body = "$playerName se postuló a tu convocatoria de ${convocatory.format}.",
+            title = copy.title,
+            body = copy.body,
             data = mapOf(
                 "type" to "new_postulation",
                 "convocatoryId" to convocatoryId.toString(),

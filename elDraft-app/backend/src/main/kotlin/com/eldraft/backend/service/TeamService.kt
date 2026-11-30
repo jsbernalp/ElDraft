@@ -1,6 +1,7 @@
 package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.FcmService
+import com.eldraft.backend.notifications.PushCopy
 import com.eldraft.backend.repository.ANONYMIZED_UID_PREFIX
 import com.eldraft.backend.repository.TeamInvitationRecord
 import com.eldraft.backend.repository.TeamMemberRecord
@@ -155,10 +156,11 @@ class TeamService(
             ?: throw TeamConflict("Ese jugador ya tiene una invitación pendiente")
 
         // Solo las invitaciones nuevas notifican (best-effort).
+        val copy = PushCopy.teamInvite(team.ownerName, team.name)
         fcm.sendToToken(
             token = users.getFcmToken(target.id),
-            title = "Te invitaron a un equipo",
-            body = "${team.ownerName} te agregó a «${team.name}»",
+            title = copy.title,
+            body = copy.body,
             data = mapOf(
                 "type" to "team_invite",
                 "teamId" to teamId.toString(),

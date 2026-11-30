@@ -1,6 +1,7 @@
 package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.FcmService
+import com.eldraft.backend.notifications.PushCopy
 import com.eldraft.backend.repository.ConvocatoryCreate
 import com.eldraft.backend.repository.ConvocatoryRecord
 import com.eldraft.backend.repository.ConvocatoryRepository
@@ -12,13 +13,13 @@ import com.eldraft.backend.repository.TeamPriorityInviteRepository
 import com.eldraft.backend.repository.TeamRepository
 import com.eldraft.backend.repository.UserRepository
 import com.eldraft.backend.websocket.PinBroadcaster
-import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
+import org.slf4j.LoggerFactory
 
 /**
  * Lo que el resto de services necesita de la convocatoria con prioridad. Es una
@@ -128,13 +129,17 @@ class TeamPriorityService(
 
         val team = teams.findById(teamId)
         val endsAt = c.teamWindowEndsAt?.let(::parseSchedule)
-        val body = "Tu equipo «${team?.name ?: ""}» juega ${c.format} el ${formatWhen(c.scheduledAt)}. " +
-            (endsAt?.let { "Tienes hasta las ${HOUR.format(it)} para apartar tu cupo" } ?: "Apártalo ya")
+        val copy = PushCopy.teamPriority(
+            teamName = team?.name ?: "",
+            format = c.format,
+            whenText = formatWhen(c.scheduledAt),
+            deadline = endsAt?.let { HOUR.format(it) },
+        )
         invitees.forEach { playerId ->
             fcm.sendToToken(
                 token = users.getFcmToken(playerId),
-                title = "Tu equipo juega",
-                body = body,
+                title = copy.title,
+                body = copy.body,
                 data = mapOf(
                     "type" to "team_priority",
                     "convocatoryId" to c.id.toString(),
@@ -233,10 +238,11 @@ class TeamPriorityService(
         val published = maybePublish(c.id)
         if (notifyOrganizer) {
             val free = freeSlots(c)
+            val copy = PushCopy.teamWindowOpened(published, free)
             fcm.sendToToken(
                 token = users.getFcmToken(c.organizerId),
-                title = "Se abrió tu convocatoria",
-                body = if (published) "Se abrió al público: faltan $free" else "Tu equipo llenó los cupos",
+                title = copy.title,
+                body = copy.body,
                 data = mapOf(
                     "type" to "team_window_opened",
                     "convocatoryId" to c.id.toString(),
@@ -256,8 +262,7 @@ class TeamPriorityService(
 
         notifier.notify(
             c = c,
-            title = "Nueva convocatoria cerca de ti",
-            body = "Partido ${c.format} cerca de tu zona. Faltan $free. ¡Postúlate!",
+            text = PushCopy.newConvocatory(c.format, free),
             type = "new_convocatory",
         )
         broadcaster.newPin(c, slots = free, excludeUserId = c.organizerId.toString())

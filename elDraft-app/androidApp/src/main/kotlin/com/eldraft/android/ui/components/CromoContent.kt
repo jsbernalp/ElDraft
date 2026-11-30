@@ -126,6 +126,7 @@ private fun CromoHeader(profile: PlayerProfile, name: String?, avatarUrl: String
                     AsyncImage(
                         model = avatarUrl,
                         contentDescription = stringResource(R.string.cromo_avatar_content_description),
+                        // Diámetro del avatar dentro del cromo (one-off, entre avatarMd y avatarLg).
                         modifier = Modifier.size(82.dp).clip(CircleShape),
                         contentScale = ContentScale.Crop,
                     )
@@ -164,7 +165,7 @@ private fun CromoHeader(profile: PlayerProfile, name: String?, avatarUrl: String
 @Composable
 private fun PositionChip(text: String, primary: Boolean) {
     Surface(
-        color = Color.White.copy(alpha = if (primary) 0.28f else 0.16f),
+        color = Color.White.copy(alpha = if (primary) 0.28f else 0.16f), // design-tokens-ignore: píldora sobre el cromo
         shape = ElDraftTheme.shape.pill,
     ) {
         Text(
@@ -250,6 +251,7 @@ private fun ScoreBar(icon: ImageVector, label: String, score: Double) {
             progress = { (score / 5.0).toFloat().coerceIn(0f, 1f) },
             modifier = Modifier
                 .fillMaxWidth()
+                // Grosor de la barra de puntaje del cromo (one-off).
                 .height(7.dp)
                 .clip(ElDraftTheme.shape.pill),
             color = MaterialTheme.colorScheme.primary,

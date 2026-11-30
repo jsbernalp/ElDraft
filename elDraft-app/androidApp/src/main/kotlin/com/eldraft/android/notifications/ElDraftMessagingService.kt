@@ -14,8 +14,12 @@ import org.koin.android.ext.android.inject
 /**
  * Recibe los mensajes FCM y el rotado de token del dispositivo.
  *  - onNewToken: registra el token en el backend (solo si hay sesión).
- *  - onMessageReceived: muestra una notificación local cuando la app está en
- *    primer plano (los mensajes "notification" en background los muestra el SO).
+ *  - onMessageReceived: pinta SIEMPRE la notificación local, en primer plano y en
+ *    segundo plano. El backend manda a Android mensajes solo de datos (title, body,
+ *    type y los ids en `data`, sin bloque `notification`, prioridad HIGH), así que
+ *    el SO nunca la muestra por su cuenta: canal, emoji, deep link y (más adelante)
+ *    el gesto de la mascota salen de [NotificationHelper]. El bloque `notification`
+ *    del mensaje se sigue leyendo como respaldo por si llega uno viejo.
  */
 class ElDraftMessagingService : FirebaseMessagingService() {
 
@@ -45,7 +49,8 @@ class ElDraftMessagingService : FirebaseMessagingService() {
         // El `type` (new_convocatory, convocatory_reminder, new_postulation…)
         // elige el canal, el emoji y el grupo de la notificación.
         val type = message.data["type"]
-        val extraId = message.data["convocatoryId"]
+        // Las push de partido traen convocatoryId; team_invite trae teamId.
+        val extraId = message.data["convocatoryId"] ?: message.data["teamId"]
         NotificationHelper.show(applicationContext, title, body, type, extraId)
         emitRefreshEvents(type)
     }
@@ -58,6 +63,13 @@ class ElDraftMessagingService : FirebaseMessagingService() {
             }
             "postulation_approved", "postulation_rejected" -> {
                 refreshBus.emit(RefreshEvent.MY_POSTULATIONS)
+            }
+            // Se le cayó una postulación pendiente: porque lo aprobaron en otro partido
+            // a la misma hora, o porque creó su propia convocatoria encima (en ese caso
+            // también cambió Organizo).
+            "postulation_cancelled" -> {
+                refreshBus.emit(RefreshEvent.MY_POSTULATIONS)
+                refreshBus.emit(RefreshEvent.MY_MATCHES)
             }
             "convocatory_cancelled" -> {
                 refreshBus.emit(RefreshEvent.MY_POSTULATIONS)

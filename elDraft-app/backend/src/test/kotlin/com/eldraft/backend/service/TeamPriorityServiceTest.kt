@@ -1,6 +1,7 @@
 package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.FcmService
+import com.eldraft.backend.notifications.PushText
 import com.eldraft.backend.repository.ConvocatoryCreate
 import com.eldraft.backend.repository.ConvocatoryRecord
 import com.eldraft.backend.repository.ConvocatoryRepository
@@ -192,7 +193,7 @@ class TeamPriorityServiceTest {
     private val teamsRepo = MemTeams(members)
     private val notifier = object : NearbyNotifier(users, fcm, 50.0) {
         var calls = 0
-        override fun notify(c: ConvocatoryRecord, title: String, body: String, type: String) { calls++ }
+        override fun notify(c: ConvocatoryRecord, text: PushText, type: String) { calls++ }
     }
 
     private val priority = TeamPriorityService(

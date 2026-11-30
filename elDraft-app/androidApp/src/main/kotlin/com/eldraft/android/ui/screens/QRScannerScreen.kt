@@ -1,5 +1,8 @@
 package com.eldraft.android.ui.screens
 
+import com.eldraft.android.ui.feedback.Sfx
+import com.eldraft.android.ui.feedback.LocalFeedback
+import com.eldraft.android.ui.components.ElDraftButton
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -75,9 +78,11 @@ fun QRScannerScreen(
         if (!hasCameraPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
     }
 
-    // Al validar con éxito, espera un momento y vuelve atrás.
+    // Al validar con éxito suena "QR", espera un momento y vuelve atrás.
+    val feedback = LocalFeedback.current
     LaunchedEffect(scanState) {
         if (scanState is ScanUiState.Success) {
+            feedback.play(Sfx.QR)
             kotlinx.coroutines.delay(1200)
             onScanComplete()
         }
@@ -102,7 +107,7 @@ fun QRScannerScreen(
                         Icons.Filled.QrCodeScanner,
                         contentDescription = null,
                         tint = Color.White.copy(alpha = ElDraftTheme.alpha.textSecondary),
-                        modifier = Modifier.size(56.dp),
+                        modifier = Modifier.size(ElDraftTheme.size.iconXl),
                     )
                     Spacer(Modifier.height(ElDraftTheme.spacing.lg))
                     Text(
@@ -166,10 +171,11 @@ fun QRScannerScreen(
                 is ScanUiState.Success -> StatusPill(stringResource(R.string.qr_scanner_success), color = ElDraftTheme.colors.success)
                 is ScanUiState.Error -> {
                     StatusPill(s.message, color = MaterialTheme.colorScheme.error)
-                    Button(
+                    ElDraftButton(
+                        text = stringResource(R.string.qr_scanner_retry),
                         onClick = { viewModel.resetScan() },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(R.string.qr_scanner_retry)) }
+                    )
                 }
                 // Mientras escanea, mostrar la guía paso a paso.
                 ScanUiState.Scanning -> ScanInstructions(
@@ -283,6 +289,7 @@ private fun StepLine(number: String, text: String) {
     ) {
         Box(
             modifier = Modifier
+                // Diámetro de la insignia numerada del paso (one-off).
                 .size(26.dp)
                 .clip(androidx.compose.foundation.shape.CircleShape)
                 .background(MaterialTheme.colorScheme.primary),

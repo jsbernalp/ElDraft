@@ -13,7 +13,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import com.eldraft.android.ui.theme.ElDraftTheme
+import com.eldraft.domain.mascot.MascotMoment
 
 /** Indicador de carga centrado, para estados de carga a pantalla completa. */
 @Composable
@@ -24,24 +26,24 @@ fun LoadingState(modifier: Modifier = Modifier) {
 }
 
 /**
- * Estado vacío consistente: un emoji/título grande y un mensaje secundario,
- * todo centrado. Usado cuando una lista no tiene elementos.
+ * Estado vacío consistente: la mascota con el gesto de [moment] (parpadeando en
+ * reposo), un título y un mensaje secundario, todo centrado. Usado cuando una lista
+ * no tiene elementos. [mascotSize] baja a `mascotSm` dentro de hojas y filas.
  */
 @Composable
 fun EmptyState(
     title: String,
     message: String,
     modifier: Modifier = Modifier,
-    icon: String? = null,
+    moment: MascotMoment = MascotMoment.IDLE,
+    mascotSize: Dp = ElDraftTheme.size.mascotMd,
 ) {
     Box(modifier.fillMaxSize().padding(ElDraftTheme.spacing.xxl), contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.sm),
         ) {
-            if (icon != null) {
-                Text(icon, style = MaterialTheme.typography.displaySmall)
-            }
+            MascotView(moment = moment, size = mascotSize)
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,

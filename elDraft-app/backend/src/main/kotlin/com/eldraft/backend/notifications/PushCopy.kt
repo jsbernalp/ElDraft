@@ -1,0 +1,138 @@
+package com.eldraft.backend.notifications
+
+import com.eldraft.backend.service.parseSchedule
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** Título y cuerpo de un push, listos para [FcmService.sendToToken]. */
+data class PushText(val title: String, val body: String)
+
+/**
+ * Los textos de todos los push de elDraft, en la voz de la mascota: pícara,
+ * cercana, que molesta un poquito para que abras la app (estilo Duolingo),
+ * en español colombiano neutro y sin groserías.
+ *
+ * Ningún servicio arma título o cuerpo a mano: todos pasan por aquí, así el
+ * tono se cambia en un solo sitio.
+ *
+ * Los títulos no llevan datos variables y miden como mucho [MAX_TITLE_LENGTH]
+ * caracteres: el cliente Android les antepone un emoji y un espacio, y más
+ * largo se corta en la bandeja. Lo fija `PushCopyTest`.
+ */
+object PushCopy {
+
+    const val MAX_TITLE_LENGTH = 38
+
+    // ── Postulaciones ────────────────────────────────────────────────────────
+
+    /** `new_postulation` → al organizador. */
+    fun newPostulation(playerName: String, format: String) = PushText(
+        title = "¡Alguien quiere jugar contigo!",
+        body = "$playerName se postuló a tu partido de $format. ¿Lo dejas entrar o lo dejas en visto?",
+    )
+
+    /** `postulation_withdrawn` → al organizador. */
+    fun postulationWithdrawn(playerName: String, format: String) = PushText(
+        title = "Uno se bajó del bus",
+        body = "$playerName retiró su postulación a tu partido de $format. Tranqui, ese cupo ya quedó libre para otro.",
+    )
+
+    /** `postulation_approved` / `postulation_rejected` → al jugador. */
+    fun postulationDecision(status: String, format: String) = when (status) {
+        "approved" -> PushText(
+            title = "¡Estás convocado!",
+            body = "Te aceptaron en el partido de $format. Ve sacando los guayos, que esto va en serio.",
+        )
+        "rejected" -> PushText(
+            title = "Esta vez no se dio…",
+            body = "No quedaste en el partido de $format. Tranqui, hay más canchas cerca esperándote.",
+        )
+        else -> PushText(
+            title = "Tu postulación cambió",
+            body = "Algo se movió en tu postulación. Échale un ojo, que no muerdo.",
+        )
+    }
+
+    /** `postulation_cancelled` → al jugador: lo aceptaron en otro partido a la misma hora. */
+    fun postulationCancelledByApproval(format: String) = PushText(
+        title = "Te cuidé el horario",
+        body = "Cancelé tu postulación al partido de $format: se cruzaba con otro donde ya te aceptaron. " +
+            "Ni tú puedes estar en dos canchas a la vez.",
+    )
+
+    /** `postulation_cancelled` → al jugador: creó una convocatoria a la misma hora. */
+    fun postulationCancelledByOwnConvocatory(format: String) = PushText(
+        title = "Te cuidé el horario",
+        body = "Cancelé tu postulación al partido de $format: creaste un partido a la misma hora. Primero lo tuyo.",
+    )
+
+    // ── Convocatorias ────────────────────────────────────────────────────────
+
+    /**
+     * `convocatory_cancelled` → a los aprobados. [scheduledAt] es la fecha cruda
+     * de la convocatoria; se muestra como "jueves 3 de diciembre".
+     */
+    fun convocatoryCancelled(format: String, scheduledAt: String) = PushText(
+        title = "Se cayó el partido",
+        body = "El organizador canceló el partido de $format del ${matchDate(scheduledAt)}. Qué embarrada… " +
+            "pero en el mapa hay más esperándote.",
+    )
+
+    /**
+     * `new_convocatory` → a los jugadores cercanos. [free] es null cuando se
+     * publica con todos los cupos que pidió el organizador.
+     */
+    fun newConvocatory(format: String, free: Int? = null) = PushText(
+        title = "¡Hay partido cerca de ti!",
+        body = "Un partido de $format cerca de tu zona " +
+            (free?.let { "y ${missing(it)}" } ?: "busca jugadores") +
+            ". ¿Vas a dejar que otro se lleve tu cupo?",
+    )
+
+    /** `convocatory_reminder` → a los cercanos cuando nadie se ha postulado. */
+    fun convocatoryReminder(format: String) = PushText(
+        title = "Psst… siguen faltando jugadores",
+        body = "El partido de $format cerca de ti sigue esperando gente. Yo solo digo… postúlate.",
+    )
+
+    // ── Equipos ──────────────────────────────────────────────────────────────
+
+    /** `team_invite` → al jugador invitado. */
+    fun teamInvite(ownerName: String, teamName: String) = PushText(
+        title = "¡Te ficharon!",
+        body = "$ownerName te sumó a «$teamName». Acepta antes de que se arrepienta.",
+    )
+
+    /**
+     * `team_priority` → a los miembros del equipo. [whenText] y [deadline]
+     * llegan ya formateados; [deadline] es null si no hay ventana conocida.
+     */
+    fun teamPriority(teamName: String, format: String, whenText: String, deadline: String?) = PushText(
+        title = "Tu equipo te necesita",
+        body = "«$teamName» juega $format el $whenText. " +
+            (deadline?.let { "Tienes hasta las $it para apartar tu cupo. No me hagas rogarte." }
+                ?: "Aparta tu cupo ya, antes de que te lo ganen."),
+    )
+
+    /** `team_window_opened` → al organizador cuando vence la ventana del equipo. */
+    fun teamWindowOpened(published: Boolean, free: Int) =
+        if (published) {
+            PushText(
+                title = "Tu partido ya es público",
+                body = "Tu equipo no llenó todo: ${missing(free)}. Ya les avisé a los de cerca, ahora a esperar.",
+            )
+        } else {
+            PushText(
+                title = "¡Tu equipo llenó la cancha!",
+                body = "Tu equipo apartó todos los cupos. Ni tuve que insistir… bueno, un poquito.",
+            )
+        }
+
+    private val MATCH_DATE = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", Locale.forLanguageTag("es-CO"))
+
+    /** "jueves 3 de diciembre"; si la fecha no se puede leer, la deja tal cual. */
+    fun matchDate(scheduledAt: String): String =
+        parseSchedule(scheduledAt)?.let { MATCH_DATE.format(it) } ?: scheduledAt.take(10)
+
+    private fun missing(n: Int) = if (n == 1) "falta 1" else "faltan $n"
+}

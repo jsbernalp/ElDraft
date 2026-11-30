@@ -1,5 +1,6 @@
 package com.eldraft.android.ui.screens
 
+import com.eldraft.android.ui.components.ElDraftButton
 import com.eldraft.android.ui.theme.ElDraftTheme
 
 import androidx.compose.foundation.background
@@ -76,12 +77,10 @@ fun PostMatchRatingScreen(
             when {
                 state.isLoading -> LoadingState()
                 state.notAttended -> EmptyState(
-                    icon = "📷",
                     title = stringResource(R.string.rating_not_attended_title),
                     message = stringResource(R.string.rating_not_attended_message),
                 )
                 state.teammates.isEmpty() -> EmptyState(
-                    icon = "🤝",
                     title = stringResource(R.string.rating_empty_title),
                     message = stringResource(R.string.rating_empty_message),
                 )
@@ -102,17 +101,13 @@ fun PostMatchRatingScreen(
                         }
                     }
 
-                    Button(
+                    ElDraftButton(
+                        text = stringResource(R.string.rating_submit),
                         onClick = { viewModel.submitAll(convocatoryId) },
                         enabled = !state.isSubmitting,
+                        loading = state.isSubmitting,
                         modifier = Modifier.fillMaxWidth().padding(vertical = ElDraftTheme.spacing.lg),
-                    ) {
-                        if (state.isSubmitting) {
-                            CircularProgressIndicator(modifier = Modifier.size(ElDraftTheme.size.iconLg), strokeWidth = ElDraftTheme.size.stroke, color = MaterialTheme.colorScheme.onPrimary)
-                        } else {
-                            Text(stringResource(R.string.rating_submit))
-                        }
-                    }
+                    )
                 }
             }
         }
@@ -205,6 +200,7 @@ private fun StarRow(score: Int, contentDescriptionPrefix: String, onScore: (Int)
                 contentDescription = stringResource(R.string.rating_star_content_description, contentDescriptionPrefix, star),
                 tint = if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f), // design-tokens-ignore: estrella vacía del rating
                 modifier = Modifier
+                    // Zona táctil de la estrella del rating (one-off).
                     .size(28.dp)
                     .clip(CircleShape)
                     .clickable { onScore(star) }

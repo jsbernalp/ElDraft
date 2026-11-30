@@ -2,21 +2,31 @@ package com.eldraft.android.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.eldraft.android.BuildConfig
 import com.eldraft.android.R
 import com.eldraft.android.ui.components.floatingTabBarInset
 import com.eldraft.android.ui.components.CromoContent
+import com.eldraft.android.ui.components.ElDraftButton
+import com.eldraft.android.ui.components.ElDraftButtonVariant
+import com.eldraft.android.ui.feedback.Feedback
 import com.eldraft.android.ui.theme.ElDraftTheme
 import com.eldraft.android.ui.components.LoadingState
+import com.eldraft.android.ui.components.MascotView
 import com.eldraft.android.ui.profile.ProfileEditViewModel
+import com.eldraft.domain.mascot.MascotMoment
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 /**
  * Tab "Perfil" del NavigationBar: muestra el Cromo del usuario actual (solo
@@ -29,8 +39,11 @@ fun ProfileTabScreen(
     onEditProfile: () -> Unit,
     onLoggedOut: () -> Unit,
     viewModel: ProfileEditViewModel = koinViewModel(),
+    feedback: Feedback = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Preferencia del dispositivo (DataStore propio): no se borra al cerrar sesión.
+    val soundsEnabled by feedback.soundsEnabled.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var showLogoutDialog by remember { mutableStateOf(false) }
 
@@ -89,6 +102,8 @@ fun ProfileTabScreen(
                 profile == null -> ProfileEmptyState(
                     onEditProfile = onEditProfile,
                     onLogout = { showLogoutDialog = true },
+                    soundsEnabled = soundsEnabled,
+                    onSoundsEnabledChange = feedback::setSoundsEnabled,
                 )
                 else -> CromoContent(
                     profile = profile,
@@ -96,22 +111,24 @@ fun ProfileTabScreen(
                     avatarUrl = state.user?.avatarUrl,
                 ) {
                     Spacer(Modifier.height(ElDraftTheme.spacing.xxl))
-                    Button(
+                    ElDraftButton(
+                        text = stringResource(R.string.profile_edit),
                         onClick = onEditProfile,
                         modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.profile_edit))
-                    }
+                    )
                     Spacer(Modifier.height(ElDraftTheme.spacing.md))
-                    OutlinedButton(
+                    SoundsToggle(
+                        checked = soundsEnabled,
+                        onCheckedChange = feedback::setSoundsEnabled,
+                    )
+                    Spacer(Modifier.height(ElDraftTheme.spacing.md))
+                    ElDraftButton(
+                        text = stringResource(R.string.action_logout),
                         onClick = { showLogoutDialog = true },
+                        variant = ElDraftButtonVariant.Secondary,
+                        contentColor = MaterialTheme.colorScheme.error,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                    ) {
-                        Text(stringResource(R.string.action_logout))
-                    }
+                    )
                     Spacer(Modifier.height(ElDraftTheme.spacing.xl))
                     AppVersionFooter(Modifier.align(Alignment.CenterHorizontally))
                     // Cierra el scroll del Cromo por encima de la barra flotante.
@@ -127,13 +144,15 @@ fun ProfileTabScreen(
 private fun ProfileEmptyState(
     onEditProfile: () -> Unit,
     onLogout: () -> Unit,
+    soundsEnabled: Boolean,
+    onSoundsEnabledChange: (Boolean) -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxSize().padding(ElDraftTheme.spacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("⚽", style = MaterialTheme.typography.displaySmall)
+        MascotView(moment = MascotMoment.IDLE)
         Spacer(Modifier.height(ElDraftTheme.spacing.md))
         Text(
             stringResource(R.string.profile_complete_card_title),
@@ -147,21 +166,67 @@ private fun ProfileEmptyState(
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = ElDraftTheme.alpha.textSecondary),
         )
         Spacer(Modifier.height(ElDraftTheme.spacing.xl))
-        Button(onClick = onEditProfile, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.profile_edit))
-        }
-        Spacer(Modifier.height(ElDraftTheme.spacing.md))
-        OutlinedButton(
-            onClick = onLogout,
+        ElDraftButton(
+            text = stringResource(R.string.profile_edit),
+            onClick = onEditProfile,
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-        ) {
-            Text(stringResource(R.string.action_logout))
-        }
+        )
+        Spacer(Modifier.height(ElDraftTheme.spacing.md))
+        SoundsToggle(checked = soundsEnabled, onCheckedChange = onSoundsEnabledChange)
+        Spacer(Modifier.height(ElDraftTheme.spacing.md))
+        ElDraftButton(
+            text = stringResource(R.string.action_logout),
+            onClick = onLogout,
+            variant = ElDraftButtonVariant.Secondary,
+            contentColor = MaterialTheme.colorScheme.error,
+            modifier = Modifier.fillMaxWidth(),
+        )
         Spacer(Modifier.height(ElDraftTheme.spacing.xl))
         AppVersionFooter()
         // Deja el pie por encima de la barra flotante.
         Spacer(Modifier.height(floatingTabBarInset()))
+    }
+}
+
+/**
+ * Interruptor "Sonidos y vibración". Toda la fila es el control (role Switch):
+ * TalkBack la lee como interruptor con su estado y un toque en cualquier parte
+ * lo cambia. El [Switch] va sin `onCheckedChange` para no duplicar el foco.
+ */
+@Composable
+private fun SoundsToggle(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(vertical = ElDraftTheme.spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (checked) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+            contentDescription = null,
+            modifier = Modifier.size(ElDraftTheme.size.iconLg),
+            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = ElDraftTheme.alpha.icon),
+        )
+        Spacer(Modifier.width(ElDraftTheme.spacing.md))
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.profile_sounds_toggle),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                stringResource(R.string.profile_sounds_toggle_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = ElDraftTheme.alpha.textSecondary),
+            )
+        }
+        Spacer(Modifier.width(ElDraftTheme.spacing.md))
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

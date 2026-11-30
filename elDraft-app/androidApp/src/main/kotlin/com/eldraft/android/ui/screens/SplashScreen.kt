@@ -15,6 +15,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import com.eldraft.android.R
 import com.eldraft.android.notifications.FcmTokenSync
 import com.eldraft.android.ui.theme.ElDraftTextStyles
@@ -57,16 +58,18 @@ fun SplashScreen(
             // painterResource no sabe cargar (solo VectorDrawable o bitmaps).
             Image(
                 painter = painterResource(R.drawable.logo_app_round),
-                contentDescription = "elDraft",
+                contentDescription = stringResource(R.string.splash_logo_content_description),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
+                    // Tamaño fijo del logo del splash.
                     .size(140.dp)
                     .clip(CircleShape),
             )
 
             Spacer(Modifier.height(ElDraftTheme.spacing.lg2))
 
-            // Wordmark "elDraft": "el" en acero, "Draft" en naranja de marca.
+            // Wordmark "elDraft": "el" en acero, "Draft" en naranja de marca. Es la marca,
+            // no una etiqueta traducible: se queda literal a propósito.
             Row {
                 Text(
                     text = "el",
@@ -83,7 +86,7 @@ fun SplashScreen(
             Spacer(Modifier.height(ElDraftTheme.spacing.xs))
 
             Text(
-                text = "ENCUENTRA TU PARTIDO",
+                text = stringResource(R.string.splash_tagline),
                 style = ElDraftTextStyles.Tagline,
                 color = ElDraftTheme.colors.splashTagline,
                 textAlign = TextAlign.Center,

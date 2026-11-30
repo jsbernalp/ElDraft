@@ -1,5 +1,7 @@
 package com.eldraft.android.ui.screens
 
+import com.eldraft.android.ui.components.ElDraftButtonVariant
+import com.eldraft.android.ui.components.ElDraftButton
 import com.eldraft.android.ui.theme.ElDraftTheme
 
 import android.content.Intent
@@ -286,7 +288,8 @@ fun ProfileEditScreen(
 
             Spacer(Modifier.height(ElDraftTheme.spacing.xl))
 
-            Button(
+            ElDraftButton(
+                text = stringResource(R.string.profile_save_changes),
                 onClick = {
                     viewModel.save(
                         name = name,
@@ -300,30 +303,19 @@ fun ProfileEditScreen(
                     )
                 },
                 enabled = canSave,
+                loading = state.isSaving,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (state.isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(ElDraftTheme.size.iconLg),
-                        strokeWidth = ElDraftTheme.size.stroke,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                } else {
-                    Text(stringResource(R.string.profile_save_changes))
-                }
-            }
+            )
 
             Spacer(Modifier.height(ElDraftTheme.spacing.md))
 
-            OutlinedButton(
+            ElDraftButton(
+                text = stringResource(R.string.action_logout),
                 onClick = { showLogoutDialog = true },
+                variant = ElDraftButtonVariant.Secondary,
+                contentColor = MaterialTheme.colorScheme.error,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error,
-                ),
-            ) {
-                Text(stringResource(R.string.action_logout))
-            }
+            )
 
             Spacer(Modifier.height(ElDraftTheme.spacing.md))
 

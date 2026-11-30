@@ -1,5 +1,9 @@
 package com.eldraft.android.ui.screens
 
+import com.eldraft.android.ui.feedback.Sfx
+import com.eldraft.android.ui.feedback.LocalFeedback
+import com.eldraft.android.ui.components.ElDraftButtonVariant
+import com.eldraft.android.ui.components.ElDraftButton
 import com.eldraft.android.ui.theme.ElDraftTheme
 
 import androidx.compose.foundation.background
@@ -140,6 +144,7 @@ fun OrganizoScreen(
     var cancelTargetId by remember { mutableStateOf<String?>(null) }
     var openTargetId by remember { mutableStateOf<String?>(null) }
     val cancelledMessage = stringResource(R.string.convocatory_cancelled_snackbar)
+    val feedback = LocalFeedback.current
     val openedMessage = stringResource(R.string.team_open_now_done)
     // rememberSaveable: la pestaña sobrevive a rotar y a salir y volver al tab.
     var tab by rememberSaveable { mutableStateOf(MatchListTab.PROXIMOS) }
@@ -153,6 +158,8 @@ fun OrganizoScreen(
     // el sheet para leerlo). Se muestra dentro del sheet, junto a los botones.
     LaunchedEffect(cancelState.success) {
         if (cancelState.success) {
+            // Suena cuando el backend confirmó, no al tocar "Confirmar cancelación".
+            feedback.play(Sfx.CANCELLED)
             cancelTargetId = null
             cancelViewModel.resetSuccess()
             viewModel.load()
@@ -218,7 +225,6 @@ fun OrganizoScreen(
             } else if (state.matches.isEmpty()) {
                 // Sin nada que conmutar, el conmutador estorba.
                 EmptyState(
-                    icon = "⚽",
                     title = stringResource(R.string.organize_empty_title),
                     message = stringResource(R.string.organize_empty_message),
                 )
@@ -241,14 +247,12 @@ fun OrganizoScreen(
                                 // No es "aún no has creado": creaste, pero ya se
                                 // jugaron y están en la otra pestaña.
                                 EmptyState(
-                                    icon = "⚽",
                                     title = stringResource(R.string.upcoming_empty_title),
                                     message = stringResource(R.string.organize_upcoming_empty_message),
                                     modifier = Modifier.fillParentMaxHeight(),
                                 )
                             } else {
                                 EmptyState(
-                                    icon = "✅",
                                     title = stringResource(R.string.closed_empty_title),
                                     message = stringResource(R.string.closed_empty_message),
                                     modifier = Modifier.fillParentMaxHeight(),
@@ -386,29 +390,22 @@ private fun CancelConvocatorySheet(
                 Spacer(Modifier.height(ElDraftTheme.spacing.sm))
             }
 
-            Button(
+            ElDraftButton(
+                text = stringResource(R.string.cancel_match_confirm),
                 onClick = { selectedReason?.let { onConfirm(it) } },
+                variant = ElDraftButtonVariant.Danger,
                 enabled = selectedReason != null && !isLoading,
+                loading = isLoading,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(ElDraftTheme.size.iconMd),
-                        strokeWidth = ElDraftTheme.size.stroke,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                } else {
-                    Text(stringResource(R.string.cancel_match_confirm))
-                }
-            }
+            )
             Spacer(Modifier.height(ElDraftTheme.spacing.sm))
-            OutlinedButton(
+            ElDraftButton(
+                text = stringResource(R.string.action_back_short),
                 onClick = onDismiss,
+                variant = ElDraftButtonVariant.Secondary,
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !isLoading,
-            ) {
-                Text(stringResource(R.string.action_back_short))
-            }
+            )
         }
     }
 }
@@ -714,6 +711,7 @@ private fun QuickAction(
     ) {
         Box(
             modifier = Modifier
+                // Disco del ícono de acceso rápido (one-off de este layout).
                 .size(46.dp)
                 .clip(CircleShape)
                 .background(container),
@@ -724,7 +722,7 @@ private fun QuickAction(
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else ElDraftTheme.alpha.disabled),
         )
     }
 }
@@ -747,6 +745,7 @@ fun JuegoScreen(
 
     var withdrawTargetId by remember { mutableStateOf<String?>(null) }
     val withdrawnMessage = stringResource(R.string.postulation_withdrawn)
+    val feedback = LocalFeedback.current
     var tab by rememberSaveable { mutableStateOf(MatchListTab.PROXIMOS) }
 
     LaunchedEffect(Unit) {
@@ -773,6 +772,8 @@ fun JuegoScreen(
     }
     LaunchedEffect(state.withdrawSuccess) {
         if (state.withdrawSuccess) {
+            // Suena cuando el backend confirmó el retiro, no al tocar el botón.
+            feedback.play(Sfx.CANCELLED)
             withdrawTargetId = null
             viewModel.clearWithdrawSuccess()
             snackbarHostState.showSnackbar(withdrawnMessage)
@@ -824,7 +825,6 @@ fun JuegoScreen(
                 LoadingState()
             } else if (state.postulations.isEmpty() && priority.invites.isEmpty()) {
                 EmptyState(
-                    icon = "🏃",
                     title = stringResource(R.string.play_empty_title),
                     message = stringResource(R.string.play_empty_message),
                 )
@@ -858,14 +858,12 @@ fun JuegoScreen(
                         item {
                             if (tab == MatchListTab.PROXIMOS) {
                                 EmptyState(
-                                    icon = "🏃",
                                     title = stringResource(R.string.upcoming_empty_title),
                                     message = stringResource(R.string.play_empty_message),
                                     modifier = Modifier.fillParentMaxHeight(),
                                 )
                             } else {
                                 EmptyState(
-                                    icon = "✅",
                                     title = stringResource(R.string.closed_empty_title),
                                     message = stringResource(R.string.closed_empty_message),
                                     modifier = Modifier.fillParentMaxHeight(),
@@ -942,25 +940,21 @@ private fun WithdrawPostulationDialog(
             }
         },
         confirmButton = {
-            Button(
+            ElDraftButton(
+                text = stringResource(R.string.withdraw_confirm_short),
                 onClick = onConfirm,
+                variant = ElDraftButtonVariant.Danger,
                 enabled = !isLoading,
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(ElDraftTheme.size.iconMd),
-                        strokeWidth = ElDraftTheme.size.stroke,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                } else {
-                    Text(stringResource(R.string.withdraw_confirm_short))
-                }
-            }
+                loading = isLoading,
+            )
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss, enabled = !isLoading) {
-                Text(stringResource(R.string.action_cancel))
-            }
+            ElDraftButton(
+                text = stringResource(R.string.action_cancel),
+                onClick = onDismiss,
+                variant = ElDraftButtonVariant.Secondary,
+                enabled = !isLoading,
+            )
         },
     )
 }
@@ -1244,16 +1238,15 @@ private fun NoShowSection(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary),
         )
-        canReportNow -> OutlinedButton(
+        canReportNow -> ElDraftButton(
+            text = stringResource(R.string.organizer_no_show_button),
             onClick = { showConfirm = true },
+            variant = ElDraftButtonVariant.Secondary,
             enabled = !uiState.isReporting,
+            icon = Icons.Filled.ReportProblem,
+            contentColor = MaterialTheme.colorScheme.error,
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-        ) {
-            Icon(Icons.Filled.ReportProblem, contentDescription = null, modifier = Modifier.size(ElDraftTheme.size.iconMd))
-            Spacer(Modifier.width(ElDraftTheme.spacing.sm))
-            Text(stringResource(R.string.organizer_no_show_button))
-        }
+        )
     }
 
     if (showConfirm) {

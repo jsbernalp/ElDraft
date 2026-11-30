@@ -1,6 +1,7 @@
 package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.FcmService
+import com.eldraft.backend.notifications.PushCopy
 import com.eldraft.backend.repository.ConvocatoryRepository
 import com.eldraft.backend.repository.MyPostulationRecord
 import com.eldraft.backend.repository.PostulationRecord
@@ -137,10 +138,11 @@ class PostulationService(
 
         // Notifica al organizador (best-effort).
         val playerName = users.findById(callerId)?.name ?: "Un jugador"
+        val copy = PushCopy.postulationWithdrawn(playerName, convocatory.format)
         fcm.sendToToken(
             token = users.getFcmToken(convocatory.organizerId),
-            title = "Jugador se retiró",
-            body = "$playerName retiró su postulación de ${convocatory.format}.",
+            title = copy.title,
+            body = copy.body,
             data = mapOf(
                 "type" to "postulation_withdrawn",
                 "convocatoryId" to convocatory.id.toString(),
@@ -178,11 +180,7 @@ class PostulationService(
         }
 
         // Notifica al jugador la decisión (best-effort).
-        val (title, body) = when (newStatus) {
-            "approved" -> "¡Te aceptaron!" to "Fuiste seleccionado para la convocatoria de ${convocatory.format}."
-            "rejected" -> "Postulación no seleccionada" to "Esta vez no quedaste en la convocatoria de ${convocatory.format}."
-            else -> "Actualización de tu postulación" to "El estado de tu postulación cambió."
-        }
+        val (title, body) = PushCopy.postulationDecision(newStatus, convocatory.format)
         fcm.sendToToken(
             token = users.getFcmToken(updated.playerId),
             title = title,
@@ -209,11 +207,11 @@ class PostulationService(
             .forEach { conflicting ->
                 postulations.updateStatus(conflicting.id, "cancelled")
                 teamPriority.onPostulationReleased(conflicting.convocatory.id, conflicting.id, declineInvite = true)
+                val copy = PushCopy.postulationCancelledByApproval(conflicting.convocatory.format)
                 fcm.sendToToken(
                     token = users.getFcmToken(playerId),
-                    title = "Postulación cancelada",
-                    body = "Cancelamos tu postulación a ${conflicting.convocatory.format}: " +
-                        "se cruzaba con otro partido en el que te aceptaron.",
+                    title = copy.title,
+                    body = copy.body,
                     data = mapOf(
                         "type" to "postulation_cancelled",
                         "convocatoryId" to conflicting.convocatory.id.toString(),

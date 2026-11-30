@@ -27,6 +27,7 @@ import kotlin.test.assertTrue
 private class FakePostulationRepository(
     private val applicants: List<Postulation> = emptyList(),
     private val failWith: Exception? = null,
+    private val failApproveWith: Exception? = null,
 ) : PostulationRepository {
     override suspend fun apply(convocatoryId: String, position: String) = error("no usado")
     override suspend fun getMine(): List<MyPostulation> = error("no usado")
@@ -36,8 +37,10 @@ private class FakePostulationRepository(
         return applicants
     }
 
-    override suspend fun approve(postulationId: String) =
-        Postulation(id = postulationId, convocatoryId = "c1", playerId = "u1", status = "approved")
+    override suspend fun approve(postulationId: String): Postulation {
+        failApproveWith?.let { throw it }
+        return Postulation(id = postulationId, convocatoryId = "c1", playerId = "u1", status = "approved")
+    }
 
     override suspend fun reject(postulationId: String) =
         Postulation(id = postulationId, convocatoryId = "c1", playerId = "u1", status = "rejected")
@@ -111,6 +114,48 @@ class ApplicantsViewModelTest {
         advanceUntilIdle()
 
         assertEquals("approved", vm.state.value.applicants.single().status)
+        assertTrue(vm.state.value.decidingIds.isEmpty())
+    }
+
+    @Test
+    fun aprobar_avisa_la_confirmacion_solo_cuando_responde_el_backend() = runTest {
+        val vm = viewModel(FakePostulationRepository(applicants = listOf(postulante("p1"))))
+        vm.load("c1")
+        advanceUntilIdle()
+
+        vm.approve("p1")
+        // Encolada: todavía no hay confirmación, así que aún no debe sonar "aprobado".
+        assertFalse(vm.state.value.approvedConfirmed)
+
+        advanceUntilIdle()
+        assertTrue(vm.state.value.approvedConfirmed)
+
+        vm.clearApprovedConfirmed()
+        assertFalse(vm.state.value.approvedConfirmed)
+    }
+
+    @Test
+    fun rechazar_no_avisa_aprobacion() = runTest {
+        val vm = viewModel(FakePostulationRepository(applicants = listOf(postulante("p1"))))
+        vm.load("c1")
+        advanceUntilIdle()
+
+        vm.reject("p1")
+        advanceUntilIdle()
+
+        assertFalse(vm.state.value.approvedConfirmed)
+    }
+
+    @Test
+    fun aprobar_con_error_del_backend_no_avisa_aprobacion() = runTest {
+        val vm = viewModel(FakePostulationRepository(applicants = listOf(postulante("p1")), failApproveWith = IllegalStateException("caído")))
+        vm.load("c1")
+        advanceUntilIdle()
+
+        vm.approve("p1")
+        advanceUntilIdle()
+
+        assertFalse(vm.state.value.approvedConfirmed)
         assertTrue(vm.state.value.decidingIds.isEmpty())
     }
 

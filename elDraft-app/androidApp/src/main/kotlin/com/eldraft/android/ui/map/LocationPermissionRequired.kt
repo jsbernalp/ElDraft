@@ -1,5 +1,6 @@
 package com.eldraft.android.ui.map
 
+import com.eldraft.android.ui.components.ElDraftButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOff
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,7 +43,7 @@ fun LocationPermissionRequired(
         Icon(
             Icons.Filled.LocationOff,
             contentDescription = null,
-            modifier = Modifier.size(56.dp),
+            modifier = Modifier.size(ElDraftTheme.size.iconXl),
             tint = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(ElDraftTheme.spacing.lg))
@@ -61,8 +61,9 @@ fun LocationPermissionRequired(
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(ElDraftTheme.spacing.xl))
-        Button(onClick = onOpenSettings) {
-            Text(stringResource(R.string.action_open_settings))
-        }
+        ElDraftButton(
+            text = stringResource(R.string.action_open_settings),
+            onClick = onOpenSettings,
+        )
     }
 }

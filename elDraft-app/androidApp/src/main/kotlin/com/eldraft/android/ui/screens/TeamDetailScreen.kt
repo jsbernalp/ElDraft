@@ -1,5 +1,7 @@
 package com.eldraft.android.ui.screens
 
+import com.eldraft.android.ui.components.ElDraftButtonVariant
+import com.eldraft.android.ui.components.ElDraftButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,8 +22,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -31,7 +31,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -220,15 +219,13 @@ private fun TeamDetailContent(
         if (team.isOwner) {
             item(key = "add") {
                 Column {
-                    Button(
+                    ElDraftButton(
+                        text = stringResource(R.string.team_detail_add_player),
                         onClick = onAddPlayer,
                         enabled = canAddMember && !isBusy,
+                        icon = Icons.Filled.PersonAdd,
                         modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(ElDraftTheme.size.iconMd))
-                        Spacer(Modifier.width(ElDraftTheme.spacing.sm))
-                        Text(stringResource(R.string.team_detail_add_player))
-                    }
+                    )
                     if (!canAddMember) {
                         Spacer(Modifier.height(ElDraftTheme.spacing.xs))
                         Text(
@@ -251,7 +248,6 @@ private fun TeamDetailContent(
         if (team.members.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
-                    icon = "👥",
                     title = stringResource(R.string.team_detail_empty_title),
                     message = stringResource(R.string.team_detail_empty_message),
                 )
@@ -268,14 +264,14 @@ private fun TeamDetailContent(
         }
         if (!team.isOwner) {
             item(key = "leave") {
-                OutlinedButton(
+                ElDraftButton(
+                    text = stringResource(R.string.team_leave_button),
                     onClick = onLeave,
+                    variant = ElDraftButtonVariant.Secondary,
                     enabled = !isBusy,
+                    contentColor = MaterialTheme.colorScheme.error,
                     modifier = Modifier.fillMaxWidth().padding(top = ElDraftTheme.spacing.lg),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text(stringResource(R.string.team_leave_button))
-                }
+                )
             }
         }
     }

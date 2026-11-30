@@ -4,6 +4,8 @@
 
     <!-- Comunes -->
     <string name="action_open_settings">Abrir ajustes</string>
+    <string name="splash_tagline">ENCUENTRA TU PARTIDO</string>
+    <string name="splash_logo_content_description">elDraft</string>
     <string name="action_back">Volver</string>
     <string name="location_picker_marker">Cancha</string>
     <string name="action_logout">Cerrar sesión</string>
@@ -69,6 +71,8 @@
     <string name="profile_complete_card_title">Completa tu ficha técnica</string>
     <string name="profile_complete_card_message">Añade tu posición y datos para mostrar tu Cromo.</string>
     <string name="profile_app_version">Versión %1$s</string>
+    <string name="profile_sounds_toggle">Sonidos y vibración</string>
+    <string name="profile_sounds_toggle_desc">Los botones suenan y vibran. Con el teléfono en silencio no suena nada.</string>
     <string name="cromo_reputation">Reputación entre pares</string>
     <string name="cromo_dominant_foot">Pierna hábil</string>
     <string name="cromo_avatar_content_description">Foto de perfil</string>
@@ -479,4 +483,17 @@
     <string name="team_open_now_message">Los jugadores de tu equipo que no han respondido pierden la prioridad y la convocatoria se publica con los cupos que queden libres.</string>
     <string name="team_open_now_confirm">Abrir</string>
     <string name="team_open_now_done">Convocatoria abierta al público</string>
+
+    <!-- Mascota: descripción para TalkBack, una por gesto (mascot_cd_<key> de MascotGesture). -->
+    <string name="mascot_cd_parpadeo">Mascota de elDraft parpadeando</string>
+    <string name="mascot_cd_tranquilo">Mascota de elDraft tranquila</string>
+    <string name="mascot_cd_preocupado">Mascota de elDraft preocupada</string>
+    <string name="mascot_cd_celebrando">Mascota de elDraft celebrando</string>
+    <string name="mascot_cd_triste">Mascota de elDraft triste</string>
+    <string name="mascot_cd_picaro">Mascota de elDraft con cara pícara</string>
+    <string name="mascot_cd_guino">Mascota de elDraft guiñando un ojo</string>
+    <string name="mascot_cd_sorprendido">Mascota de elDraft sorprendida</string>
+    <string name="mascot_cd_esperando">Mascota de elDraft esperando</string>
+    <string name="mascot_cd_bravo">Mascota de elDraft brava</string>
+    <string name="mascot_cd_dormido">Mascota de elDraft dormida</string>
 </resources>

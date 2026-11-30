@@ -7,6 +7,7 @@ import com.eldraft.android.data.GoogleAuthClient
 import com.eldraft.android.data.GoogleSignInProviderImpl
 import com.eldraft.android.data.IdentitySessionCleanerImpl
 import com.eldraft.android.data.SessionManager
+import com.eldraft.android.data.SettingsStore
 import com.eldraft.android.notifications.FcmTokenSync
 import com.eldraft.android.notifications.NotificationRefreshBus
 import com.eldraft.android.ui.auth.AuthViewModel
@@ -16,6 +17,7 @@ import com.eldraft.android.ui.attendance.NoShowViewModel
 import com.eldraft.android.ui.draft.CancelConvocatoryViewModel
 import com.eldraft.android.ui.draft.CreateDraftViewModel
 import com.eldraft.android.ui.draft.MyMatchesViewModel
+import com.eldraft.android.ui.feedback.Feedback
 import com.eldraft.android.ui.map.MapViewModel
 import com.eldraft.android.ui.postulation.ApplyViewModel
 import com.eldraft.android.ui.postulation.MyPostulationsViewModel
@@ -56,6 +58,11 @@ val androidModule = module {
     // Se expone como SessionManager y como SessionStore (abstracción común).
     single { SessionManager(androidContext()) }
     single<SessionStore> { get<SessionManager>() }
+
+    // Preferencias del dispositivo (DataStore aparte: sobreviven al logout) y el
+    // reproductor de sonidos y vibración que las lee.
+    single { SettingsStore(androidContext()) }
+    single { Feedback(androidContext(), get()) }
 
     // El token de auth siempre se lee de la sesión (fuente de verdad).
     // Reemplaza el antiguo ElDraftApi.setToken() manual.

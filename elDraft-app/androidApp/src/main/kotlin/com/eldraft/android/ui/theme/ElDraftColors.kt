@@ -30,6 +30,17 @@ data class ElDraftColors(
     /** Ficha de un puesto ya cubierto ("ya lo tengo") y su texto. El faltante usa `colorScheme.primary`. */
     val lineupTokenCovered: Color,
     val onLineupTokenCovered: Color,
+    /** Relleno rojo de la acción destructiva confirmada (botón "peligro") y su contenido. */
+    val danger: Color,
+    val onDanger: Color,
+    /**
+     * Cantos de los botones (ver [ElDraftDepth]): el color de la cara oscurecido.
+     * Uno por variante con relleno; el secundario es gris sobre cara blanca.
+     */
+    val edgePrimary: Color,
+    val edgeSuccess: Color,
+    val edgeDanger: Color,
+    val edgeSecondary: Color,
 )
 
 /** Paleta clara de la app (modo claro siempre). */
@@ -45,6 +56,12 @@ fun defaultElDraftColors() = ElDraftColors(
     pitchLine = Color(0xD1FFFFFF),
     lineupTokenCovered = Color(0xFFF6F7F5),
     onLineupTokenCovered = Color(0xFF1C1D20),
+    danger = Color(0xFFE53935),
+    onDanger = Color.White,
+    edgePrimary = Color(0xFFC5340A),
+    edgeSuccess = Color(0xFF137043),
+    edgeDanger = Color(0xFFA82421),
+    edgeSecondary = Color(0xFFD0CCC2),
 )
 
 val LocalElDraftColors = staticCompositionLocalOf { defaultElDraftColors() }
