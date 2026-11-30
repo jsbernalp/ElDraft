@@ -37,6 +37,11 @@ data class ElDraftSizes(
     val stroke: Dp = 2.dp,
     /** Borde fino (outlines de campos en estado de error). */
     val borderHairline: Dp = 1.dp,
+    /**
+     * Área táctil mínima de un elemento interactivo (48dp, la de Material). Se usa
+     * cuando lo visible es más chico, p. ej. las fichas del fondo de la cancha.
+     */
+    val minTouchTarget: Dp = 48.dp,
 )
 
 val LocalElDraftSizes = staticCompositionLocalOf { ElDraftSizes() }

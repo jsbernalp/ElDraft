@@ -1,5 +1,6 @@
 package com.eldraft.android.ui.components
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -18,6 +19,10 @@ import com.google.maps.android.compose.MarkerState
  * Mapa para seleccionar una ubicación tocándolo. Coloca un marcador donde el
  * usuario toque y notifica vía [onLocationSelected]. El estado de cámara se
  * recibe del padre para poder recentrarlo (p. ej. desde el buscador).
+ *
+ * [contentPadding] es el espacio que tapan los controles que flotan encima del
+ * mapa: el SDK mueve ahí dentro el logo de Google, los botones de zoom y el centro
+ * de la cámara, para que nada útil quede debajo de un control.
  */
 @Composable
 fun LocationPickerMap(
@@ -25,9 +30,11 @@ fun LocationPickerMap(
     selectedLocation: LatLng?,
     onLocationSelected: (LatLng) -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
 ) {
     GoogleMap(
         modifier = modifier,
+        contentPadding = contentPadding,
         cameraPositionState = cameraPositionState,
         properties = remember { MapProperties(mapType = MapType.NORMAL) },
         uiSettings = remember {

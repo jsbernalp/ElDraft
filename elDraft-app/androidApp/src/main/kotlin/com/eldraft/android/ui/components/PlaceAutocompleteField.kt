@@ -3,6 +3,8 @@ package com.eldraft.android.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
@@ -33,11 +35,17 @@ data class PlaceSelection(
 /**
  * Campo de búsqueda de direcciones con sugerencias en vivo (Places Autocomplete).
  * Al elegir una sugerencia, resuelve sus coordenadas y notifica [onPlaceSelected].
+ *
+ * Si el alto disponible es acotado (p. ej. flotando sobre un mapa), la lista de
+ * sugerencias se ajusta a lo que quede y se desplaza por dentro; si no (dentro de
+ * un scroll), crece con su contenido. [fieldModifier]
+ * se aplica solo al campo de texto (p. ej. para medir su alto sin las sugerencias).
  */
 @Composable
 fun PlaceAutocompleteField(
     onPlaceSelected: (PlaceSelection) -> Unit,
     modifier: Modifier = Modifier,
+    fieldModifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
 
@@ -52,98 +60,105 @@ fun PlaceAutocompleteField(
     var predictions by remember { mutableStateOf<List<AutocompletePrediction>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    Column(modifier = modifier) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { text ->
-                query = text
-                error = null
-                if (text.length < 3 || placesClient == null) {
-                    predictions = emptyList()
-                    return@OutlinedTextField
-                }
-                val request = FindAutocompletePredictionsRequest.builder()
-                    .setSessionToken(sessionToken)
-                    .setQuery(text)
-                    .build()
-                placesClient.findAutocompletePredictions(request)
-                    .addOnSuccessListener { response ->
-                        predictions = response.autocompletePredictions
-                        error = null
-                    }
-                    .addOnFailureListener { e ->
+    BoxWithConstraints(modifier) {
+        val boundedHeight = constraints.hasBoundedHeight
+        Column(Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { text ->
+                    query = text
+                    error = null
+                    if (text.length < 3 || placesClient == null) {
                         predictions = emptyList()
-                        android.util.Log.e("PlaceAutocomplete", "findAutocompletePredictions falló", e)
-                        error = context.getString(
-                            R.string.place_suggestions_error, e.message?.take(120).orEmpty(),
-                        )
+                        return@OutlinedTextField
                     }
-            },
-            label = { Text(stringResource(R.string.place_search_label)) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = ""; predictions = emptyList() }) {
-                        Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.place_clear_content_description))
+                    val request = FindAutocompletePredictionsRequest.builder()
+                        .setSessionToken(sessionToken)
+                        .setQuery(text)
+                        .build()
+                    placesClient.findAutocompletePredictions(request)
+                        .addOnSuccessListener { response ->
+                            predictions = response.autocompletePredictions
+                            error = null
+                        }
+                        .addOnFailureListener { e ->
+                            predictions = emptyList()
+                            android.util.Log.e("PlaceAutocomplete", "findAutocompletePredictions falló", e)
+                            error = context.getString(
+                                R.string.place_suggestions_error, e.message?.take(120).orEmpty(),
+                            )
+                        }
+                },
+                label = { Text(stringResource(R.string.place_search_label)) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = ""; predictions = emptyList() }) {
+                            Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.place_clear_content_description))
+                        }
                     }
-                }
-            },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        if (placesClient == null) {
-            Text(
-                stringResource(R.string.place_sdk_unavailable),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = ElDraftTheme.spacing.xs),
+                },
+                singleLine = true,
+                modifier = fieldModifier.fillMaxWidth(),
             )
-        }
-        error?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = ElDraftTheme.spacing.xs))
-        }
 
-        if (predictions.isNotEmpty()) {
-            Spacer(Modifier.height(ElDraftTheme.spacing.xs))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(ElDraftTheme.shape.sm)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            ) {
-                predictions.take(5).forEach { prediction ->
-                    PredictionRow(
-                        primary = prediction.getPrimaryText(null).toString(),
-                        secondary = prediction.getSecondaryText(null).toString(),
-                        onClick = {
-                            val client = placesClient ?: return@PredictionRow
-                            val fields = listOf(Place.Field.LAT_LNG, Place.Field.NAME, Place.Field.ADDRESS)
-                            val req = FetchPlaceRequest.builder(prediction.placeId, fields)
-                                .setSessionToken(sessionToken)
-                                .build()
-                            client.fetchPlace(req)
-                                .addOnSuccessListener { resp ->
-                                    val latLng = resp.place.latLng
-                                    if (latLng != null) {
-                                        onPlaceSelected(
-                                            PlaceSelection(
-                                                description = prediction.getFullText(null).toString(),
-                                                location = latLng,
+            if (placesClient == null) {
+                Text(
+                    stringResource(R.string.place_sdk_unavailable),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = ElDraftTheme.spacing.xs),
+                )
+            }
+            error?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = ElDraftTheme.spacing.xs))
+            }
+
+            if (predictions.isNotEmpty()) {
+                Spacer(Modifier.height(ElDraftTheme.spacing.xs))
+                Column(
+                    modifier = Modifier
+                        // Con alto acotado, las sugerencias usan lo que quede y se desplazan
+                        // por dentro; sin él (dentro de un scroll) crecen con su contenido.
+                        .then(if (boundedHeight) Modifier.weight(1f, fill = false) else Modifier)
+                        .fillMaxWidth()
+                        .clip(ElDraftTheme.shape.sm)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .then(if (boundedHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                ) {
+                    predictions.take(5).forEach { prediction ->
+                        PredictionRow(
+                            primary = prediction.getPrimaryText(null).toString(),
+                            secondary = prediction.getSecondaryText(null).toString(),
+                            onClick = {
+                                val client = placesClient ?: return@PredictionRow
+                                val fields = listOf(Place.Field.LAT_LNG, Place.Field.NAME, Place.Field.ADDRESS)
+                                val req = FetchPlaceRequest.builder(prediction.placeId, fields)
+                                    .setSessionToken(sessionToken)
+                                    .build()
+                                client.fetchPlace(req)
+                                    .addOnSuccessListener { resp ->
+                                        val latLng = resp.place.latLng
+                                        if (latLng != null) {
+                                            onPlaceSelected(
+                                                PlaceSelection(
+                                                    description = prediction.getFullText(null).toString(),
+                                                    location = latLng,
+                                                )
                                             )
-                                        )
-                                        query = prediction.getPrimaryText(null).toString()
-                                        predictions = emptyList()
-                                        // Nuevo token para la siguiente búsqueda.
-                                        sessionToken = AutocompleteSessionToken.newInstance()
+                                            query = prediction.getPrimaryText(null).toString()
+                                            predictions = emptyList()
+                                            // Nuevo token para la siguiente búsqueda.
+                                            sessionToken = AutocompleteSessionToken.newInstance()
+                                        }
                                     }
-                                }
-                                .addOnFailureListener {
-                                    error = context.getString(R.string.place_resolve_error)
-                                }
-                        },
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = ElDraftTheme.alpha.containerStrong))
+                                    .addOnFailureListener {
+                                        error = context.getString(R.string.place_resolve_error)
+                                    }
+                            },
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = ElDraftTheme.alpha.containerStrong))
+                    }
                 }
             }
         }
