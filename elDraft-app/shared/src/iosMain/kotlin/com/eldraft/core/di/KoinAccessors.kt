@@ -28,7 +28,11 @@ import com.eldraft.domain.usecase.postulation.RejectApplicantUseCase
 import com.eldraft.domain.usecase.postulation.WithdrawPostulationUseCase
 import com.eldraft.domain.usecase.profile.SaveProfileUseCase
 import com.eldraft.domain.usecase.rating.GetTeammatesToRateUseCase
+import com.eldraft.domain.season.BadgeCelebrations
+import com.eldraft.domain.usecase.season.GetBadgesUseCase
+import com.eldraft.domain.usecase.season.GetMatchCelebrationUseCase
 import com.eldraft.domain.usecase.season.GetSeasonUseCase
+import com.eldraft.domain.usecase.season.MarkBadgesSeenUseCase
 import com.eldraft.domain.usecase.rating.SubmitRatingUseCase
 import com.eldraft.domain.usecase.team.CreateTeamUseCase
 import com.eldraft.domain.usecase.team.DeleteTeamUseCase
@@ -99,4 +103,8 @@ object IosKoin {
     val respondTeamPriority: RespondTeamPriorityUseCase get() = KoinPlatformTools.defaultContext().get().get()
     val openConvocatoryToPublic: OpenConvocatoryToPublicUseCase get() = KoinPlatformTools.defaultContext().get().get()
     val getSeason: GetSeasonUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val getBadges: GetBadgesUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val markBadgesSeen: MarkBadgesSeenUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val getMatchCelebration: GetMatchCelebrationUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val badgeCelebrations: BadgeCelebrations get() = KoinPlatformTools.defaultContext().get().get()
 }

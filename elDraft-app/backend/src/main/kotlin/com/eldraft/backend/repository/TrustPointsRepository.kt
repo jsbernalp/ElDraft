@@ -37,7 +37,10 @@ data class PointsMatchRecord(
     fun facts() = MatchFacts(organizerId = organizerId, status = status, scheduledAt = scheduledAt)
 }
 
-/** Una fila de `trust_points` lista para insertar. */
+/**
+ * Una fila de `trust_points` lista para insertar. [score] solo va en las de
+ * compañerismo: el promedio de Deportividad recibido (capa 3b).
+ */
 data class PointRow(
     val playerId: UUID,
     val reason: PointReason,
@@ -45,6 +48,7 @@ data class PointRow(
     val matchDate: LocalDate,
     val weekStart: LocalDate,
     val awardedAt: LocalDateTime,
+    val score: Double? = null,
 )
 
 /** Una línea de puntos ya otorgada; [format] es el del partido (null si no se encontró). */
@@ -299,17 +303,7 @@ open class TrustPointsRepository {
     }
 
     private fun insertAll(convocatoryId: UUID, awards: List<PointRow>) {
-        awards.forEach { a ->
-            TrustPointsTable.insertIgnore {
-                it[playerId] = a.playerId
-                it[TrustPointsTable.convocatoryId] = convocatoryId
-                it[reason] = a.reason.key
-                it[points] = a.points
-                it[matchDate] = a.matchDate
-                it[weekStart] = a.weekStart
-                it[awardedAt] = a.awardedAt
-            }
-        }
+        awards.forEach { insertPointIgnore(convocatoryId, it) }
     }
 
     private fun linesQuery() =
@@ -353,3 +347,20 @@ open class TrustPointsRepository {
             now.truncatedTo(ChronoUnit.SECONDS).format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
     }
 }
+
+/**
+ * Inserta una fila de `trust_points` con insertIgnore sobre el índice único
+ * jugador+partido+motivo, dentro de la transacción de quien llama. Devuelve
+ * cuántas insertó (0 si ya existía). La comparten la liquidación y los retos.
+ */
+internal fun insertPointIgnore(convocatoryId: UUID, a: PointRow): Int =
+    TrustPointsTable.insertIgnore {
+        it[playerId] = a.playerId
+        it[TrustPointsTable.convocatoryId] = convocatoryId
+        it[reason] = a.reason.key
+        it[points] = a.points
+        it[matchDate] = a.matchDate
+        it[weekStart] = a.weekStart
+        it[awardedAt] = a.awardedAt
+        it[score] = a.score
+    }.insertedCount

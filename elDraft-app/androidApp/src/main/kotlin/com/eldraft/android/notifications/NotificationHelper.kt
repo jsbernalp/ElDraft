@@ -59,7 +59,7 @@ object NotificationHelper {
         GAMIFICATION(
             channelId = "eldraft_gamification_v1",
             channelName = "Racha y temporada",
-            channelDesc = "Avisos de tu racha semanal y tus puntos de confianza",
+            channelDesc = "Avisos de tu racha semanal, tus puntos de confianza y tus insignias",
             groupKey = "com.eldraft.group.GAMIFICATION",
         ),
         GENERAL(
@@ -91,6 +91,8 @@ object NotificationHelper {
         "team_priority", "team_window_opened" -> Category.TEAMS to "👥 "
         // Canal propio: se puede silenciar la racha sin perder los avisos de partidos.
         "streak_at_risk" -> Category.GAMIFICATION to "🔥 "
+        // Insignia ganada (una sola push aunque sean varias): mismo canal que la racha.
+        "badge_earned" -> Category.GAMIFICATION to "🏅 "
         else -> Category.GENERAL to ""
     }
 
@@ -148,6 +150,8 @@ object NotificationHelper {
             android.net.Uri.parse("eldraft://tab/organizo")
         "streak_at_risk" ->
             android.net.Uri.parse("eldraft://season")
+        "badge_earned" ->
+            android.net.Uri.parse("eldraft://badges")
         else -> null
     }
 

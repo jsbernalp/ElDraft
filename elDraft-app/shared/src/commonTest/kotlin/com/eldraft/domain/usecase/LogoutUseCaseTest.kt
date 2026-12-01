@@ -4,8 +4,11 @@ import com.eldraft.data.models.LoginResponse
 import com.eldraft.data.models.User
 import com.eldraft.domain.auth.IdentitySessionCleaner
 import com.eldraft.domain.repository.AuthRepository
+import com.eldraft.domain.repository.BadgeRepository
+import com.eldraft.domain.season.BadgeCelebrations
 import com.eldraft.domain.usecase.auth.DeleteAccountUseCase
 import com.eldraft.domain.usecase.auth.LogoutUseCase
+import com.eldraft.domain.usecase.season.MarkBadgesSeenUseCase
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
@@ -45,6 +48,16 @@ private class FakeIdentityCleaner(
     }
 }
 
+/** La cola de celebración no participa en estos casos (ver `BadgeCelebrationsTest`). */
+private fun noCelebrations() = BadgeCelebrations(
+    MarkBadgesSeenUseCase(
+        object : BadgeRepository {
+            override suspend fun myBadges() = error("no usado")
+            override suspend fun markSeen(keys: List<String>) = error("no usado")
+        },
+    ),
+)
+
 class LogoutUseCaseTest {
 
     @Test
@@ -52,7 +65,7 @@ class LogoutUseCaseTest {
         val auth = FakeAuthRepoForLogout()
         val identity = FakeIdentityCleaner()
 
-        LogoutUseCase(auth, identity).invoke()
+        LogoutUseCase(auth, identity, noCelebrations()).invoke()
 
         assertTrue(identity.clearCalled, "debe cerrar la sesión del proveedor de identidad")
         assertTrue(auth.logoutCalled, "debe limpiar la sesión local")
@@ -69,7 +82,7 @@ class LogoutUseCaseTest {
         val auth = FakeAuthRepoForLogout()
         val identity = FakeIdentityCleaner(falla = true)
 
-        LogoutUseCase(auth, identity).invoke()
+        LogoutUseCase(auth, identity, noCelebrations()).invoke()
 
         assertTrue(identity.clearCalled)
         assertTrue(auth.logoutCalled, "el fallo del proveedor no debe abortar el logout")
@@ -88,7 +101,7 @@ class DeleteAccountUseCaseTest {
         val auth = FakeAuthRepoForLogout()
         val identity = FakeIdentityCleaner()
 
-        DeleteAccountUseCase(auth, identity).invoke()
+        DeleteAccountUseCase(auth, identity, noCelebrations()).invoke()
 
         assertTrue(auth.deleteCalled, "debe pedir el borrado al servidor")
         assertTrue(identity.clearCalled, "debe cerrar la sesión de Firebase")
@@ -107,7 +120,7 @@ class DeleteAccountUseCaseTest {
         val identity = FakeIdentityCleaner()
 
         assertFailsWith<IllegalStateException> {
-            DeleteAccountUseCase(auth, identity).invoke()
+            DeleteAccountUseCase(auth, identity, noCelebrations()).invoke()
         }
 
         assertTrue(auth.deleteCalled)

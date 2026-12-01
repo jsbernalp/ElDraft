@@ -14,14 +14,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -40,13 +43,20 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.eldraft.android.R
 import com.eldraft.android.ui.components.BackTopBar
+import com.eldraft.android.ui.components.BadgeMedallion
+import com.eldraft.android.ui.components.CelebrationOverlay
+import com.eldraft.android.ui.components.QuestRow
+import com.eldraft.android.ui.components.badgeCelebrationMessage
+import com.eldraft.android.ui.components.badgeCelebrationTitle
 import com.eldraft.android.ui.components.ElDraftButton
 import com.eldraft.android.ui.components.ElDraftButtonVariant
 import com.eldraft.android.ui.components.EmptyState
@@ -56,16 +66,20 @@ import com.eldraft.android.ui.components.PointLineRow
 import com.eldraft.android.ui.components.ScreenHeader
 import com.eldraft.android.ui.components.StreakFlame
 import com.eldraft.android.ui.components.streakMessage
+import com.eldraft.android.ui.feedback.Sfx
 import com.eldraft.android.ui.season.SeasonUiState
 import com.eldraft.android.ui.season.SeasonViewModel
 import com.eldraft.android.ui.theme.ElDraftTheme
 import com.eldraft.data.models.PointLine
+import com.eldraft.data.models.Quest
 import com.eldraft.data.models.Season
 import com.eldraft.data.models.SeasonStreak
 import com.eldraft.data.models.SeasonWeek
 import com.eldraft.domain.mascot.MascotMoment
 import com.eldraft.domain.mascot.momentForStreak
 import com.eldraft.domain.season.PointReason
+import com.eldraft.domain.season.SeasonBadgesView
+import com.eldraft.domain.season.SeasonQuestsView
 import com.eldraft.domain.season.StreakView
 import com.eldraft.domain.season.WeekMark
 import org.koin.androidx.compose.koinViewModel
@@ -75,18 +89,35 @@ import java.util.Locale
 
 /**
  * "Tu temporada": la racha semanal con su franja de 8 semanas, los comodines (se
- * gastan solos al cerrar la semana: no hay botón), los puntos de confianza y la
- * regla de cómo se ganan. Se abre desde el chip de racha del Perfil y desde el
- * push `streak_at_risk` (eldraft://season).
+ * gastan solos al cerrar la semana: no hay botón), los retos de la semana, la fila
+ * de insignias (abre Insignias), los puntos de confianza y la regla de cómo se
+ * ganan. Al entrar celebra las insignias ganadas sin ver. Se abre desde el chip de
+ * racha del Perfil y desde el push `streak_at_risk` (eldraft://season).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SeasonScreen(
     onBack: () -> Unit,
+    onOpenBadges: () -> Unit,
     viewModel: SeasonViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.load() }
+
+    if (state.celebration.isNotEmpty()) {
+        CelebrationOverlay(
+            moment = MascotMoment.BADGE_EARNED,
+            title = badgeCelebrationTitle(state.celebration),
+            message = badgeCelebrationMessage(state.celebration),
+            actionLabel = stringResource(R.string.badges_celebration_action),
+            onAction = {
+                viewModel.dismissCelebration()
+                onOpenBadges()
+            },
+            onDismiss = viewModel::dismissCelebration,
+            openingSound = Sfx.BADGE,
+        )
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -94,13 +125,13 @@ fun SeasonScreen(
         topBar = { BackTopBar(onBack = onBack) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            SeasonContent(state = state, onRetry = viewModel::load)
+            SeasonContent(state = state, onRetry = viewModel::load, onOpenBadges = onOpenBadges)
         }
     }
 }
 
 @Composable
-private fun SeasonContent(state: SeasonUiState, onRetry: () -> Unit) {
+private fun SeasonContent(state: SeasonUiState, onRetry: () -> Unit, onOpenBadges: () -> Unit) {
     val season = state.season
     val streak = state.streak
     when {
@@ -123,12 +154,18 @@ private fun SeasonContent(state: SeasonUiState, onRetry: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        else -> SeasonBody(season, streak)
+        else -> SeasonBody(season, streak, state.quests, state.badges, onOpenBadges)
     }
 }
 
 @Composable
-private fun SeasonBody(season: Season, streak: StreakView) {
+private fun SeasonBody(
+    season: Season,
+    streak: StreakView,
+    quests: SeasonQuestsView?,
+    badges: SeasonBadgesView?,
+    onOpenBadges: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -140,6 +177,15 @@ private fun SeasonBody(season: Season, streak: StreakView) {
         StreakCard(streak, season.weeks)
         Spacer(Modifier.height(ElDraftTheme.spacing.md))
         FreezeCard(streak)
+
+        quests?.let {
+            SectionTitle(stringResource(R.string.season_quests_title))
+            SeasonCard { QuestsCard(it) }
+        }
+        badges?.let {
+            Spacer(Modifier.height(ElDraftTheme.spacing.md))
+            BadgesRow(it, onOpenBadges)
+        }
 
         SectionTitle(stringResource(R.string.season_points_title))
         Row(horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md)) {
@@ -375,6 +421,114 @@ private fun FreezeCard(streak: StreakView) {
 }
 
 // ---------------------------------------------------------------------------
+// Retos de la semana
+// ---------------------------------------------------------------------------
+
+/** Los 3 retos (fácil, medio, difícil) con sus barras, los puntos y los días que quedan. */
+@Composable
+private fun ColumnScope.QuestsCard(quests: SeasonQuestsView) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            quests.daysLeft?.let { pluralStringResource(R.plurals.season_quests_days_left, it, it) }.orEmpty(),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary),
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            stringResource(R.string.season_quests_points, quests.earnedPoints, quests.totalPoints),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+    Spacer(Modifier.height(ElDraftTheme.spacing.md))
+    Column(verticalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.lg)) {
+        quests.quests.forEach { QuestRow(it) }
+    }
+    Spacer(Modifier.height(ElDraftTheme.spacing.md))
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md),
+    ) {
+        if (quests.allCompleted) MascotView(moment = MascotMoment.BADGE_EARNED, size = ElDraftTheme.size.mascotSm)
+        Text(
+            stringResource(if (quests.allCompleted) R.string.season_quests_all_done else R.string.season_quests_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textSecondary),
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Insignias
+// ---------------------------------------------------------------------------
+
+/** "Insignias 2/9 · Ver todas": una fila tocable que abre la pantalla Insignias. */
+@Composable
+private fun BadgesRow(badges: SeasonBadgesView, onOpenBadges: () -> Unit) {
+    val cd = stringResource(R.string.season_badges_open_cd, badges.earned, badges.total)
+    val left = badges.total - badges.earned
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = ElDraftTheme.shape.lg,
+        shadowElevation = ElDraftTheme.elevation.card,
+        onClick = onOpenBadges,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clearAndSetSemantics {
+                contentDescription = cd
+                role = Role.Button
+            },
+    ) {
+        Row(
+            modifier = Modifier.padding(ElDraftTheme.spacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md),
+        ) {
+            BadgeMedallion(Icons.Filled.EmojiEvents, earned = badges.earned > 0, size = ElDraftTheme.size.badgeSm)
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.season_badges_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.width(ElDraftTheme.spacing.sm))
+                    Text(
+                        stringResource(R.string.season_badges_count, badges.earned, badges.total),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Text(
+                    when {
+                        badges.earned == 0 -> stringResource(R.string.season_badges_none)
+                        left <= 0 -> stringResource(R.string.season_badges_all)
+                        else -> pluralStringResource(R.plurals.season_badges_left, left, left)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textSecondary),
+                )
+            }
+            Text(
+                stringResource(R.string.season_badges_see_all),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(ElDraftTheme.size.iconMd),
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Puntos
 // ---------------------------------------------------------------------------
 
@@ -486,6 +640,7 @@ private fun HowToEarn() {
         R.string.season_rule_early,
         R.string.season_rule_organized,
         R.string.season_rule_sportsmanship,
+        R.string.season_rule_quest,
     ).forEach { RuleItem(stringResource(it), Icons.Filled.Add, ElDraftTheme.colors.success) }
     Spacer(Modifier.height(ElDraftTheme.spacing.md))
     RuleHeading(stringResource(R.string.season_rule_not_adds), MaterialTheme.colorScheme.error)
@@ -522,7 +677,7 @@ private fun RuleItem(text: String, icon: ImageVector, tint: Color) {
     }
 }
 
-@Preview(showBackground = true, widthDp = 360, heightDp = 1400)
+@Preview(showBackground = true, widthDp = 360, heightDp = 2000)
 @Composable
 private fun SeasonPreview() {
     val season = Season(
@@ -548,12 +703,27 @@ private fun SeasonPreview() {
             PointLine("c1", "attendance", 20, "2026-11-21", format = "Fútbol 7"),
             PointLine("c1", "early_arrival", 10, "2026-11-21", format = "Fútbol 7"),
             PointLine("c2", "sportsmanship", 10, "2026-11-18", format = "Fútbol 5"),
+            PointLine("c2", "quest_medium", 10, "2026-11-18", format = "Fútbol 5"),
         ),
+        quests = listOf(
+            Quest("easy", "early_1", 1, 1, 5, "2026-11-21T18:50:00"),
+            Quest("medium", "play_2", 2, 1, 10, null),
+            Quest("hard", "new_venue_2", 2, 0, 15, null),
+        ),
+        badgesEarned = 2,
+        badgesTotal = 9,
     )
     ElDraftTheme {
         SeasonContent(
-            state = SeasonUiState(isLoading = false, season = season, streak = StreakView.of(season)),
+            state = SeasonUiState(
+                isLoading = false,
+                season = season,
+                streak = StreakView.of(season),
+                quests = SeasonQuestsView.of(season),
+                badges = SeasonBadgesView.of(season),
+            ),
             onRetry = {},
+            onOpenBadges = {},
         )
     }
 }

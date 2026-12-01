@@ -88,6 +88,10 @@ object ConvocatoriesTable : UUIDTable("convocatories") {
     // hecho; marcarla es lo que vuelve idempotente el reparto.
     val pointsSettledAt = datetime("points_settled_at").nullable()
     val sportsmanshipSettledAt = datetime("sportsmanship_settled_at").nullable()
+    // Evaluación de insignias y retos (capa 3b), una por cada reparto de puntos.
+    // Mismo patrón: null mientras no se haya hecho; marcarla la vuelve retomable.
+    val badgesSettledAt = datetime("badges_settled_at").nullable()
+    val sportsmanshipBadgesSettledAt = datetime("sportsmanship_badges_settled_at").nullable()
 }
 
 object PostulationsTable : UUIDTable("postulations") {
@@ -204,6 +208,11 @@ object RatingsTable : UUIDTable("ratings") {
  *
  * `match_date` es la fecha local de `scheduled_at` (tope de 2 partidos por día);
  * `week_start` sale de `awarded_at` (puntos de la semana).
+ *
+ * Capa 3b: los retos completados también son filas (`quest_easy`,
+ * `quest_medium`, `quest_hard`, con el partido que completó el reto), y las de
+ * `sportsmanship` guardan en `score` el promedio recibido a las 24 h (la foto
+ * con la que se evalúan Compañero de oro y el reto de Deportividad).
  */
 object TrustPointsTable : UUIDTable("trust_points") {
     val playerId = reference("player_id", UsersTable)
@@ -213,6 +222,8 @@ object TrustPointsTable : UUIDTable("trust_points") {
     val matchDate = date("match_date")
     val weekStart = date("week_start")
     val awardedAt = datetime("awarded_at")
+    // Solo filas `sportsmanship` desde la capa 3b; las anteriores quedan en null.
+    val score = double("score").nullable()
 
     init {
         uniqueIndex(playerId, convocatoryId, reason)
@@ -258,6 +269,46 @@ object GamificationPushesTable : UUIDTable("gamification_pushes") {
 
     init {
         uniqueIndex(userId, sentOn)
+    }
+}
+
+/**
+ * Insignias ganadas (capa 3b). Índice único jugador+insignia: cada una se gana
+ * una sola vez (la evaluación inserta con insertIgnore). `convocatory_id` es el
+ * partido con el que se ganó, uuid suelto sin FK. `seen_at` null = la app
+ * todavía no la celebró.
+ */
+object PlayerBadgesTable : UUIDTable("player_badges") {
+    val playerId = reference("player_id", UsersTable)
+    val badgeKey = varchar("badge_key", 30)
+    val convocatoryId = uuid("convocatory_id").nullable()
+    val earnedAt = datetime("earned_at")
+    val seenAt = datetime("seen_at").nullable()
+
+    init {
+        uniqueIndex(playerId, badgeKey)
+    }
+}
+
+/**
+ * Retos de la semana (capa 3b): uno por nivel (`slot` easy | medium | hard).
+ * Se guardan la primera vez que un partido evalúa retos esa semana; mientras
+ * tanto GET /me/season muestra la asignación calculada. Índice único
+ * jugador+semana+nivel. `completed_convocatory_id`: uuid suelto sin FK.
+ */
+object WeeklyQuestsTable : UUIDTable("weekly_quests") {
+    val playerId = reference("player_id", UsersTable)
+    val weekStart = date("week_start")
+    val slot = varchar("slot", 10)
+    val questKey = varchar("quest_key", 30)
+    val goal = integer("goal")
+    val points = integer("points")
+    val assignedAt = datetime("assigned_at")
+    val completedAt = datetime("completed_at").nullable()
+    val completedConvocatoryId = uuid("completed_convocatory_id").nullable()
+
+    init {
+        uniqueIndex(playerId, weekStart, slot)
     }
 }
 

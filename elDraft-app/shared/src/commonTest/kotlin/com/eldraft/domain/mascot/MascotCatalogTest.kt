@@ -14,7 +14,7 @@ class MascotCatalogTest {
         "postulation_approved", "team_invite",
         "postulation_rejected", "postulation_cancelled", "postulation_withdrawn", "convocatory_cancelled",
         "convocatory_reminder", "team_window_opened", "streak_at_risk",
-        "team_member_joined", "match_filled",
+        "team_member_joined", "match_filled", "badge_earned",
     )
 
     @Test
@@ -80,6 +80,7 @@ class MascotCatalogTest {
             "streak_at_risk" to MascotGesture.PICARO,
             "team_member_joined" to MascotGesture.GUINO,
             "match_filled" to MascotGesture.CELEBRANDO,
+            "badge_earned" to MascotGesture.CELEBRANDO,
         )
         for ((type, gesture) in expected) assertEquals(gesture, momentForPush(type)?.gesture, type)
         assertEquals(MascotGesture.PARPADEO, MascotMoment.IDLE.gesture)
@@ -100,6 +101,16 @@ class MascotCatalogTest {
     fun partido_completo_tambien_llega_por_push() {
         assertEquals(MascotMoment.MATCH_FILLED, momentForPush("match_filled"))
         assertEquals(MascotGesture.CELEBRANDO, momentForPush("match_filled")?.gesture)
+    }
+
+    @Test
+    fun insignia_ganada_celebra_y_bloqueada_espera() {
+        assertEquals(MascotGesture.CELEBRANDO, MascotMoment.BADGE_EARNED.gesture)
+        assertEquals(MascotMoment.BADGE_EARNED, momentForPush("badge_earned"))
+        assertEquals(MascotGesture.ESPERANDO, MascotMoment.BADGE_LOCKED.gesture)
+        assertNull(MascotMoment.BADGE_LOCKED.pushType)
+        assertEquals(MascotMoment.BADGE_EARNED, momentForBadge(earned = true))
+        assertEquals(MascotMoment.BADGE_LOCKED, momentForBadge(earned = false))
     }
 
     @Test

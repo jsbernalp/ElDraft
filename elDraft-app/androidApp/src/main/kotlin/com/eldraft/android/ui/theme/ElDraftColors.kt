@@ -61,6 +61,16 @@ data class ElDraftColors(
     val freeze: Color,
     val freezeContainer: Color,
     val onFreezeContainer: Color,
+    /**
+     * Medallón de una insignia ganada (`BadgeMedallion`): disco dorado, su canto
+     * y el ícono encima.
+     */
+    val badgeEarned: Color,
+    val badgeEarnedEdge: Color,
+    val onBadgeEarned: Color,
+    /** Medallón de una insignia bloqueada: disco gris y su ícono apagado. */
+    val badgeLocked: Color,
+    val onBadgeLocked: Color,
 )
 
 /** Paleta clara de la app (modo claro siempre). */
@@ -95,6 +105,11 @@ fun defaultElDraftColors() = ElDraftColors(
     freeze = Color(0xFF3A6EA5),
     freezeContainer = Color(0xFFDCE7F3),
     onFreezeContainer = Color(0xFF1B3A5C),
+    badgeEarned = Color(0xFFFFC928),
+    badgeEarnedEdge = Color(0xFFD99A00),
+    onBadgeEarned = Color(0xFF5C3B00),
+    badgeLocked = Color(0xFFE8E6E1),
+    onBadgeLocked = Color(0xFFA3A19B),
 )
 
 val LocalElDraftColors = staticCompositionLocalOf { defaultElDraftColors() }

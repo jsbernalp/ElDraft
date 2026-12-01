@@ -25,7 +25,12 @@ data class PlayerProfile(
     val skillScore: Double = 5.0,
     val sportsmanshipScore: Double = 5.0,
     val responsibilityScore: Double = 5.0,
-    val totalMatches: Int = 0
+    val totalMatches: Int = 0,
+    /**
+     * Claves de las insignias ganadas (capa 3b), la más antigua primero. El
+     * backend no la envía si está vacía. Lectura tolerante: `BadgeKey.parseAll`.
+     */
+    val badges: List<String> = emptyList(),
 )
 
 @Serializable
@@ -300,6 +305,12 @@ data class MatchSummary(
     val points: MatchPoints? = null,
     /** Racha de quien pide el resumen. Null si no tiene ficha de jugador. */
     val streak: SeasonStreak? = null,
+    /**
+     * Insignias del partido (capa 3b): en juego (pending) o ganadas (awarded).
+     * Null si el partido es anterior al lanzamiento, se canceló, no escaneó o
+     * falló el bloque. Ver `MatchBadgesView`.
+     */
+    val badges: MatchBadges? = null,
 )
 
 // ---------------------------------------------------------------------------
@@ -357,6 +368,17 @@ data class Season(
     val weeks: List<SeasonWeek> = emptyList(),
     /** Hasta 20, la más reciente primero. */
     val recentPoints: List<PointLine> = emptyList(),
+    /** Los 3 retos de la semana en curso, fácil → medio → difícil (capa 3b). Ver `SeasonQuestsView`. */
+    val quests: List<Quest> = emptyList(),
+    /** Insignias ganadas de [badgesTotal] (capa 3b). */
+    val badgesEarned: Int = 0,
+    /**
+     * Total del catálogo. 0 (el default) = servidor anterior a la capa 3b: no hay
+     * insignias y `SeasonBadgesView.of` devuelve null.
+     */
+    val badgesTotal: Int = 0,
+    /** Claves ganadas que la app aún no celebró, la más antigua primero. Ver `SeasonBadgesView`. */
+    val unseenBadges: List<String> = emptyList(),
 )
 
 /** Línea de puntos de un partido (proyectada si el estado es pending). */
@@ -382,6 +404,68 @@ data class MatchPoints(
         const val FALLBACK_MIN_ATTENDEES = 4
     }
 }
+
+// ---------------------------------------------------------------------------
+// Insignias y retos (capa 3b). Fechas: hora local sin zona con segundos
+// ("2026-12-01T10:51:58"). Las claves viajan crudas: su lectura tolerante vive en
+// domain/season (BadgeKey, QuestKey, QuestTier, MatchBadgesStatus).
+// ---------------------------------------------------------------------------
+
+/**
+ * Una insignia con su avance. [key]: debut|salvavidas|trotamundos|recochero|
+ * puntual|muro|organizador_de_hierro|companero_de_oro|madrugador. [progress]
+ * viene acotado a [goal] (es la meta si ya se ganó). [earnedAt] y
+ * [convocatoryId] (el partido con que se ganó) son null mientras no se gane.
+ * [seen]: la app ya la celebró.
+ */
+@Serializable
+data class Badge(
+    val key: String = "",
+    val goal: Int = 0,
+    val progress: Int = 0,
+    val earned: Boolean = false,
+    val earnedAt: String? = null,
+    val convocatoryId: String? = null,
+    val seen: Boolean = false,
+)
+
+/** GET /api/v1/me/badges: las 9, en el orden del catálogo. Ver `BadgeView.of`. */
+@Serializable
+data class BadgeList(
+    val badges: List<Badge> = emptyList(),
+)
+
+/** POST /api/v1/me/badges/seen. Claves desconocidas se ignoran; vacía → 400. */
+@Serializable
+data class MarkBadgesSeenRequest(
+    val keys: List<String>,
+)
+
+/**
+ * Un reto de la semana. [slot]: easy|medium|hard. [key]: play_1|early_1|play_2|
+ * new_venue_1|fair_play_1|play_3|early_2|fair_play_2|new_venue_2. [progress]
+ * acotado a [goal]. [completedAt] null mientras siga abierto.
+ */
+@Serializable
+data class Quest(
+    val slot: String = "",
+    val key: String = "",
+    val goal: Int = 0,
+    val progress: Int = 0,
+    val points: Int = 0,
+    val completedAt: String? = null,
+)
+
+/**
+ * Insignias de un partido en el resumen. [status]: pending (aún no se evalúan:
+ * [keys] son las que están en juego si el partido llega a 4) | awarded ([keys]
+ * son las ganadas con este partido; puede venir vacía).
+ */
+@Serializable
+data class MatchBadges(
+    val status: String = "",
+    val keys: List<String> = emptyList(),
+)
 
 /** Compañero de partido calificable (asistió a la convocatoria). */
 @Serializable

@@ -20,11 +20,20 @@ enum class PointReason(val key: String) {
     /** Deportividad recibida de los compañeros (+10 / +5). La UI la rotula "Deportividad". */
     SPORTSMANSHIP("sportsmanship"),
 
+    /**
+     * Completó un reto de la semana (capa 3b: +5 / +10 / +15). El backend manda
+     * quest_easy | quest_medium | quest_hard; se reconoce por el prefijo [key].
+     */
+    QUEST("quest_"),
+
     UNKNOWN("");
 
     companion object {
-        fun fromKey(key: String?): PointReason =
-            entries.firstOrNull { it != UNKNOWN && it.key == key } ?: UNKNOWN
+        fun fromKey(key: String?): PointReason {
+            if (key == null) return UNKNOWN
+            entries.firstOrNull { it != UNKNOWN && it != QUEST && it.key == key }?.let { return it }
+            return if (key.startsWith(QUEST.key) && key.length > QUEST.key.length) QUEST else UNKNOWN
+        }
     }
 }
 

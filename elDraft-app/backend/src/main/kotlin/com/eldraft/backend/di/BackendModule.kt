@@ -9,9 +9,11 @@ import com.eldraft.backend.notifications.FcmService
 import com.eldraft.backend.notifications.GamificationNotifier
 import com.eldraft.backend.repository.AttendanceDeclarationRepository
 import com.eldraft.backend.repository.AttendanceRepository
+import com.eldraft.backend.repository.BadgeRepository
 import com.eldraft.backend.repository.ConvocatoryRepository
 import com.eldraft.backend.repository.NoShowRepository
 import com.eldraft.backend.repository.PostulationRepository
+import com.eldraft.backend.repository.QuestRepository
 import com.eldraft.backend.repository.RatingRepository
 import com.eldraft.backend.repository.StreakRepository
 import com.eldraft.backend.repository.TeamPriorityInviteRepository
@@ -21,11 +23,13 @@ import com.eldraft.backend.repository.UserRepository
 import com.eldraft.backend.service.AttendanceDeclarationService
 import com.eldraft.backend.service.AttendanceService
 import com.eldraft.backend.service.AuthService
+import com.eldraft.backend.service.BadgeService
 import com.eldraft.backend.service.ConvocatoryService
 import com.eldraft.backend.service.MatchLifecycle
 import com.eldraft.backend.service.NoShowService
 import com.eldraft.backend.service.PlayerService
 import com.eldraft.backend.service.PostulationService
+import com.eldraft.backend.service.QuestService
 import com.eldraft.backend.service.RatingService
 import com.eldraft.backend.service.SeasonService
 import com.eldraft.backend.service.StreakService
@@ -183,6 +187,8 @@ fun backendModule(config: ApplicationConfig) = module {
     singleOf(::TeamPriorityInviteRepository)
     singleOf(::TrustPointsRepository)
     singleOf(::StreakRepository)
+    singleOf(::BadgeRepository)
+    singleOf(::QuestRepository)
 
     // Servicios por feature (rutas delgadas delegan aquí)
     singleOf(::AuthService)
@@ -244,5 +250,8 @@ fun backendModule(config: ApplicationConfig) = module {
     single { TrustPointsService(repo = get()) }
     single { GamificationNotifier(streaks = get(), users = get(), fcm = get()) }
     single { StreakService(streaks = get(), points = get(), notifier = get()) }
-    single { SeasonService(points = get(), streaks = get(), trustPoints = get()) }
+    // Insignias y retos (capa 3b). Explícitos por el mismo `clock`.
+    single { QuestService(repo = get(), badges = get(), points = get()) }
+    single { BadgeService(badges = get(), points = get(), quests = get(), notifier = get()) }
+    single { SeasonService(points = get(), streaks = get(), trustPoints = get(), quests = get(), badges = get()) }
 }

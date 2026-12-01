@@ -121,6 +121,22 @@ class TrustPointsServiceTest {
     }
 
     @Test
+    fun el_compañerismo_guarda_la_foto_del_promedio_y_las_filas_base_no() {
+        val id = matchWith(4)
+        repo.rate(id, players[0], 5)
+        repo.rate(id, players[0], 4)
+        repo.rate(id, players[1], 4)
+        repo.rate(id, players[1], 4)
+        service(start.plusHours(1)).settleDueMatches()
+        service(start.plusHours(24)).settleDueSportsmanship()
+        fun row(player: UUID, reason: PointReason) =
+            repo.rows.single { it.first == id && it.second.playerId == player && it.second.reason == reason }.second
+        assertEquals(4.5, row(players[0], PointReason.SPORTSMANSHIP).score)
+        assertEquals(4.0, row(players[1], PointReason.SPORTSMANSHIP).score)
+        assertNull(row(players[0], PointReason.ATTENDANCE).score)
+    }
+
+    @Test
     fun dos_filas_del_mismo_calificador_no_cumplen_el_minimo_de_2() {
         val id = matchWith(4)
         val sameRater = players[1]

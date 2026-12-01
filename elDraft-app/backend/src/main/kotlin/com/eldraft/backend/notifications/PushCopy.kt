@@ -167,6 +167,26 @@ object PushCopy {
             )
         }
 
+    /**
+     * `badge_earned` → a quien ganó insignias en la última evaluación. Una sola
+     * push aunque sean varias; [names] son sus nombres, en el orden del catálogo.
+     * El título no lleva datos: el número y los nombres van en el cuerpo.
+     */
+    fun badgeEarned(names: List<String>) =
+        if (names.size <= 1) {
+            PushText(
+                title = "¡Tienes insignia nueva!",
+                body = "Te ganaste ${names.firstOrNull()?.let { "«$it»" } ?: "una insignia"}. Ya brilla en tu " +
+                    "Cromo… presúmela, pero con humildad.",
+            )
+        } else {
+            PushText(
+                title = "¡Te llovieron insignias!",
+                body = "Ganaste ${names.size} insignias: ${namesList(names)}. Ve a verlas antes de que se te " +
+                    "suba a la cabeza.",
+            )
+        }
+
     private val MATCH_DATE = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", Locale.forLanguageTag("es-CO"))
 
     /** "jueves 3 de diciembre"; si la fecha no se puede leer, la deja tal cual. */
@@ -176,4 +196,10 @@ object PushCopy {
     private fun missing(n: Int) = if (n == 1) "falta 1" else "faltan $n"
 
     private fun weeksText(n: Int) = if (n == 1) "1 semana" else "$n semanas"
+
+    /** «A» y «B»; «A», «B» y «C». */
+    private fun namesList(names: List<String>): String {
+        val quoted = names.map { "«$it»" }
+        return if (quoted.size <= 1) quoted.joinToString() else quoted.dropLast(1).joinToString(", ") + " y " + quoted.last()
+    }
 }

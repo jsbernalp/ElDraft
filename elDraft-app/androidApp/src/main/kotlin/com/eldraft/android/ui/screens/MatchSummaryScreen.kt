@@ -41,6 +41,11 @@ import com.eldraft.android.R
 import com.eldraft.android.ui.attendance.MatchSummaryUiState
 import com.eldraft.android.ui.attendance.MatchSummaryViewModel
 import com.eldraft.android.ui.components.BackTopBar
+import com.eldraft.android.ui.components.BadgeMedallion
+import com.eldraft.android.ui.components.CelebrationOverlay
+import com.eldraft.android.ui.components.badgeCelebrationMessage
+import com.eldraft.android.ui.components.badgeCelebrationTitle
+import com.eldraft.android.ui.components.nameRes
 import com.eldraft.android.ui.components.Confetti
 import com.eldraft.android.ui.components.ElDraftButton
 import com.eldraft.android.ui.components.ElDraftButtonVariant
@@ -51,9 +56,11 @@ import com.eldraft.android.ui.components.PointLineRow
 import com.eldraft.android.ui.components.StreakFlame
 import com.eldraft.android.ui.components.streakMessage
 import com.eldraft.android.ui.components.labelRes
+import com.eldraft.android.ui.feedback.Sfx
 import com.eldraft.android.ui.theme.ElDraftTheme
 import com.eldraft.android.util.systemAnimationsEnabled
 import com.eldraft.data.models.DomainCatalogs
+import com.eldraft.data.models.MatchBadges
 import com.eldraft.data.models.MatchPointLine
 import com.eldraft.data.models.MatchPoints
 import com.eldraft.data.models.MatchSummary
@@ -62,6 +69,7 @@ import com.eldraft.domain.mascot.MascotMoment
 import com.eldraft.domain.match.Arrival
 import com.eldraft.domain.profile.CromoTier
 import com.eldraft.domain.profile.CromoTierProgress
+import com.eldraft.domain.season.MatchBadgesView
 import com.eldraft.domain.season.MatchPointsStatus
 import com.eldraft.domain.season.MatchPointsView
 import com.eldraft.domain.season.StreakView
@@ -72,18 +80,36 @@ import kotlin.math.roundToInt
 /**
  * Resumen del partido de quien acaba de escanear el QR (o lo abre desde "Resumen"
  * en la tarjeta de Mis partidos): mascota celebrando, puntos de confianza (en juego
- * o ganados), a qué hora llegó, la racha, partidos jugados, asistencia y cuánto le
- * falta para el siguiente nivel del Cromo.
+ * o ganados), insignias (en juego o ganadas con este partido; las ganadas sin ver
+ * se celebran), a qué hora llegó, la racha, partidos jugados, asistencia y cuánto
+ * le falta para el siguiente nivel del Cromo.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MatchSummaryScreen(
     convocatoryId: String,
     onClose: () -> Unit,
+    onOpenBadges: () -> Unit,
     viewModel: MatchSummaryViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(convocatoryId) { viewModel.load(convocatoryId) }
+
+    // Insignias ganadas con este partido que aún no se celebraron.
+    if (state.celebration.isNotEmpty()) {
+        CelebrationOverlay(
+            moment = MascotMoment.BADGE_EARNED,
+            title = badgeCelebrationTitle(state.celebration),
+            message = badgeCelebrationMessage(state.celebration),
+            actionLabel = stringResource(R.string.badges_celebration_action),
+            onAction = {
+                viewModel.dismissCelebration()
+                onOpenBadges()
+            },
+            onDismiss = viewModel::dismissCelebration,
+            openingSound = Sfx.BADGE,
+        )
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -169,6 +195,11 @@ private fun SummaryBody(state: MatchSummaryUiState, summary: MatchSummary, onClo
         state.points?.let { points ->
             Spacer(Modifier.height(ElDraftTheme.spacing.xl))
             PointsBlock(points)
+        }
+
+        state.badges?.let { badges ->
+            Spacer(Modifier.height(ElDraftTheme.spacing.md))
+            BadgesBlock(badges)
         }
 
         state.arrival?.let { arrival ->
@@ -316,6 +347,52 @@ private fun PointsBlock(points: MatchPointsView) {
     }
 }
 
+/**
+ * Insignias del partido: "Insignias en juego" (se ganan si el partido llega a 4)
+ * con los medallones en gris, o "Ganaste N insignias con este partido" a color.
+ */
+@Composable
+private fun BadgesBlock(badges: MatchBadgesView) {
+    val projection = badges.isProjection
+    SummaryCard {
+        Column(verticalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md)) {
+            Column {
+                Text(
+                    if (projection) {
+                        stringResource(R.string.summary_badges_pending_title)
+                    } else {
+                        pluralStringResource(R.plurals.summary_badges_awarded_title, badges.keys.size, badges.keys.size)
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (projection) {
+                    Text(
+                        stringResource(R.string.summary_badges_pending_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textSecondary),
+                    )
+                }
+            }
+            badges.keys.forEach { key ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md),
+                ) {
+                    BadgeMedallion(key, earned = !projection, size = ElDraftTheme.size.badgeSm)
+                    Text(
+                        stringResource(key.nameRes()),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** El porqué de los puntos según el estado; null cuando las líneas lo dicen todo. */
 @Composable
 private fun pointsMessage(points: MatchPointsView): String? = when (points.status) {
@@ -430,7 +507,7 @@ private fun StatTile(label: String, value: String, modifier: Modifier = Modifier
     }
 }
 
-@Preview(showBackground = true, widthDp = 360, heightDp = 760)
+@Preview(showBackground = true, widthDp = 360, heightDp = 1000)
 @Composable
 private fun MatchSummaryPreview() {
     ElDraftTheme {
@@ -459,6 +536,7 @@ private fun MatchSummaryPreview() {
                     ),
                 ),
                 streak = StreakView.of(SeasonStreak(current = 4, best = 6, freezes = 1, thisWeekPlayed = true)),
+                badges = MatchBadgesView.of(MatchBadges(status = "pending", keys = listOf("debut", "puntual"))),
             ),
             onRetry = {},
             onClose = {},

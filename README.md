@@ -151,7 +151,7 @@ Base: `/api/v1`
 |---|---|---|
 | `POST` | `/auth/login` | Verifica token Firebase, crea/retorna usuario, emite JWT |
 | `PUT` | `/auth/phone` | Guarda número de teléfono |
-| `GET` | `/players/:id/profile` | Ficha técnica (El Cromo) |
+| `GET` | `/players/:id/profile` | Ficha técnica (El Cromo), con las insignias ganadas |
 | `PUT` | `/players/:id/profile` | Actualiza datos técnicos |
 | `POST` | `/convocatories` | Crea convocatoria |
 | `GET` | `/convocatories/nearby?lat=&lng=&radius=5000` | Pines cercanos (PostGIS `ST_DWithin`) |
@@ -164,8 +164,10 @@ Base: `/api/v1`
 | `PUT` | `/postulations/:id/reject` | Rechazar postulante |
 | `POST` | `/attendance/generate-qr` | Genera QR (expira en 10 min) |
 | `POST` | `/attendance/scan` | Valida asistencia |
-| `GET` | `/attendance/:id/summary` | Resumen del partido para quien escaneó (incluye puntos de confianza y racha) |
-| `GET` | `/me/season` | Tu temporada: puntos de confianza, racha, comodines y últimas 8 semanas |
+| `GET` | `/attendance/:id/summary` | Resumen del partido para quien escaneó (incluye puntos de confianza, racha e insignias en juego o ganadas) |
+| `GET` | `/me/season` | Tu temporada: puntos de confianza, racha, comodines, últimas 8 semanas, retos de la semana e insignias sin celebrar |
+| `GET` | `/me/badges` | Las 9 insignias con su avance, fecha en que se ganaron y si ya se celebraron |
+| `POST` | `/me/badges/seen` | Marca insignias como ya celebradas (`{"keys": ["debut"]}`, responde 204) |
 | `POST` | `/ratings` | Calificación post-partido |
 
 ### WebSocket

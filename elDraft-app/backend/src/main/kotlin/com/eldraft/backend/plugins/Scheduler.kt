@@ -1,5 +1,6 @@
 package com.eldraft.backend.plugins
 
+import com.eldraft.backend.service.BadgeService
 import com.eldraft.backend.service.ConvocatoryService
 import com.eldraft.backend.service.StreakService
 import com.eldraft.backend.service.TeamPriorityService
@@ -27,12 +28,14 @@ fun Application.configureScheduler() {
 }
 
 /**
- * Gamificación (capa 3a), una vuelta cada `gamification.tickSeconds` (60 por
- * defecto; <= 0 la apaga). El orden importa: primero se liquidan los puntos de
- * los partidos cuya ventana del QR cerró, luego el compañerismo de 24 h, después
- * el cierre semanal de la racha y al final el aviso de "racha en peligro". Cada
- * paso es idempotente y tiene su propio try/catch: que uno falle no frena a los
- * demás, y la próxima vuelta lo retoma.
+ * Gamificación (capas 3a y 3b), una vuelta cada `gamification.tickSeconds` (60
+ * por defecto; <= 0 la apaga). El orden importa: primero se liquidan los puntos
+ * de los partidos cuya ventana del QR cerró y enseguida se evalúan sus insignias
+ * y retos; luego el compañerismo de 24 h y sus insignias y retos (Compañero de
+ * oro, reto de Deportividad); después el cierre semanal de la racha y al final
+ * el aviso de "racha en peligro" (que comparte con las insignias el tope de un
+ * aviso por día). Cada paso es idempotente y tiene su propio try/catch: que uno
+ * falle no frena a los demás, y la próxima vuelta lo retoma.
  *
  * Asume una sola réplica del backend (numReplicas 1): con dos, ambas correrían
  * el mismo ciclo. La idempotencia evita duplicados, pero no el trabajo doble.
@@ -47,12 +50,15 @@ private fun Application.configureGamificationScheduler() {
     }
     val trustPoints = get<TrustPointsService>()
     val streaks = get<StreakService>()
+    val badges = get<BadgeService>()
     log.info("Gamificación HABILITADA: cada $seconds s.")
     launch(Dispatchers.IO) {
         while (isActive) {
             delay(seconds.seconds)
             gamificationStep("liquidación de puntos") { trustPoints.settleDueMatches() }
+            gamificationStep("insignias y retos") { badges.evaluateDue() }
             gamificationStep("reparto de compañerismo") { trustPoints.settleDueSportsmanship() }
+            gamificationStep("insignias y retos de compañerismo") { badges.evaluateDueSportsmanship() }
             gamificationStep("cierre semanal de racha") { streaks.closeDueWeeks() }
             gamificationStep("aviso de racha en peligro") { streaks.sendStreakAtRiskReminders() }
         }

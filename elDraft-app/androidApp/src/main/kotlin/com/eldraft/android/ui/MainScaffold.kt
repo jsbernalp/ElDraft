@@ -75,6 +75,7 @@ fun MainScaffold(
     onEditProfile: () -> Unit,
     onOpenTeam: (String) -> Unit,
     onOpenSeason: () -> Unit,
+    onOpenBadges: () -> Unit,
     onLoggedOut: () -> Unit,
 ) {
     val navController = rememberNavController()
@@ -148,6 +149,7 @@ fun MainScaffold(
                             onEditProfile = onEditProfile,
                             onLoggedOut = onLoggedOut,
                             onOpenSeason = onOpenSeason,
+                            onOpenBadges = onOpenBadges,
                         )
                     }
                 }

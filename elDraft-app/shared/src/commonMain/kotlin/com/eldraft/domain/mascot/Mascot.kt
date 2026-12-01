@@ -112,6 +112,15 @@ enum class MascotMoment(val gesture: MascotGesture, val pushType: String?) {
 
     /** Ya jugó esta semana: la racha está asegurada. */
     STREAK_SECURED(MascotGesture.CELEBRANDO, null),
+
+    /**
+     * Ganó una insignia: celebración al entrar a Perfil, Tu temporada, Insignias
+     * o el resumen, hoja de detalle de una ganada y push `badge_earned`.
+     */
+    BADGE_EARNED(MascotGesture.CELEBRANDO, "badge_earned"),
+
+    /** Hoja de detalle de una insignia que aún no se gana ("cómo se gana"). */
+    BADGE_LOCKED(MascotGesture.ESPERANDO, null),
 }
 
 /** Momento de la mascota para un push según su `type`, o null si el tipo no se conoce. */
@@ -131,3 +140,7 @@ fun momentForStreak(status: StreakStatus): MascotMoment = when (status) {
     StreakStatus.AT_RISK, StreakStatus.AT_RISK_COVERED -> MascotMoment.STREAK_AT_RISK
     StreakStatus.START -> MascotMoment.IDLE
 }
+
+/** Momento de la mascota en la hoja de detalle de una insignia: celebra si ya es tuya, espera si no. */
+fun momentForBadge(earned: Boolean): MascotMoment =
+    if (earned) MascotMoment.BADGE_EARNED else MascotMoment.BADGE_LOCKED

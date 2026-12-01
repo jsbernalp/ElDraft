@@ -3,6 +3,7 @@ package com.eldraft.backend.service
 import com.eldraft.backend.repository.PointLineRecord
 import com.eldraft.backend.repository.StreakRepository
 import com.eldraft.backend.repository.TrustPointsRepository
+import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -51,22 +52,36 @@ data class SeasonView(
     /** [WEEKS_SHOWN] semanas, la actual al final. */
     val weeks: List<SeasonWeekView>,
     val recentPoints: List<PointLineRecord>,
+    /** Retos de la semana en curso (capa 3b): fácil, media, difícil. */
+    val quests: List<QuestView>,
+    val badges: SeasonBadges,
 )
 
-/** Lo que el resumen del partido añade de la temporada. */
-data class MatchSummaryExtras(val points: MatchPointsView?, val streak: SeasonStreakView?)
+/**
+ * Lo que el resumen del partido añade de la temporada. [badges] (capa 3b) es
+ * null si no aplica o si falló: las insignias nunca tumban puntos ni racha.
+ */
+data class MatchSummaryExtras(
+    val points: MatchPointsView?,
+    val streak: SeasonStreakView?,
+    val badges: MatchBadgesView? = null,
+)
 
 /**
  * "Tu temporada" (GET /me/season) y la parte de temporada del resumen del
  * partido. Solo lee: lo que cambia puntos y racha vive en [TrustPointsService]
- * y [StreakService].
+ * y [StreakService]; insignias y retos, en [BadgeService] y [QuestService].
  */
 class SeasonService(
     private val points: TrustPointsRepository,
     private val streaks: StreakRepository,
     private val trustPoints: TrustPointsService,
+    private val quests: QuestService,
+    private val badges: BadgeService,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) {
+    private val log = LoggerFactory.getLogger(SeasonService::class.java)
+
     private fun now(): LocalDateTime = LocalDateTime.now(clock)
 
     fun season(userId: UUID): SeasonView {
@@ -96,13 +111,35 @@ class SeasonService(
             streak = streakView(userId, state, week, since),
             weeks = weeks(userId, week, since, projection?.outcomes.orEmpty()),
             recentPoints = points.recentLines(userId, RECENT_POINTS),
+            quests = seasonQuests(userId, week),
+            badges = seasonBadges(userId),
         )
     }
 
     /**
-     * Puntos del partido y racha para el resumen. Se llama DESPUÉS de
+     * Retos e insignias van aislados: si fallan, la temporada sale igual con
+     * puntos y racha, sin retos y con el catálogo en cero. El contrato no cambia
+     * (los campos siempre viajan).
+     */
+    private fun seasonQuests(userId: UUID, week: LocalDate): List<QuestView> = try {
+        quests.questsFor(userId, week)
+    } catch (e: Exception) {
+        log.warn("Temporada sin retos para $userId: ${e.message}")
+        emptyList()
+    }
+
+    private fun seasonBadges(userId: UUID): SeasonBadges = try {
+        badges.seasonBadges(userId)
+    } catch (e: Exception) {
+        log.warn("Temporada sin insignias para $userId: ${e.message}")
+        SeasonBadges(earned = 0, total = BadgeKey.entries.size, unseen = emptyList())
+    }
+
+    /**
+     * Puntos del partido, racha e insignias para el resumen. Se llama DESPUÉS de
      * [AttendanceService.summary], que ya validó al participante. La racha es
-     * null para quien no tiene ficha de jugador.
+     * null para quien no tiene ficha de jugador. Las insignias van aparte: si
+     * fallan, salen null y el resto del resumen sale igual.
      */
     fun summaryExtras(convocatoryId: UUID, userId: UUID): MatchSummaryExtras {
         val streak = streaks.streakOf(userId)?.let { stored ->
@@ -110,7 +147,17 @@ class SeasonService(
             val since = points.pointsSince()
             streakView(userId, project(userId, stored, week, since).state, week, since)
         }
-        return MatchSummaryExtras(points = trustPoints.matchPoints(convocatoryId, userId), streak = streak)
+        val matchBadges = try {
+            badges.matchBadges(convocatoryId, userId)
+        } catch (e: Exception) {
+            log.warn("Resumen sin insignias para $convocatoryId: ${e.message}")
+            null
+        }
+        return MatchSummaryExtras(
+            points = trustPoints.matchPoints(convocatoryId, userId),
+            streak = streak,
+            badges = matchBadges,
+        )
     }
 
     /** La racha con los cierres pendientes ya aplicados (sin escribir nada) y qué dejó cada uno. */

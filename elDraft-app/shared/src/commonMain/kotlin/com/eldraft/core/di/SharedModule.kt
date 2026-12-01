@@ -3,6 +3,7 @@ package com.eldraft.core.di
 import com.eldraft.core.network.createHttpClient
 import com.eldraft.data.remote.AttendanceApi
 import com.eldraft.data.remote.AuthApi
+import com.eldraft.data.remote.BadgeApi
 import com.eldraft.data.remote.ConvocatoryApi
 import com.eldraft.data.remote.PlayerApi
 import com.eldraft.data.remote.PostulationApi
@@ -30,6 +31,7 @@ import com.eldraft.domain.usecase.team.RespondTeamInvitationUseCase
 import com.eldraft.domain.usecase.team.RespondTeamPriorityUseCase
 import com.eldraft.data.repository.AttendanceRepositoryImpl
 import com.eldraft.data.repository.AuthRepositoryImpl
+import com.eldraft.data.repository.BadgeRepositoryImpl
 import com.eldraft.data.repository.ConvocatoryRepositoryImpl
 import com.eldraft.data.repository.PostulationRepositoryImpl
 import com.eldraft.data.repository.ProfileRepositoryImpl
@@ -37,6 +39,7 @@ import com.eldraft.data.repository.RatingRepositoryImpl
 import com.eldraft.data.repository.SeasonRepositoryImpl
 import com.eldraft.domain.repository.AttendanceRepository
 import com.eldraft.domain.repository.AuthRepository
+import com.eldraft.domain.repository.BadgeRepository
 import com.eldraft.domain.repository.ConvocatoryRepository
 import com.eldraft.domain.repository.PostulationRepository
 import com.eldraft.domain.repository.ProfileRepository
@@ -69,7 +72,11 @@ import com.eldraft.domain.usecase.postulation.GetMyPostulationsUseCase
 import com.eldraft.domain.usecase.postulation.RejectApplicantUseCase
 import com.eldraft.domain.usecase.postulation.WithdrawPostulationUseCase
 import com.eldraft.domain.usecase.profile.SaveProfileUseCase
+import com.eldraft.domain.season.BadgeCelebrations
+import com.eldraft.domain.usecase.season.GetBadgesUseCase
+import com.eldraft.domain.usecase.season.GetMatchCelebrationUseCase
 import com.eldraft.domain.usecase.season.GetSeasonUseCase
+import com.eldraft.domain.usecase.season.MarkBadgesSeenUseCase
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
@@ -95,6 +102,7 @@ val sharedModule = module {
     singleOf(::RatingApi)
     singleOf(::TeamApi)
     singleOf(::SeasonApi)
+    singleOf(::BadgeApi)
 
     // Repositorios (interfaz de dominio ← implementación de data)
     singleOf(::AuthRepositoryImpl) { bind<AuthRepository>() }
@@ -106,6 +114,7 @@ val sharedModule = module {
     singleOf(::TeamRepositoryImpl) { bind<TeamRepository>() }
     singleOf(::TeamPriorityRepositoryImpl) { bind<TeamPriorityRepository>() }
     singleOf(::SeasonRepositoryImpl) { bind<SeasonRepository>() }
+    singleOf(::BadgeRepositoryImpl) { bind<BadgeRepository>() }
 
     // Casos de uso (orquestación de negocio). Requiere GoogleSignInProvider /
     // EmailAuthProvider provistos por la plataforma.
@@ -152,4 +161,12 @@ val sharedModule = module {
     factoryOf(::RespondTeamPriorityUseCase)
     factoryOf(::OpenConvocatoryToPublicUseCase)
     factoryOf(::GetSeasonUseCase)
+    factoryOf(::GetBadgesUseCase)
+    factoryOf(::MarkBadgesSeenUseCase)
+    factoryOf(::GetMatchCelebrationUseCase)
+
+    // Cola de celebración de insignias: una por proceso, compartida por todas las
+    // pantallas que celebran (la vacían LogoutUseCase y DeleteAccountUseCase). El
+    // ámbito del aviso de "visto" es el suyo por defecto (vida de la app).
+    single { BadgeCelebrations(get()) }
 }

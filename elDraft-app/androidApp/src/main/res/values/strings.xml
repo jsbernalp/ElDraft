@@ -571,6 +571,7 @@
     <string name="points_reason_attendance">Asistencia verificada</string>
     <string name="points_reason_early_arrival">Llegaste antes de la hora</string>
     <string name="points_reason_organized">Organizaste el partido</string>
+    <string name="points_reason_quest">Reto de la semana</string>
     <string name="points_reason_unknown">Otros puntos</string>
 
     <!-- Racha (chip del Perfil, Tu temporada y resumen) -->
@@ -644,10 +645,134 @@
     <string name="season_rule_early">Escanear antes de la hora de inicio: +10</string>
     <string name="season_rule_organized">Organizar un partido que se juega: +15</string>
     <string name="season_rule_sportsmanship">Deportividad de 4,5 o más: +10 (desde 4: +5)</string>
+    <string name="season_rule_quest">Completar los retos de la semana: +5, +10 y +15 (hasta +30 por semana)</string>
     <string name="season_rule_apply">Postularte</string>
     <string name="season_rule_open_app">Abrir la app</string>
     <string name="season_rule_fine_print">Un partido da puntos cuando se verifican al menos 4 asistencias, y cuentan hasta 2 partidos por día. La racha sube con una semana jugada.</string>
     <string name="season_error_title">No se pudo cargar tu temporada</string>
     <string name="season_error_hint">Revisa tu conexión y vuelve a intentarlo.</string>
     <string name="season_retry">Reintentar</string>
+
+    <!-- Tu temporada: retos de la semana (capa 3b) -->
+    <string name="season_quests_title">Retos de la semana</string>
+    <string name="season_quests_points">+%1$d de %2$d</string>
+    <plurals name="season_quests_days_left">
+        <item quantity="one">Queda %d día para cerrarlos</item>
+        <item quantity="other">Quedan %d días para cerrarlos</item>
+    </plurals>
+    <string name="season_quests_hint">Se completan solos cuando juegas con QR. Tú pon las piernas, yo llevo la cuenta.</string>
+    <string name="season_quests_all_done">¡Semana coronada! Los tres retos son tuyos. El lunes te tengo otros, no te me relajes.</string>
+    <string name="season_quests_progress">%1$d/%2$d · %3$s</string>
+    <string name="season_quests_cd_done">%1$s, nivel %2$s, %3$d puntos: completado</string>
+    <string name="season_quests_cd_progress">%1$s, nivel %2$s, %3$d puntos: vas %4$d de %5$d</string>
+    <string name="quest_tier_easy">Fácil</string>
+    <string name="quest_tier_medium">Media</string>
+    <string name="quest_tier_hard">Difícil</string>
+    <string name="quest_tier_unknown">Reto</string>
+    <plurals name="quest_play">
+        <item quantity="one">Juega %d partido con QR</item>
+        <item quantity="other">Juega %d partidos con QR</item>
+    </plurals>
+    <plurals name="quest_early">
+        <item quantity="one">Escanea antes de la hora en %d partido</item>
+        <item quantity="other">Escanea antes de la hora en %d partidos</item>
+    </plurals>
+    <plurals name="quest_new_venue">
+        <item quantity="one">Juega en %d cancha nueva para ti</item>
+        <item quantity="other">Juega en %d canchas nuevas para ti</item>
+    </plurals>
+    <plurals name="quest_fair_play">
+        <item quantity="one">Saca 4,5 o más de Deportividad en %d partido</item>
+        <item quantity="other">Saca 4,5 o más de Deportividad en %d partidos</item>
+    </plurals>
+    <plurals name="quest_unknown">
+        <item quantity="one">Reto especial: %d paso</item>
+        <item quantity="other">Reto especial: %d pasos</item>
+    </plurals>
+
+    <!-- Tu temporada: fila de insignias (capa 3b) -->
+    <string name="season_badges_title">Insignias</string>
+    <string name="season_badges_count">%1$d/%2$d</string>
+    <string name="season_badges_see_all">Ver todas</string>
+    <string name="season_badges_none">Todavía ninguna. La primera cae con tu primer partido verificado.</string>
+    <plurals name="season_badges_left">
+        <item quantity="one">Te falta %d para tenerlas todas. ¡Ya casi!</item>
+        <item quantity="other">Te faltan %d para tenerlas todas.</item>
+    </plurals>
+    <string name="season_badges_all">Las tienes todas. Ya puedes presumir en el grupo.</string>
+    <string name="season_badges_open_cd">Insignias: %1$d de %2$d. Ver todas</string>
+
+    <!-- Insignias (pantalla, hoja de detalle y celebración) -->
+    <string name="badges_title">Insignias</string>
+    <string name="badges_subtitle">%1$d de %2$d desbloqueadas</string>
+    <string name="badges_fine_print">Cuentan los partidos que te dieron puntos desde que arrancó la temporada.</string>
+    <string name="badges_progress">%1$d/%2$d</string>
+    <string name="badges_earned_on">Ganada el %1$s</string>
+    <string name="badges_earned">Ganada</string>
+    <string name="badges_earned_cd">%1$s, ganada</string>
+    <string name="badges_locked_cd">%1$s, bloqueada: %2$d de %3$d</string>
+    <string name="badges_detail_how_title">Cómo se gana</string>
+    <plurals name="badges_detail_remaining">
+        <item quantity="one">Te falta %d. ¡La tienes en la punta del guayo!</item>
+        <item quantity="other">Te faltan %d. Sigue jugando, que yo te aviso.</item>
+    </plurals>
+    <string name="badges_detail_close">Listo</string>
+    <string name="badges_empty_title">No se pudieron cargar tus insignias</string>
+    <string name="badges_empty_hint">Revisa tu conexión y vuelve a intentarlo.</string>
+    <string name="badges_retry">Reintentar</string>
+    <string name="badges_names_join">%1$s y %2$s</string>
+    <string name="badges_names_separator">", "</string>
+    <string name="badges_celebration_title_one">¡Insignia nueva!</string>
+    <plurals name="badges_celebration_title_many">
+        <item quantity="one">¡Ganaste %d insignia!</item>
+        <item quantity="other">¡Te llovieron %d insignias!</item>
+    </plurals>
+    <string name="badges_celebration_message_one">%1$s ya es tuya. %2$s</string>
+    <string name="badges_celebration_message_many">%1$s ya brillan en tu colección. Así sí da gusto.</string>
+    <string name="badges_celebration_action">Ver mis insignias</string>
+
+    <!-- Insignias: nombre, cómo se gana y frase de la mascota (badge_<key>_*) -->
+    <string name="badge_debut_name">Debut</string>
+    <string name="badge_debut_how">Debut en la temporada: juega tu primer partido verificado.</string>
+    <string name="badge_debut_quote">¡Arrancó la función! Ya no eres el que mira desde la tribuna.</string>
+    <string name="badge_salvavidas_name">Salvavidas</string>
+    <string name="badge_salvavidas_how">Entra a un partido ajeno menos de una hora antes de que empiece (vale el Voy de tu equipo).</string>
+    <string name="badge_salvavidas_quote">Llegaste cuando nadie contestaba. Héroe sin capa, pero con guayos.</string>
+    <string name="badge_trotamundos_name">Trotamundos</string>
+    <string name="badge_trotamundos_how">Juega en 5 canchas distintas (a más de 300 m una de otra).</string>
+    <string name="badge_trotamundos_quote">Cancha que ves, cancha que pisas. ¿Tienes pasaporte de potrero o qué?</string>
+    <string name="badge_recochero_name">Recochero</string>
+    <string name="badge_recochero_how">Juega 10 partidos de ambiente Recocha.</string>
+    <string name="badge_recochero_quote">Aquí se viene a gozar. El marcador es lo de menos… casi.</string>
+    <string name="badge_puntual_name">Puntual</string>
+    <string name="badge_puntual_how">Escanea el QR antes de la hora de inicio en 5 partidos.</string>
+    <string name="badge_puntual_quote">Llegas antes que el balón. Tu mamá estaría orgullosa.</string>
+    <string name="badge_muro_name">Muro</string>
+    <string name="badge_muro_how">Juega 10 partidos ajenos postulado como Arquero.</string>
+    <string name="badge_muro_quote">Por aquí no pasa ni el aire. Los delanteros ya te tienen pique.</string>
+    <string name="badge_organizador_de_hierro_name">Organizador de hierro</string>
+    <string name="badge_organizador_de_hierro_how">Organiza 10 partidos que se jueguen (y escanea tú también).</string>
+    <string name="badge_organizador_de_hierro_quote">Diez partidos armados. Sin ti, esto sería una recocha sin cancha.</string>
+    <string name="badge_companero_de_oro_name">Compañero de oro</string>
+    <string name="badge_companero_de_oro_how">En 10 partidos, recibe 4,8 o más de Deportividad de al menos 2 compañeros.</string>
+    <string name="badge_companero_de_oro_quote">Juegas duro pero limpio. Todo el mundo te quiere en su equipo.</string>
+    <string name="badge_madrugador_name">Madrugador</string>
+    <string name="badge_madrugador_how">Juega 3 partidos que empiecen antes de las 8:00 a. m.</string>
+    <string name="badge_madrugador_quote">Mientras otros apagan la alarma, tú ya vas por el segundo gol.</string>
+    <string name="badge_unknown_name">Insignia</string>
+    <string name="badge_unknown_how">Actualiza la app para ver cómo se gana.</string>
+    <string name="badge_unknown_quote">Esta es nueva hasta para mí.</string>
+
+    <!-- Resumen del partido: insignias en juego o ganadas (capa 3b) -->
+    <string name="summary_badges_pending_title">Insignias en juego</string>
+    <string name="summary_badges_pending_hint">Son tuyas si el partido llega a 4 asistencias verificadas.</string>
+    <plurals name="summary_badges_awarded_title">
+        <item quantity="one">Ganaste %d insignia con este partido</item>
+        <item quantity="other">Ganaste %d insignias con este partido</item>
+    </plurals>
+
+    <!-- Cromo: franja de insignias ganadas -->
+    <string name="cromo_badges_title">Insignias</string>
+    <string name="cromo_badges_cd">Insignias ganadas: %1$s</string>
+    <string name="cromo_badges_open">Ver insignias</string>
 </resources>

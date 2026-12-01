@@ -40,6 +40,8 @@ class PushCopyTest {
         "match_filled" to PushCopy.matchFilled(longName, position, longFormat),
         "streak_at_risk" to PushCopy.streakAtRisk(weeks = 999, hasFreeze = false),
         "streak_at_risk/comodin" to PushCopy.streakAtRisk(weeks = 999, hasFreeze = true),
+        "badge_earned/una" to PushCopy.badgeEarned(listOf("Organizador de hierro")),
+        "badge_earned/varias" to PushCopy.badgeEarned(BADGE_NAMES),
     )
 
     @Test
@@ -93,6 +95,19 @@ class PushCopyTest {
     }
 
     @Test
+    fun `la insignia ganada nombra cada insignia y dice cuantas son`() {
+        assertTrue("«Trotamundos»" in PushCopy.badgeEarned(listOf("Trotamundos")).body)
+        val two = PushCopy.badgeEarned(listOf("Debut", "Salvavidas")).body
+        assertTrue("2 insignias" in two && "«Debut» y «Salvavidas»" in two, two)
+        val all = PushCopy.badgeEarned(BADGE_NAMES).body
+        assertTrue("9 insignias" in all && "«Compañero de oro» y «Madrugador»" in all, all)
+        assertTrue(BADGE_NAMES.all { "«$it»" in all })
+        // Una o varias: el título cambia, pero ninguno lleva el número.
+        assertTrue(PushCopy.badgeEarned(listOf("Debut")).title != PushCopy.badgeEarned(BADGE_NAMES).title)
+        assertTrue(PushCopy.badgeEarned(BADGE_NAMES).title.none { it.isDigit() })
+    }
+
+    @Test
     fun `el payload de datos lleva title y body sin que los datos del servicio los pisen`() {
         val payload = FcmService.dataPayload(
             title = "T",
@@ -110,5 +125,10 @@ class PushCopyTest {
         assertEquals("jueves 3 de diciembre", PushCopy.matchDate("2026-12-03T19:00"))
         assertEquals("El organizador canceló el partido de Fútbol 5 del jueves 3 de diciembre. Qué embarrada… pero en el mapa hay más esperándote.", PushCopy.convocatoryCancelled("Fútbol 5", "2026-12-03T19:00").body)
         assertEquals("sin-fecha", PushCopy.matchDate("sin-fecha"))
+    }
+
+    private companion object {
+        /** Los nombres de todo el catálogo de insignias (capa 3b). */
+        val BADGE_NAMES = com.eldraft.backend.service.BadgeKey.entries.map { it.pushName }
     }
 }

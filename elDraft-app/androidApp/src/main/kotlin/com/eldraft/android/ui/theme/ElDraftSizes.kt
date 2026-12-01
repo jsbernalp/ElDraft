@@ -54,6 +54,12 @@ data class ElDraftSizes(
     val mascotMd: Dp = 112.dp,
     /** Mascota grande (protagonista de la pantalla). */
     val mascotLg: Dp = 160.dp,
+    /** Medallón de insignia chico (franja del Cromo, bloque del resumen). */
+    val badgeSm: Dp = 36.dp,
+    /** Medallón de insignia en la rejilla de Insignias. */
+    val badge: Dp = 64.dp,
+    /** Medallón de insignia grande (hoja de detalle). */
+    val badgeLg: Dp = 96.dp,
 )
 
 val LocalElDraftSizes = staticCompositionLocalOf { ElDraftSizes() }

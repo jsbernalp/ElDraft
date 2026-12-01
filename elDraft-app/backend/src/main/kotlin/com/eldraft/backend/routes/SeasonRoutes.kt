@@ -2,7 +2,9 @@ package com.eldraft.backend.routes
 
 import com.eldraft.backend.plugins.currentUserId
 import com.eldraft.backend.repository.PointLineRecord
+import com.eldraft.backend.service.MatchBadgesView
 import com.eldraft.backend.service.MatchPointsView
+import com.eldraft.backend.service.QuestView
 import com.eldraft.backend.service.SeasonService
 import com.eldraft.backend.service.SeasonStreakView
 import com.eldraft.backend.service.SeasonView
@@ -57,7 +59,28 @@ data class PointLineDto(
     val format: String?,
 )
 
-/** GET /me/season. Fechas `yyyy-MM-dd`; `weeks` trae 8, la actual al final. */
+/**
+ * Un reto de la semana (capa 3b). `slot`: easy | medium | hard; `key`: clave
+ * del catálogo (play_1, early_1, play_2, new_venue_1, fair_play_1, play_3,
+ * early_2, fair_play_2, new_venue_2); `progress` acotado a `goal`;
+ * `completedAt`, hora local sin zona con segundos, o null si sigue abierto.
+ */
+@Serializable
+data class QuestDto(
+    val slot: String,
+    val key: String,
+    val goal: Int,
+    val progress: Int,
+    val points: Int,
+    val completedAt: String?,
+)
+
+/**
+ * GET /me/season. Fechas `yyyy-MM-dd`; `weeks` trae 8, la actual al final.
+ * Capa 3b: `quests` (los 3 retos de la semana en curso, fácil → difícil),
+ * `badgesEarned` de `badgesTotal`, y `unseenBadges`, las claves ganadas que la
+ * app todavía no celebró (la más antigua primero).
+ */
 @Serializable
 data class SeasonDto(
     val totalPoints: Int,
@@ -70,6 +93,10 @@ data class SeasonDto(
     val streak: StreakDto,
     val weeks: List<SeasonWeekDto>,
     val recentPoints: List<PointLineDto>,
+    val quests: List<QuestDto>,
+    val badgesEarned: Int,
+    val badgesTotal: Int,
+    val unseenBadges: List<String>,
 )
 
 @Serializable
@@ -86,6 +113,17 @@ data class MatchPointsDto(
     val lines: List<MatchPointLineDto>,
     val validatedCount: Int,
     val minAttendees: Int,
+)
+
+/**
+ * Insignias del partido en el resumen (capa 3b). `status`: pending (aún no se
+ * evalúan: `keys` son las que están en juego si el partido llega a 4) | awarded
+ * (`keys` son las que se ganaron con este partido; puede venir vacía).
+ */
+@Serializable
+data class MatchBadgesDto(
+    val status: String,
+    val keys: List<String>,
 )
 
 fun Route.seasonRoutes() {
@@ -114,6 +152,19 @@ private fun SeasonView.toDto() = SeasonDto(
     streak = streak.toDto(),
     weeks = weeks.map { SeasonWeekDto(weekStart = it.weekStart.format(DATE), isoWeek = it.isoWeek, mark = it.mark.key) },
     recentPoints = recentPoints.map { it.toDto() },
+    quests = quests.map { it.toDto() },
+    badgesEarned = badges.earned,
+    badgesTotal = badges.total,
+    unseenBadges = badges.unseen.map { it.key },
+)
+
+private fun QuestView.toDto() = QuestDto(
+    slot = tier.key,
+    key = key,
+    goal = goal,
+    progress = progress,
+    points = points,
+    completedAt = completedAt?.truncatedTo(ChronoUnit.SECONDS)?.format(DATE_TIME),
 )
 
 private fun PointLineRecord.toDto() = PointLineDto(
@@ -141,4 +192,10 @@ internal fun MatchPointsView.toDto() = MatchPointsDto(
     lines = lines.map { MatchPointLineDto(reason = it.reason, points = it.points) },
     validatedCount = validatedCount,
     minAttendees = minAttendees,
+)
+
+/** Compartido con el resumen del partido (AttendanceRoutes). */
+internal fun MatchBadgesView.toDto() = MatchBadgesDto(
+    status = status.key,
+    keys = keys.map { it.key },
 )
