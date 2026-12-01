@@ -8,13 +8,25 @@ enum class PointReason(val key: String) {
     ATTENDANCE("attendance"),
     EARLY_ARRIVAL("early_arrival"),
     ORGANIZED("organized"),
-    SPORTSMANSHIP("sportsmanship");
+    SPORTSMANSHIP("sportsmanship"),
+
+    /** Retos de la semana (capa 3b), uno por nivel. No cuentan para el tope diario. */
+    QUEST_EASY("quest_easy"),
+    QUEST_MEDIUM("quest_medium"),
+    QUEST_HARD("quest_hard");
 
     companion object {
         /** Los que abren un partido con puntos (y cuentan para el tope diario). */
         val BASE: Set<PointReason> = setOf(ATTENDANCE, EARLY_ARRIVAL, ORGANIZED)
 
         fun fromKey(key: String): PointReason? = entries.firstOrNull { it.key == key }
+
+        /** El motivo de los puntos de un reto de ese nivel. */
+        fun forQuest(tier: QuestTier): PointReason = when (tier) {
+            QuestTier.EASY -> QUEST_EASY
+            QuestTier.MEDIUM -> QUEST_MEDIUM
+            QuestTier.HARD -> QUEST_HARD
+        }
     }
 }
 

@@ -2,6 +2,7 @@ package com.eldraft.domain.usecase.auth
 
 import com.eldraft.domain.auth.IdentitySessionCleaner
 import com.eldraft.domain.repository.AuthRepository
+import com.eldraft.domain.season.BadgeCelebrations
 
 /**
  * Borra la cuenta del usuario. Irreversible.
@@ -13,6 +14,7 @@ import com.eldraft.domain.repository.AuthRepository
 class DeleteAccountUseCase(
     private val authRepository: AuthRepository,
     private val identitySession: IdentitySessionCleaner,
+    private val badgeCelebrations: BadgeCelebrations,
 ) {
     @Throws(Exception::class)
     suspend operator fun invoke() {
@@ -26,5 +28,8 @@ class DeleteAccountUseCase(
         // Ya borrada: cerrar la sesión del proveedor es limpieza. Si falla aquí, no
         // tiene sentido revivir una cuenta que ya no existe, así que no aborta.
         runCatching { identitySession.clear() }
+
+        // La siguiente cuenta que entre en este proceso celebra sus insignias.
+        badgeCelebrations.reset()
     }
 }

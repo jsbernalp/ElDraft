@@ -60,6 +60,22 @@ Puntos, semana, racha, anti-trampa, avisos y "Dónde vive" de la tabla de abajo,
 | Comodín | Automático al cerrar la semana, sin botón "Usar". |
 | Calificaciones mínimas | Cuentan calificadores distintos, no filas. |
 
+### Capa 3b — confirmadas (1 dic 2026)
+
+Insignias y retos. Donde el bloque "3b. Insignias y retos" de más abajo diga otra cosa, manda esta tabla.
+
+| Tema | Decisión |
+|---|---|
+| Partido verificado | El que le dio **puntos base** al jugador (asistencia, llegar antes u organizar). Hereda toda la anti-trampa de la 3a: ≥ 4 asistencias, tope de 2 por día, no cancelado, posterior al lanzamiento y organizador solo si escaneó. No se usa `total_matches`. Cada insignia lo dice: "Cuentan los partidos que te dieron puntos". |
+| Sin retroactividad | El mismo `points_since` de la 3a: "Debut en la temporada". |
+| Insignias | **Debut** 1 partido · **Salvavidas** 1: postulación aprobada creada a menos de 60 min del inicio (vale aunque ya hubiera empezado; incluye el "Voy" del equipo; el organizador no puede) · **Trotamundos** 5 canchas (cancha = ubicación a más de 300 m de todas las ya contadas, en orden cronológico) · **Recochero** 10 partidos en Recocha · **Puntual** 5 escaneos antes de la hora, misma regla que los +10 (el organizador cuenta) · **Muro** 10 partidos de arquero según su postulación (el organizador no puede) · **Organizador de hierro** 10 partidos organizados, acumulado (cancelar no reinicia) · **Compañero de oro** 10 partidos, no seguidos, con Deportividad recibida ≥ 4,8 de ≥ 2 calificadores, con la foto de las 24 h · **Madrugador** 3 partidos que empiezan antes de las 8 a. m. |
+| Cuándo se evalúan | Ni al escanear ni al calificar: justo después de liquidar los puntos (inicio + 46 min), con un marcador propio por partido para retomar sin duplicar. Compañero de oro y el reto de Deportividad, una sola vez tras el compañerismo de las 24 h. El cierre semanal no evalúa nada. |
+| Resumen del partido | Antes de evaluar muestra las insignias **en juego** (si el partido llega a 4); después, las que se ganaron con ese partido. |
+| Retos | Catálogo en el backend. 3 por jugador y semana, uno por nivel y de familias distintas: fácil **+5** (jugar 1, llegar antes 1), media **+10** (jugar 2, cancha nueva 1, Deportividad ≥ 4,5 en 1), difícil **+15** (jugar 3, llegar antes 2, Deportividad en 2, cancha nueva 2). Máximo +30 por semana. Asignación determinista (CRC32 de jugador, semana y nivel); Tu temporada la calcula sin guardarla, y se guarda la primera vez que un partido evalúa retos esa semana. |
+| Semana de un reto | La del primer escaneo del partido. Un reto vencido ya no se completa. El de Deportividad puede completarse el lunes (24 h) y cuenta para la semana del partido; sus puntos, como todos, cuentan en la semana en que se otorgan. Los puntos de retos no cuentan para el tope diario. |
+| Aviso "insignia ganada" | Una sola push aunque se ganen varias, con las reglas de la 3a: una de gamificación al día (compartida con la racha), nunca de 9 p. m. a 8 a. m. No se aplaza: la app celebra las no vistas al entrar a Perfil, Tu temporada, Insignias o el resumen, y las marca vistas al cerrar. Completar un reto no manda push. |
+| Dónde se ven | Pantalla **Insignias** (las 9: ganadas a color con fecha, bloqueadas en gris con su avance), retos y fila de insignias en **Tu temporada**, y franja de ganadas en el **Cromo** propio y en el de otros. No en las filas de postulantes. |
+
 ### Capa 3 — recomendadas (confirmar al arrancar cada entrega)
 
 | Tema | Recomendación |

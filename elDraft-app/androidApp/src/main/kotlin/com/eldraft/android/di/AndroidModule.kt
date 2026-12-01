@@ -24,6 +24,7 @@ import com.eldraft.android.ui.map.MapViewModel
 import com.eldraft.android.ui.postulation.ApplyViewModel
 import com.eldraft.android.ui.postulation.MyPostulationsViewModel
 import com.eldraft.android.ui.rating.RatingViewModel
+import com.eldraft.android.ui.season.BadgesViewModel
 import com.eldraft.android.ui.season.SeasonViewModel
 import com.eldraft.android.ui.postulation.ApplicantsViewModel
 import com.eldraft.android.ui.profile.ProfileEditViewModel
@@ -119,4 +120,5 @@ val androidModule = module {
     viewModelOf(::TeamDetailViewModel)
     viewModelOf(::TeamPriorityViewModel)
     viewModelOf(::SeasonViewModel)
+    viewModelOf(::BadgesViewModel)
 }

@@ -83,7 +83,8 @@ data class StreakView(
             return streak.weeksPerFreeze - progress - thisWeek
         }
 
-        private fun daysLeft(today: String?, weekEnd: String?): Int? {
+        /** Días que quedan de la semana contando hoy; también lo usa `SeasonQuestsView`. */
+        internal fun daysLeft(today: String?, weekEnd: String?): Int? {
             if (today == null || weekEnd == null) return null
             return runCatching {
                 (LocalDate.parse(today).daysUntil(LocalDate.parse(weekEnd)) + 1).coerceAtLeast(0)

@@ -105,4 +105,18 @@ class MatchPointsViewTest {
         assertEquals(WeekMark.UNKNOWN, WeekMark.fromKey("lluvia"))
         assertEquals(PointReason.UNKNOWN, PointReason.fromKey(""))
     }
+
+    @Test
+    fun los_retos_se_reconocen_por_el_prefijo_quest() {
+        assertEquals(PointReason.QUEST, PointReason.fromKey("quest_easy"))
+        assertEquals(PointReason.QUEST, PointReason.fromKey("quest_medium"))
+        assertEquals(PointReason.QUEST, PointReason.fromKey("quest_hard"))
+        assertEquals(PointReason.QUEST, PointReason.fromKey("quest_legendary"))
+        assertEquals(PointReason.UNKNOWN, PointReason.fromKey("quest_"))
+        assertEquals(PointReason.UNKNOWN, PointReason.fromKey("quest"))
+        assertEquals(PointReason.UNKNOWN, PointReason.fromKey(null))
+        for (r in PointReason.entries.filter { it != PointReason.UNKNOWN && it != PointReason.QUEST }) {
+            assertEquals(r, PointReason.fromKey(r.key))
+        }
+    }
 }

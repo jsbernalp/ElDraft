@@ -1,6 +1,12 @@
 package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.FcmService
+import com.eldraft.backend.repository.BadgeMatchRecord
+import com.eldraft.backend.repository.BadgeRepository
+import com.eldraft.backend.repository.EarnedBadgeRecord
+import com.eldraft.backend.repository.QuestAssignment
+import com.eldraft.backend.repository.QuestRecord
+import com.eldraft.backend.repository.QuestRepository
 import com.eldraft.backend.repository.AtRiskCandidate
 import com.eldraft.backend.repository.PendingScan
 import com.eldraft.backend.repository.PointLineRecord
@@ -148,7 +154,8 @@ internal class FakePointsRepo(var since: LocalDateTime?) : TrustPointsRepository
                 PendingScan(id, m.organizerId, m.scheduledAt, list.minOf { it.at })
             }
 
-    private fun insertIgnore(convocatoryId: UUID, awards: List<PointRow>) {
+    /** Mismo contrato que el índice único jugador+partido+motivo de `trust_points`. */
+    fun insertIgnore(convocatoryId: UUID, awards: List<PointRow>) {
         awards.forEach { a ->
             val exists = rows.any {
                 it.first == convocatoryId && it.second.playerId == a.playerId && it.second.reason == a.reason
@@ -252,6 +259,211 @@ internal class FakeFcm : FcmService(serviceAccountPath = null) {
     val sent = mutableListOf<Triple<String?, String, Map<String, String>>>()
     override fun sendToToken(token: String?, title: String, body: String, data: Map<String, String>): Boolean {
         sent += Triple(token, title, data)
+        return true
+    }
+}
+
+// ── Capa 3b: insignias y retos ───────────────────────────────────────────────
+
+/** Lo que la capa 3b mira de una convocatoria además de lo de la 3a. */
+internal data class FakeMatchInfo(
+    val ambiente: String = "Competitivo",
+    val lat: Double = 4.65,
+    val lng: Double = -74.05,
+)
+
+/** La postulación aprobada de un jugador en un partido. */
+internal data class FakePostulation(val position: String, val createdAt: LocalDateTime)
+
+/** Una fila de `player_badges`. */
+internal data class FakeBadge(
+    val playerId: UUID,
+    val key: String,
+    val convocatoryId: UUID?,
+    val earnedAt: LocalDateTime,
+    val seenAt: LocalDateTime? = null,
+)
+
+/**
+ * Insignias sobre los datos de [points]: un partido verificado es uno con filas
+ * base en `trust_points`, igual que la consulta real.
+ */
+internal class FakeBadgeRepo(private val points: FakePointsRepo) : BadgeRepository() {
+    val info = mutableMapOf<UUID, FakeMatchInfo>()
+    /** (partido, jugador) → postulación aprobada. */
+    val postulations = mutableMapOf<Pair<UUID, UUID>, FakePostulation>()
+    val badges = mutableListOf<FakeBadge>()
+    val baseMarkers = mutableMapOf<UUID, LocalDateTime>()
+    val sportsmanshipMarkers = mutableMapOf<UUID, LocalDateTime>()
+
+    /** Lanza una vez al marcar este partido (simula una caída entre award y markSettled). */
+    var failMarkOn: UUID? = null
+
+    /** True para que toda lectura lance (simula la tabla caída). */
+    var broken = false
+
+    fun postulate(convocatoryId: UUID, playerId: UUID, position: String, at: LocalDateTime) {
+        postulations[convocatoryId to playerId] = FakePostulation(position, at)
+    }
+
+    fun badgesOf(playerId: UUID) = badges.filter { it.playerId == playerId }
+
+    private fun check() {
+        if (broken) error("tabla de insignias caída")
+    }
+
+    private fun record(m: PointsMatchRecord) = BadgeMatchRecord(
+        id = m.id,
+        organizerId = m.organizerId,
+        status = m.status,
+        scheduledAt = m.scheduledAt,
+        pointsSettledAt = m.pointsSettledAt,
+        sportsmanshipSettledAt = m.sportsmanshipSettledAt,
+        badgesSettledAt = baseMarkers[m.id],
+        sportsmanshipBadgesSettledAt = sportsmanshipMarkers[m.id],
+    )
+
+    private val chronological = compareBy<BadgeMatchRecord>({ it.scheduledAt }, { it.id })
+
+    override fun findMatch(convocatoryId: UUID): BadgeMatchRecord? {
+        check()
+        return points.matches[convocatoryId]?.let { record(it) }
+    }
+
+    override fun dueForBadges(since: LocalDateTime) =
+        points.matches.values.map { record(it) }
+            .filter { it.pointsSettledAt != null && it.badgesSettledAt == null && !it.scheduledAt.isBefore(since) }
+            .sortedWith(chronological)
+
+    override fun dueForSportsmanshipBadges(since: LocalDateTime) =
+        points.matches.values.map { record(it) }
+            .filter {
+                it.sportsmanshipSettledAt != null && it.badgesSettledAt != null &&
+                    it.sportsmanshipBadgesSettledAt == null && !it.scheduledAt.isBefore(since)
+            }
+            .sortedWith(chronological)
+
+    override fun verifiedMatches(playerId: UUID, since: LocalDateTime): List<VerifiedMatch> {
+        check()
+        return points.rows
+            .filter { it.second.playerId == playerId && it.second.reason in PointReason.BASE }
+            .map { it.first }
+            .distinct()
+            .mapNotNull { id ->
+                val m = points.matches[id] ?: return@mapNotNull null
+                if (m.scheduledAt.isBefore(since)) return@mapNotNull null
+                val score = points.rows.firstOrNull {
+                    it.first == id && it.second.playerId == playerId && it.second.reason == PointReason.SPORTSMANSHIP
+                }?.second?.score
+                verified(m, playerId, score)
+            }
+            .sortedWith(BadgeRules.CHRONOLOGICAL)
+    }
+
+    override fun candidateMatch(convocatoryId: UUID, playerId: UUID): VerifiedMatch? {
+        check()
+        val m = points.matches[convocatoryId] ?: return null
+        return verified(m, playerId, null)
+    }
+
+    private fun verified(m: PointsMatchRecord, playerId: UUID, score: Double?): VerifiedMatch? {
+        val firstScan = points.scans.filter { it.convocatoryId == m.id && it.playerId == playerId }.minOfOrNull { it.at }
+            ?: return null
+        val i = info[m.id] ?: FakeMatchInfo()
+        val isOrganizer = m.organizerId == playerId
+        val p = if (isOrganizer) null else postulations[m.id to playerId]
+        return VerifiedMatch(
+            convocatoryId = m.id,
+            scheduledAt = m.scheduledAt,
+            firstScanAt = firstScan,
+            isOrganizer = isOrganizer,
+            ambiente = i.ambiente,
+            lat = i.lat,
+            lng = i.lng,
+            position = p?.position,
+            postulatedAt = p?.createdAt,
+            sportsmanshipScore = score,
+        )
+    }
+
+    override fun earned(playerId: UUID): List<EarnedBadgeRecord> {
+        check()
+        return badges.filter { it.playerId == playerId }
+            .sortedWith(compareBy({ it.earnedAt }, { it.key }))
+            .map { EarnedBadgeRecord(it.key, it.convocatoryId, it.earnedAt, it.seenAt) }
+    }
+
+    override fun award(playerId: UUID, keys: Collection<BadgeKey>, convocatoryId: UUID, now: LocalDateTime): Set<BadgeKey> =
+        keys.filterTo(linkedSetOf()) { key ->
+            if (badges.any { it.playerId == playerId && it.key == key.key }) {
+                false
+            } else {
+                badges += FakeBadge(playerId, key.key, convocatoryId, now)
+                true
+            }
+        }
+
+    override fun markSettled(convocatoryId: UUID, stage: EvaluationStage, now: LocalDateTime): Boolean {
+        if (failMarkOn == convocatoryId) {
+            failMarkOn = null
+            throw IllegalStateException("caída entre award y markSettled")
+        }
+        val markers = if (stage == EvaluationStage.BASE) baseMarkers else sportsmanshipMarkers
+        if (convocatoryId in markers) return false
+        markers[convocatoryId] = now
+        return true
+    }
+
+    override fun markSeen(playerId: UUID, keys: Collection<BadgeKey>, now: LocalDateTime): Int {
+        var count = 0
+        badges.replaceAll {
+            if (it.playerId == playerId && it.seenAt == null && keys.any { k -> k.key == it.key }) {
+                count++
+                it.copy(seenAt = now)
+            } else {
+                it
+            }
+        }
+        return count
+    }
+}
+
+/** Retos en memoria; completar inserta los puntos en [points] (mismo contrato que la transacción real). */
+internal class FakeQuestRepo(private val points: FakePointsRepo) : QuestRepository() {
+    val rows = mutableListOf<QuestRecord>()
+
+    /** Fija los retos de una semana antes de que el servicio los asigne (ensureAssigned no los pisa). */
+    fun seed(playerId: UUID, weekStart: LocalDate, vararg keys: QuestKey) {
+        ensureAssigned(
+            playerId,
+            weekStart,
+            keys.map { QuestAssignment(it.tier.key, it.key, it.goal, QuestRules.points(it.tier)) },
+            weekStart.atStartOfDay(),
+        )
+    }
+
+    private val owners = mutableMapOf<UUID, UUID>()
+
+    fun of(playerId: UUID, weekStart: LocalDate) =
+        rows.filter { owners[it.id] == playerId && it.weekStart == weekStart }
+
+    override fun assigned(playerId: UUID, weekStart: LocalDate) = of(playerId, weekStart)
+
+    override fun ensureAssigned(playerId: UUID, weekStart: LocalDate, quests: List<QuestAssignment>, now: LocalDateTime) {
+        quests.forEach { q ->
+            if (of(playerId, weekStart).none { it.slot == q.slot }) {
+                val id = UUID.randomUUID()
+                owners[id] = playerId
+                rows += QuestRecord(id, weekStart, q.slot, q.questKey, q.goal, q.points, null, null)
+            }
+        }
+    }
+
+    override fun complete(questId: UUID, convocatoryId: UUID, row: PointRow, now: LocalDateTime): Boolean {
+        val i = rows.indexOfFirst { it.id == questId }
+        if (i < 0 || rows[i].completedAt != null) return false
+        rows[i] = rows[i].copy(completedAt = now, completedConvocatoryId = convocatoryId)
+        points.insertIgnore(convocatoryId, listOf(row))
         return true
     }
 }

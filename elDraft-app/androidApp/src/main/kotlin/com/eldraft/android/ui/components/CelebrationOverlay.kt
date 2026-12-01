@@ -56,8 +56,9 @@ import kotlinx.coroutines.delay
  * Celebración a pantalla completa: la mascota con el gesto de [moment] (celebrando),
  * un título, un mensaje y una acción, sobre un velo oscuro con lluvia de confeti.
  *
- * - Suena el silbatazo ([Sfx.WHISTLE]) y, al terminar, la fanfarria ([Sfx.FANFARE]),
- *   por [LocalFeedback] (respeta el interruptor y el modo del teléfono). Suena una
+ * - Suena [openingSound] (el silbatazo, [Sfx.WHISTLE], salvo las insignias, que
+ *   abren con [Sfx.BADGE]) y, al terminar, la fanfarria ([Sfx.FANFARE]), por
+ *   [LocalFeedback] (respeta el interruptor y el modo del teléfono). Suena una
  *   sola vez aunque la pantalla rote.
  * - Se cierra tocando en cualquier parte, con atrás o con el botón: todo llama a
  *   [onDismiss] salvo el botón, que llama a [onAction] (por defecto, cerrar).
@@ -74,20 +75,21 @@ fun CelebrationOverlay(
     onDismiss: () -> Unit,
     actionLabel: String = stringResource(R.string.celebration_continue),
     onAction: () -> Unit = onDismiss,
+    openingSound: Sfx = Sfx.WHISTLE,
 ) {
     val context = LocalContext.current
     val animate = remember { systemAnimationsEnabled(context) }
     val feedback = LocalFeedback.current
-    // Un flag por sonido: si la pantalla rota entre el silbatazo y la fanfarria,
-    // al recomponer no repite el silbatazo pero la fanfarria sí suena.
-    var whistlePlayed by rememberSaveable { mutableStateOf(false) }
+    // Un flag por sonido: si la pantalla rota entre la apertura y la fanfarria,
+    // al recomponer no repite la apertura pero la fanfarria sí suena.
+    var openingPlayed by rememberSaveable { mutableStateOf(false) }
     var fanfarePlayed by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        if (!whistlePlayed) {
-            whistlePlayed = true
-            feedback.play(Sfx.WHISTLE)
-            delay(WHISTLE_MILLIS)
+        if (!openingPlayed) {
+            openingPlayed = true
+            feedback.play(openingSound)
+            delay(OPENING_MILLIS)
         }
         if (!fanfarePlayed) {
             fanfarePlayed = true
@@ -200,8 +202,11 @@ private fun CelebrationContent(
     }
 }
 
-/** Duración del silbatazo (`notification_eldraft.mp4`, ~0,42 s) antes de la fanfarria. */
-private const val WHISTLE_MILLIS = 450L
+/**
+ * Pausa entre el sonido de apertura y la fanfarria: lo que dura el silbatazo
+ * (`notification_eldraft.mp4`, ~0,42 s); el de insignia cabe en el mismo hueco.
+ */
+private const val OPENING_MILLIS = 450L
 
 /** Escala de la tarjeta al aparecer; rebota hasta 1. */
 private const val ENTRY_SCALE = 0.85f

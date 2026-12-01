@@ -34,6 +34,8 @@ data class ScanQrResponse(val validated: Boolean, val convocatoryId: String, val
  *
  * `points` y `streak` (capa 3a) no llevan default: viajan siempre, como null
  * cuando no aplican (partido anterior al lanzamiento / sin ficha de jugador).
+ * `badges` (capa 3b) igual: null si el partido es anterior al lanzamiento, está
+ * cancelado o falló el bloque de insignias.
  */
 @Serializable
 data class MatchSummaryDto(
@@ -48,6 +50,7 @@ data class MatchSummaryDto(
     val attendancePct: Double? = null,
     val points: MatchPointsDto?,
     val streak: StreakDto?,
+    val badges: MatchBadgesDto?,
 )
 
 private val log = LoggerFactory.getLogger("AttendanceRoutes")
@@ -97,7 +100,7 @@ fun Route.attendanceRoutes() {
                     season.summaryExtras(convocatoryId, requesterId)
                 } catch (e: Exception) {
                     log.warn("Resumen sin puntos ni racha para $convocatoryId: ${e.message}")
-                    MatchSummaryExtras(points = null, streak = null)
+                    MatchSummaryExtras(points = null, streak = null, badges = null)
                 }
                 call.respond(
                     HttpStatusCode.OK,
@@ -113,6 +116,7 @@ fun Route.attendanceRoutes() {
                         attendancePct = s.attendancePct,
                         points = extras.points?.toDto(),
                         streak = extras.streak?.toDto(),
+                        badges = extras.badges?.toDto(),
                     ),
                 )
             }

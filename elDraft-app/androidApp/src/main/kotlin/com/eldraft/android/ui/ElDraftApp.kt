@@ -56,6 +56,8 @@ sealed class Screen(val route: String) {
     }
     /** "Tu temporada": racha, comodines y puntos de confianza (desde el chip del Perfil). */
     object Season : Screen("season")
+    /** Insignias: rejilla de las 9 con su detalle (desde Tu temporada, el Cromo y el push). */
+    object Badges : Screen("badges")
 }
 
 /**
@@ -101,6 +103,8 @@ private fun resolveDeepLink(uri: Uri?): DeepLinkTarget? {
         )
         // eldraft://season (push streak_at_risk) → "Tu temporada".
         "season" -> DeepLinkTarget(Screen.Season.route)
+        // eldraft://badges (push badge_earned) → Insignias.
+        "badges" -> DeepLinkTarget(Screen.Badges.route)
         else -> null
     }
 }
@@ -192,6 +196,7 @@ fun ElDraftApp(deepLinkUri: Uri? = null) {
                 onEditProfile = { navController.navigate(Screen.ProfileEdit.route) },
                 onOpenTeam = { id -> navController.navigate(Screen.TeamDetail.route(id)) },
                 onOpenSeason = { navController.navigate(Screen.Season.route) { launchSingleTop = true } },
+                onOpenBadges = { navController.navigate(Screen.Badges.route) { launchSingleTop = true } },
                 onLoggedOut = {
                     navController.navigate(Screen.Login.route) {
                         popUpTo(Screen.Home.route) { inclusive = true }
@@ -287,10 +292,17 @@ fun ElDraftApp(deepLinkUri: Uri? = null) {
             MatchSummaryScreen(
                 convocatoryId = it.arguments?.getString("convocatoryId") ?: "",
                 onClose = { navController.popBackStack() },
+                onOpenBadges = { navController.navigate(Screen.Badges.route) { launchSingleTop = true } },
             )
         }
         composable(Screen.Season.route) {
-            SeasonScreen(onBack = { navController.popBackStack() })
+            SeasonScreen(
+                onBack = { navController.popBackStack() },
+                onOpenBadges = { navController.navigate(Screen.Badges.route) { launchSingleTop = true } },
+            )
+        }
+        composable(Screen.Badges.route) {
+            BadgesScreen(onBack = { navController.popBackStack() })
         }
         composable(Screen.PostMatchRating.route) {
             PostMatchRatingScreen(

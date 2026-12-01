@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Star
@@ -35,6 +36,7 @@ fun PointReason.labelRes(): Int = when (this) {
     PointReason.EARLY_ARRIVAL -> R.string.points_reason_early_arrival
     PointReason.ORGANIZED -> R.string.points_reason_organized
     PointReason.SPORTSMANSHIP -> R.string.cromo_metric_sportsmanship
+    PointReason.QUEST -> R.string.points_reason_quest
     PointReason.UNKNOWN -> R.string.points_reason_unknown
 }
 
@@ -43,13 +45,14 @@ private fun PointReason.icon(): ImageVector = when (this) {
     PointReason.EARLY_ARRIVAL -> Icons.Filled.Schedule
     PointReason.ORGANIZED -> Icons.Filled.SportsSoccer
     PointReason.SPORTSMANSHIP -> MetricIcons.Sportsmanship
+    PointReason.QUEST -> Icons.Filled.Flag
     PointReason.UNKNOWN -> Icons.Filled.Star
 }
 
 @Composable
 private fun PointReason.tint(): Color = when (this) {
     PointReason.ATTENDANCE -> ElDraftTheme.colors.success
-    PointReason.EARLY_ARRIVAL, PointReason.ORGANIZED -> MaterialTheme.colorScheme.primary
+    PointReason.EARLY_ARRIVAL, PointReason.ORGANIZED, PointReason.QUEST -> MaterialTheme.colorScheme.primary
     PointReason.SPORTSMANSHIP, PointReason.UNKNOWN -> MaterialTheme.colorScheme.tertiary
 }
 

@@ -103,7 +103,13 @@ class TrustPointsService(
                 val rows = repo.playersWithBasePoints(m.id).mapNotNull { playerId ->
                     val received = repo.sportsmanshipReceived(m.id, playerId)
                     val points = TrustPointsRules.sportsmanshipPoints(received.average, received.count)
-                    if (points > 0) PointRow(playerId, PointReason.SPORTSMANSHIP, points, date, week, now) else null
+                    // El promedio queda guardado: es la foto de las 24 h con la que
+                    // se evalúan Compañero de oro y el reto de Deportividad (3b).
+                    if (points > 0) {
+                        PointRow(playerId, PointReason.SPORTSMANSHIP, points, date, week, now, score = received.average)
+                    } else {
+                        null
+                    }
                 }
                 if (repo.settleSportsmanship(m.id, rows, now)) settled++
             } catch (e: Exception) {

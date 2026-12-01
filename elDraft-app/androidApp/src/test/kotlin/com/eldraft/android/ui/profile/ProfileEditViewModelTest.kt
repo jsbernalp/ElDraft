@@ -10,10 +10,13 @@ import com.eldraft.domain.auth.IdentitySessionCleaner
 import com.eldraft.domain.profile.CromoTier
 import com.eldraft.domain.repository.AuthRepository
 import com.eldraft.domain.repository.ProfileRepository
+import com.eldraft.domain.season.BadgeCelebrations
 import com.eldraft.domain.usecase.auth.DeleteAccountUseCase
 import com.eldraft.domain.usecase.auth.GetMyAccountUseCase
 import com.eldraft.domain.usecase.auth.LogoutUseCase
 import com.eldraft.domain.usecase.auth.UpdateAccountUseCase
+import com.eldraft.domain.usecase.season.MarkBadgesSeenUseCase
+import com.eldraft.android.ui.season.FakeBadgeRepository
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.test.runTest
@@ -68,6 +71,9 @@ private class InMemoryTierSeenStore : TierSeenStore {
     }
 }
 
+/** Cola de celebración real sin uso aquí: logout y borrado solo llaman a `reset()`. */
+private fun noCelebrations() = BadgeCelebrations(MarkBadgesSeenUseCase(FakeBadgeRepository()))
+
 private object NoopIdentityCleaner : IdentitySessionCleaner {
     override suspend fun clear() = Unit
 }
@@ -84,8 +90,8 @@ class ProfileEditViewModelTest {
         ProfileEditViewModel(
             getMyAccount = GetMyAccountUseCase(auth),
             updateAccount = UpdateAccountUseCase(auth),
-            logout = LogoutUseCase(auth, NoopIdentityCleaner),
-            deleteAccount = DeleteAccountUseCase(auth, NoopIdentityCleaner),
+            logout = LogoutUseCase(auth, NoopIdentityCleaner, noCelebrations()),
+            deleteAccount = DeleteAccountUseCase(auth, NoopIdentityCleaner, noCelebrations()),
             authRepository = auth,
             profileRepository = profiles,
             tierSeenStore = store,

@@ -94,6 +94,10 @@ fun Application.configureDatabases() {
             deleteAllIfExists("weekly_closures")
             deleteAllIfExists("gamification_pushes")
             deleteAllIfExists("gamification_meta")
+            // Insignias y retos (capa 3b): sin FK a convocatories, pero se
+            // vacían con el resto para que la temporada arranque de cero.
+            deleteAllIfExists("player_badges")
+            deleteAllIfExists("weekly_quests")
             // Invitaciones de prioridad de equipo: FK a convocatories sin cascada,
             // así que también van antes.
             deleteAllIfExists("team_priority_invites")
@@ -124,6 +128,8 @@ fun Application.configureDatabases() {
             WeeklyClosuresTable,
             GamificationPushesTable,
             GamificationMetaTable,
+            PlayerBadgesTable,
+            WeeklyQuestsTable,
         )
 
         // Lanzamiento de la temporada (capa 3a): se escribe UNA vez y nunca se

@@ -22,7 +22,10 @@ import com.eldraft.android.ui.components.labelRes
 import com.eldraft.android.ui.components.ElDraftButton
 import com.eldraft.android.ui.components.ElDraftButtonVariant
 import com.eldraft.android.ui.components.StreakChip
+import com.eldraft.android.ui.components.badgeCelebrationMessage
+import com.eldraft.android.ui.components.badgeCelebrationTitle
 import com.eldraft.android.ui.feedback.Feedback
+import com.eldraft.android.ui.feedback.Sfx
 import com.eldraft.android.ui.theme.ElDraftTheme
 import com.eldraft.android.ui.components.LoadingState
 import com.eldraft.android.ui.components.MascotView
@@ -36,13 +39,15 @@ import org.koin.compose.koinInject
  * Tab "Perfil" del NavigationBar: muestra el Cromo del usuario actual (solo
  * lectura) con acciones para editar el perfil y cerrar sesión. La edición vive
  * en [ProfileEditScreen], abierta encima de este tab. Reutiliza
- * [ProfileEditViewModel], que ya carga la cuenta + ficha técnica del usuario.
+ * [ProfileEditViewModel], que ya carga la cuenta + ficha técnica del usuario, y
+ * [SeasonViewModel] para el chip de racha y la celebración de insignias nuevas.
  */
 @Composable
 fun ProfileTabScreen(
     onEditProfile: () -> Unit,
     onLoggedOut: () -> Unit,
     onOpenSeason: () -> Unit,
+    onOpenBadges: () -> Unit,
     viewModel: ProfileEditViewModel = koinViewModel(),
     seasonViewModel: SeasonViewModel = koinViewModel(),
     feedback: Feedback = koinInject(),
@@ -79,6 +84,24 @@ fun ProfileTabScreen(
             message = stringResource(R.string.cromo_level_up_message, stringResource(tier.labelRes())),
             actionLabel = stringResource(R.string.cromo_level_up_action),
             onDismiss = viewModel::clearLevelUp,
+        )
+    }
+
+    // Insignias ganadas sin celebrar (las trae la temporada). Espera a que se
+    // cierre la subida de nivel para no encimar dos celebraciones.
+    val newBadges = season.celebration
+    if (state.levelUp == null && newBadges.isNotEmpty()) {
+        CelebrationOverlay(
+            moment = MascotMoment.BADGE_EARNED,
+            title = badgeCelebrationTitle(newBadges),
+            message = badgeCelebrationMessage(newBadges),
+            actionLabel = stringResource(R.string.badges_celebration_action),
+            onAction = {
+                seasonViewModel.dismissCelebration()
+                onOpenBadges()
+            },
+            onDismiss = seasonViewModel::dismissCelebration,
+            openingSound = Sfx.BADGE,
         )
     }
 
@@ -131,6 +154,7 @@ fun ProfileTabScreen(
                     profile = profile,
                     name = state.user?.name,
                     avatarUrl = state.user?.avatarUrl,
+                    onOpenBadges = onOpenBadges,
                     // Solo con ficha (este `else`) y con la temporada cargada sin error.
                     header = {
                         val streak = season.streak

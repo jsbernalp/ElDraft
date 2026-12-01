@@ -25,6 +25,8 @@ class SeasonServiceTest {
     private val other = UUID.randomUUID()
     private val points = FakePointsRepo(since = launch)
     private val streaks = FakeStreakRepo()
+    private val badgeRepo = FakeBadgeRepo(points)
+    private val questRepo = FakeQuestRepo(points)
 
     init {
         // Un miércoles, las semanas anteriores ya están cerradas.
@@ -34,7 +36,10 @@ class SeasonServiceTest {
 
     private fun service(at: LocalDateTime = now): SeasonService {
         val clock = clockAt(at)
-        return SeasonService(points, streaks, TrustPointsService(points, clock), clock)
+        val quests = QuestService(questRepo, badgeRepo, points, clock)
+        val notifier = GamificationNotifier(streaks, FakeUsers(emptyMap()), FakeFcm(), clock)
+        val badges = BadgeService(badgeRepo, points, quests, notifier, clock)
+        return SeasonService(points, streaks, TrustPointsService(points, clock), quests, badges, clock)
     }
 
     private fun closeWeeks(at: LocalDateTime): Int {
@@ -194,5 +199,48 @@ class SeasonServiceTest {
         val withProfile = assertNotNull(service().summaryExtras(match, user).streak)
         assertEquals(3, withProfile.current)
         assertTrue(withProfile.thisWeekPlayed)
+    }
+
+    @Test
+    fun retos_de_la_semana_deterministas_y_sin_escribir() {
+        val first = service().season(user)
+        val again = service(now.plusHours(3)).season(user)
+        assertEquals(QuestRules.assign(user, thisWeek).map { it.key }, first.quests.map { it.key })
+        assertEquals(listOf(QuestTier.EASY, QuestTier.MEDIUM, QuestTier.HARD), first.quests.map { it.tier })
+        assertEquals(listOf(5, 10, 15), first.quests.map { it.points })
+        assertTrue(first.quests.all { it.progress == 0 && it.completedAt == null })
+        assertEquals(first.quests, again.quests)
+        assertTrue(questRepo.rows.isEmpty(), "leer la temporada no guarda la asignación")
+    }
+
+    @Test
+    fun insignias_ganadas_y_las_no_vistas_la_mas_antigua_primero() {
+        badgeRepo.badges += FakeBadge(user, "debut", null, now.minusDays(1), seenAt = now.minusHours(20))
+        badgeRepo.badges += FakeBadge(user, "puntual", null, now.minusHours(2))
+        badgeRepo.badges += FakeBadge(user, "salvavidas", null, now.minusHours(3))
+        badgeRepo.badges += FakeBadge(other, "muro", null, now)
+        // Una clave que este backend no conoce (catálogo futuro) no cuenta ni se celebra.
+        badgeRepo.badges += FakeBadge(user, "clave_del_futuro", null, now)
+
+        val season = service().season(user)
+        assertEquals(3, season.badges.earned)
+        assertEquals(9, season.badges.total)
+        assertEquals(listOf(BadgeKey.SALVAVIDAS, BadgeKey.PUNTUAL), season.badges.unseen)
+        assertEquals(0, service().season(UUID.randomUUID()).badges.earned)
+    }
+
+    @Test
+    fun si_insignias_y_retos_fallan_la_temporada_sale_igual_con_racha_y_puntos() {
+        streaks.profiles[user] = StreakState(2, 4, 1)
+        streaks.scans += FakeStreakScan(user, LocalDateTime.of(2026, 11, 30, 10, 0))
+        badgeRepo.broken = true
+
+        val season = service().season(user)
+        assertEquals(2, season.streak.current)
+        assertEquals(4, season.streak.best)
+        assertTrue(season.streak.thisWeekPlayed)
+        assertEquals(8, season.weeks.size)
+        assertTrue(season.quests.isEmpty())
+        assertEquals(SeasonBadges(earned = 0, total = 9, unseen = emptyList()), season.badges)
     }
 }
