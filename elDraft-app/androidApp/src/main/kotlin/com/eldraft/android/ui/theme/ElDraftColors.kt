@@ -47,6 +47,20 @@ data class ElDraftColors(
      * al azar, así que el orden no importa.
      */
     val confetti: List<Color>,
+    /**
+     * Llama de la racha semanal ("Tu temporada", chip del Perfil, resumen): el
+     * naranja de la llama y su núcleo amarillo. Una semana jugada se pinta con
+     * [streakFlame].
+     */
+    val streakFlame: Color,
+    val streakFlameCore: Color,
+    /**
+     * Comodín de la racha (semana "congelada"): azul acero sobre su contenedor
+     * hielo, y el texto que va encima del contenedor.
+     */
+    val freeze: Color,
+    val freezeContainer: Color,
+    val onFreezeContainer: Color,
 )
 
 /** Paleta clara de la app (modo claro siempre). */
@@ -76,6 +90,11 @@ fun defaultElDraftColors() = ElDraftColors(
         Color(0xFF3A6EA5),
         Color(0xFFFFFFFF),
     ),
+    streakFlame = Color(0xFFFF5722),
+    streakFlameCore = Color(0xFFFFC928),
+    freeze = Color(0xFF3A6EA5),
+    freezeContainer = Color(0xFFDCE7F3),
+    onFreezeContainer = Color(0xFF1B3A5C),
 )
 
 val LocalElDraftColors = staticCompositionLocalOf { defaultElDraftColors() }

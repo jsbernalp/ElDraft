@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -112,5 +113,32 @@ class AttendanceUseCasesTest {
         assertNull(summary.addressText)
         assertNull(summary.totalMatches)
         assertNull(summary.attendancePct)
+    }
+
+    @Test
+    fun resumen_con_puntos_y_racha_se_decodifica() {
+        val json = """{"convocatoryId":"c1","validated":true,"scannedAt":"2026-11-30T17:51:14",
+            "scheduledAt":"2026-11-30T18:00:00","format":"Fútbol 5",
+            "points":{"status":"pending","lines":[{"reason":"attendance","points":20},
+              {"reason":"early_arrival","points":10}],"validatedCount":1,"minAttendees":4},
+            "streak":{"current":1,"best":1,"freezes":1,"maxFreezes":2,"weeksPerFreeze":4,"thisWeekPlayed":true}}"""
+        val summary = eldraftJson.decodeFromString(MatchSummary.serializer(), json)
+        val points = assertNotNull(summary.points)
+        assertEquals("pending", points.status)
+        assertEquals(listOf(20, 10), points.lines.map { it.points })
+        assertEquals(1, points.validatedCount)
+        assertEquals(4, points.minAttendees)
+        val streak = assertNotNull(summary.streak)
+        assertEquals(1, streak.current)
+        assertTrue(streak.thisWeekPlayed)
+    }
+
+    @Test
+    fun resumen_con_puntos_y_racha_nulos_se_decodifica() {
+        val json = """{"convocatoryId":"c1","validated":true,"scannedAt":"2026-11-30T17:51:14",
+            "scheduledAt":"2026-11-30T18:00:00","format":"Fútbol 5","points":null,"streak":null}"""
+        val summary = eldraftJson.decodeFromString(MatchSummary.serializer(), json)
+        assertNull(summary.points)
+        assertNull(summary.streak)
     }
 }

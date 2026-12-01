@@ -41,9 +41,24 @@ actividad, la gente se postularía a todo y no llegaría.
 | Qué es un partido jugado | `total_matches` = partidos distintos con asistencia validada por QR (antes contaba aprobaciones). Se recalcula al arrancar. |
 | Cómo llega el jugador al resumen | Sin push: el QR valida a quien **escanea**, así que el escáner lleva directo al resumen. "Resumen" en la tarjeta de Mis partidos para volver después. |
 | Ventana del QR | Solo se genera y se escanea de 60 min antes a 45 min después del inicio, nunca en un partido cancelado. Quien no escanea a tiempo no puede calificar después: sin QR no hay partido verificado. |
-| Partido completo | Lo decide el backend: la aprobación que deja en 0 los cupos contando solo aprobados. No se escribe `status = 'full'` ni se bloquean aprobaciones de más. |
+| Partido completo | Lo decide el backend: la aprobación que deja en 0 los cupos contando solo aprobados. No se escribe `status = 'full'` ni se bloquean aprobaciones de más. Si lo llena un "Voy" del equipo (aprobación automática), el organizador lo recibe por push `match_filled`. |
 | Compartir alineación | Fuera de la capa 2. |
 | Cromo | Inclinación con giroscopio. Holográfico (solo Ídolo) con AGSL en Android 13+ y degradado en versiones anteriores. |
+
+### Capa 3a — confirmadas (30 nov 2026)
+
+Puntos, semana, racha, anti-trampa, avisos y "Dónde vive" de la tabla de abajo, tal cual. Además:
+
+| Tema | Decisión |
+|---|---|
+| Organizador | Gana los **+15** solo si **escaneó** el QR y el partido tuvo ≥ 4 asistencias contando la suya. |
+| Compañerismo | Promedio de Deportividad recibido en ese partido, con **≥ 2 calificaciones**. Se calcula una vez, 24 h después del inicio; las notas posteriores cuentan para el Cromo, no para los puntos. |
+| Cuándo se reparten | Un minuto después de cerrar la ventana del QR (inicio + 46 min), cuando ya no se puede escanear ni cancelar; el minuto de gracia evita perder un escaneo del último instante. Antes, el resumen muestra los puntos **en juego** y "Van N de M". |
+| Tope diario | Se reparte en orden de hora del partido: cuentan los dos primeros del día. El compañerismo solo se da en partidos que ya dieron puntos base. |
+| Sin retroactividad | El backend guarda una vez `points_since` al arrancar; solo cuentan partidos posteriores. |
+| Semana de una asistencia | La del escaneo (`scanned_at`). Los puntos cuentan en la semana en que se otorgan. |
+| Comodín | Automático al cerrar la semana, sin botón "Usar". |
+| Calificaciones mínimas | Cuentan calificadores distintos, no filas. |
 
 ### Capa 3 — recomendadas (confirmar al arrancar cada entrega)
 

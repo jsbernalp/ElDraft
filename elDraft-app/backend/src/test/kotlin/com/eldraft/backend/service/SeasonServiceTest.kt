@@ -1,0 +1,198 @@
+package com.eldraft.backend.service
+
+import com.eldraft.backend.notifications.GamificationNotifier
+import com.eldraft.backend.repository.PointRow
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class SeasonServiceTest {
+
+    /** Miércoles 2 de diciembre de 2026, 19:30: semana del 30 de noviembre (ISO 49). */
+    private val now = LocalDateTime.of(2026, 12, 2, 19, 30)
+    private val thisWeek = LocalDate.of(2026, 11, 30)
+    private val lastWeek = LocalDate.of(2026, 11, 23)
+    /** Lanzamiento el miércoles 18 de noviembre: semana del 16. */
+    private val launch = LocalDateTime.of(2026, 11, 18, 8, 0)
+
+    private val user = UUID.randomUUID()
+    private val other = UUID.randomUUID()
+    private val points = FakePointsRepo(since = launch)
+    private val streaks = FakeStreakRepo()
+
+    init {
+        // Un miércoles, las semanas anteriores ya están cerradas.
+        streaks.closures[LocalDate.of(2026, 11, 16)] = true
+        streaks.closures[lastWeek] = true
+    }
+
+    private fun service(at: LocalDateTime = now): SeasonService {
+        val clock = clockAt(at)
+        return SeasonService(points, streaks, TrustPointsService(points, clock), clock)
+    }
+
+    private fun closeWeeks(at: LocalDateTime): Int {
+        val clock = clockAt(at)
+        val notifier = GamificationNotifier(streaks, FakeUsers(emptyMap()), FakeFcm(), clock)
+        return StreakService(streaks, points, notifier, clock).closeDueWeeks()
+    }
+
+    /** Lunes 30 de noviembre a las 00:03: la semana del 23 terminó pero su cierre (00:05) no ha corrido. */
+    private val mondayBeforeClose = LocalDateTime.of(2026, 11, 30, 0, 3)
+
+    @Test
+    fun lunes_00_03_con_la_semana_pasada_jugada_y_sin_cerrar_da_la_misma_racha_que_tras_el_cierre() {
+        streaks.closures.remove(lastWeek)
+        streaks.profiles[user] = StreakState(3, 3, 0)
+        streaks.scans += FakeStreakScan(user, LocalDateTime.of(2026, 11, 25, 19, 0))
+
+        val before = service(mondayBeforeClose).season(user)
+        // Jugó la semana pasada: cuenta como si ya estuviera cerrada (y es la 4.ª: gana comodín).
+        assertEquals(StreakState(3, 3, 0), streaks.profiles[user], "proyectar no escribe nada")
+        assertTrue(streaks.applied.isEmpty())
+        assertEquals(4, before.streak.current)
+        assertEquals(4, before.streak.best)
+        assertEquals(1, before.streak.freezes)
+        assertFalse(before.streak.thisWeekPlayed)
+        assertEquals(WeekMark.PLAYED, before.weeks[6].mark)
+        val summaryBefore = assertNotNull(service(mondayBeforeClose).summaryExtras(UUID.randomUUID(), user).streak)
+        assertEquals(before.streak, summaryBefore)
+
+        assertEquals(1, closeWeeks(LocalDateTime.of(2026, 11, 30, 0, 5)))
+
+        val after = service(LocalDateTime.of(2026, 11, 30, 0, 6)).season(user)
+        // Tras el cierre la misma racha: no se cuenta dos veces.
+        assertEquals(before.streak, after.streak)
+        assertEquals(before.weeks, after.weeks)
+        assertEquals(after.streak, service(LocalDateTime.of(2026, 11, 30, 0, 6)).summaryExtras(UUID.randomUUID(), user).streak)
+    }
+
+    @Test
+    fun lunes_sin_cerrar_sin_jugar_proyecta_el_comodin_o_la_ruptura() {
+        streaks.closures.remove(lastWeek)
+        streaks.profiles[user] = StreakState(2, 5, 1)
+        streaks.profiles[other] = StreakState(2, 5, 0)
+
+        val frozen = service(mondayBeforeClose).season(user)
+        assertEquals(SeasonStreakView(2, 5, 0, 2, 4, false), frozen.streak)
+        assertEquals(WeekMark.FROZEN, frozen.weeks[6].mark)
+        val broken = service(mondayBeforeClose).season(other)
+        assertEquals(0, broken.streak.current)
+        assertEquals(WeekMark.MISSED, broken.weeks[6].mark)
+
+        closeWeeks(LocalDateTime.of(2026, 11, 30, 0, 5))
+        assertEquals(frozen.streak, service(LocalDateTime.of(2026, 11, 30, 0, 6)).season(user).streak)
+        assertEquals(broken.streak, service(LocalDateTime.of(2026, 11, 30, 0, 6)).season(other).streak)
+    }
+
+    @Test
+    fun sin_ficha_no_se_proyecta_la_semana_sin_cerrar() {
+        // El cierre no evalúa a quien no tiene ficha: proyectarle una racha la
+        // haría aparecer el lunes a las 00:03 y desaparecer a las 00:05.
+        streaks.closures.remove(lastWeek)
+        streaks.scans += FakeStreakScan(user, LocalDateTime.of(2026, 11, 25, 19, 0))
+        val season = service(mondayBeforeClose).season(user)
+        assertEquals(0, season.streak.current)
+        assertEquals(WeekMark.PLAYED, season.weeks[6].mark)
+    }
+
+    @Test
+    fun sin_ficha_devuelve_racha_0_y_1_comodin() {
+        val season = service().season(user)
+        assertEquals(SeasonStreakView(0, 0, 1, maxFreezes = 2, weeksPerFreeze = 4, thisWeekPlayed = false), season.streak)
+        assertEquals(0, season.totalPoints)
+        assertEquals(thisWeek, season.weekStart)
+        assertEquals(LocalDate.of(2026, 12, 6), season.weekEnd)
+        assertEquals(LocalDate.of(2026, 12, 2), season.today)
+        assertEquals(49, season.isoWeek)
+    }
+
+    @Test
+    fun semana_jugada_marca_thisWeekPlayed() {
+        streaks.profiles[user] = StreakState(2, 2, 1)
+        streaks.profiles[other] = StreakState(2, 2, 1)
+        streaks.scans += FakeStreakScan(user, LocalDateTime.of(2026, 11, 30, 10, 0))
+        streaks.scans += FakeStreakScan(other, LocalDateTime.of(2026, 11, 29, 23, 59))
+
+        val mine = service().season(user).streak
+        assertTrue(mine.thisWeekPlayed)
+        assertEquals(2, mine.current)
+        assertFalse(service().season(other).streak.thisWeekPlayed)
+    }
+
+    @Test
+    fun franja_de_8_semanas_con_la_actual_al_final_y_none_antes_del_lanzamiento() {
+        streaks.profiles[user] = StreakState(1, 1, 0)
+        streaks.weeks[user to LocalDate.of(2026, 11, 16)] =
+            StreakStep(StreakOutcome.PLAYED, StreakState(1, 1, 1))
+        streaks.weeks[user to lastWeek] = StreakStep(StreakOutcome.FROZEN, StreakState(1, 1, 0))
+
+        val weeks = service().season(user).weeks
+        assertEquals(8, weeks.size)
+        assertEquals(LocalDate.of(2026, 10, 12), weeks.first().weekStart)
+        assertEquals(thisWeek, weeks.last().weekStart)
+        assertEquals(
+            List(5) { WeekMark.NONE } + listOf(WeekMark.PLAYED, WeekMark.FROZEN, WeekMark.CURRENT),
+            weeks.map { it.mark },
+        )
+        assertEquals(49, weeks.last().isoWeek)
+    }
+
+    @Test
+    fun semana_sin_cerrar_se_decide_por_la_asistencia() {
+        // Sin fila en streak_weeks (racha en 0, o el cierre aún no corre).
+        streaks.scans += FakeStreakScan(user, LocalDateTime.of(2026, 11, 25, 19, 0))
+        val weeks = service().season(user).weeks
+        assertEquals(WeekMark.MISSED, weeks[5].mark)
+        assertEquals(WeekMark.PLAYED, weeks[6].mark)
+    }
+
+    @Test
+    fun puntos_de_la_semana_por_fecha_de_otorgamiento() {
+        val sundayMatch = UUID.randomUUID()
+        val oldMatch = UUID.randomUUID()
+        // Partido del domingo liquidado el lunes 00:10: cuenta en la semana nueva.
+        points.rows += sundayMatch to PointRow(
+            user, PointReason.ATTENDANCE, 20, LocalDate.of(2026, 11, 29), thisWeek, LocalDateTime.of(2026, 11, 30, 0, 10),
+        )
+        points.rows += oldMatch to PointRow(
+            user, PointReason.ATTENDANCE, 20, LocalDate.of(2026, 11, 25), lastWeek, LocalDateTime.of(2026, 11, 25, 19, 45),
+        )
+        points.rows += oldMatch to PointRow(
+            user, PointReason.EARLY_ARRIVAL, 10, LocalDate.of(2026, 11, 25), lastWeek, LocalDateTime.of(2026, 11, 25, 19, 45),
+        )
+        // Hoy escaneó antes de la hora y el partido aún no se liquida: +30 en juego.
+        val today = points.addMatch(other, LocalDateTime.of(2026, 12, 2, 19, 0))
+        points.scan(today, user, LocalDateTime.of(2026, 12, 2, 18, 50))
+
+        val season = service().season(user)
+        assertEquals(50, season.totalPoints)
+        assertEquals(20, season.weekPoints)
+        assertEquals(30, season.pendingPoints)
+        assertEquals(sundayMatch, season.recentPoints.first().convocatoryId)
+        assertEquals(3, season.recentPoints.size)
+    }
+
+    @Test
+    fun resumen_sin_liquidar_trae_pending_y_sin_ficha_no_trae_racha() {
+        val match = points.addMatch(other, LocalDateTime.of(2026, 12, 2, 19, 0))
+        points.scan(match, user, LocalDateTime.of(2026, 12, 2, 19, 5))
+
+        val noProfile = service().summaryExtras(match, user)
+        assertEquals(MatchPointsStatus.PENDING, assertNotNull(noProfile.points).status)
+        assertEquals(listOf(MatchPointLine("attendance", 20)), noProfile.points!!.lines)
+        assertNull(noProfile.streak)
+
+        streaks.profiles[user] = StreakState(3, 4, 1)
+        streaks.scans += FakeStreakScan(user, LocalDateTime.of(2026, 12, 2, 19, 5))
+        val withProfile = assertNotNull(service().summaryExtras(match, user).streak)
+        assertEquals(3, withProfile.current)
+        assertTrue(withProfile.thisWeekPlayed)
+    }
+}

@@ -1,0 +1,559 @@
+package com.eldraft.android.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.eldraft.android.R
+import com.eldraft.android.ui.components.BackTopBar
+import com.eldraft.android.ui.components.ElDraftButton
+import com.eldraft.android.ui.components.ElDraftButtonVariant
+import com.eldraft.android.ui.components.EmptyState
+import com.eldraft.android.ui.components.LoadingState
+import com.eldraft.android.ui.components.MascotView
+import com.eldraft.android.ui.components.PointLineRow
+import com.eldraft.android.ui.components.ScreenHeader
+import com.eldraft.android.ui.components.StreakFlame
+import com.eldraft.android.ui.components.streakMessage
+import com.eldraft.android.ui.season.SeasonUiState
+import com.eldraft.android.ui.season.SeasonViewModel
+import com.eldraft.android.ui.theme.ElDraftTheme
+import com.eldraft.data.models.PointLine
+import com.eldraft.data.models.Season
+import com.eldraft.data.models.SeasonStreak
+import com.eldraft.data.models.SeasonWeek
+import com.eldraft.domain.mascot.MascotMoment
+import com.eldraft.domain.mascot.momentForStreak
+import com.eldraft.domain.season.PointReason
+import com.eldraft.domain.season.StreakView
+import com.eldraft.domain.season.WeekMark
+import org.koin.androidx.compose.koinViewModel
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * "Tu temporada": la racha semanal con su franja de 8 semanas, los comodines (se
+ * gastan solos al cerrar la semana: no hay botón), los puntos de confianza y la
+ * regla de cómo se ganan. Se abre desde el chip de racha del Perfil y desde el
+ * push `streak_at_risk` (eldraft://season).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SeasonScreen(
+    onBack: () -> Unit,
+    viewModel: SeasonViewModel = koinViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.load() }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0),
+        topBar = { BackTopBar(onBack = onBack) },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            SeasonContent(state = state, onRetry = viewModel::load)
+        }
+    }
+}
+
+@Composable
+private fun SeasonContent(state: SeasonUiState, onRetry: () -> Unit) {
+    val season = state.season
+    val streak = state.streak
+    when {
+        season == null && state.isLoading -> LoadingState()
+        season == null || streak == null -> Column(
+            modifier = Modifier.fillMaxSize().padding(ElDraftTheme.spacing.xl),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            EmptyState(
+                title = state.error ?: stringResource(R.string.season_error_title),
+                message = stringResource(R.string.season_error_hint),
+                moment = MascotMoment.IDLE,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            ElDraftButton(
+                text = stringResource(R.string.season_retry),
+                onClick = onRetry,
+                variant = ElDraftButtonVariant.Secondary,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        else -> SeasonBody(season, streak)
+    }
+}
+
+@Composable
+private fun SeasonBody(season: Season, streak: StreakView) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = ElDraftTheme.spacing.lg, vertical = ElDraftTheme.spacing.sm),
+    ) {
+        ScreenHeader(title = stringResource(R.string.season_title), subtitle = weekLine(season, streak))
+        Spacer(Modifier.height(ElDraftTheme.spacing.lg))
+        StreakCard(streak, season.weeks)
+        Spacer(Modifier.height(ElDraftTheme.spacing.md))
+        FreezeCard(streak)
+
+        SectionTitle(stringResource(R.string.season_points_title))
+        Row(horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md)) {
+            PointsTile(stringResource(R.string.season_points_total), season.totalPoints, Modifier.weight(1f))
+            PointsTile(stringResource(R.string.season_points_week), season.weekPoints, Modifier.weight(1f))
+            PointsTile(stringResource(R.string.season_points_pending), season.pendingPoints, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(ElDraftTheme.spacing.md))
+        SeasonCard { RecentPoints(season) }
+
+        SectionTitle(stringResource(R.string.season_how_title))
+        SeasonCard { HowToEarn() }
+        Spacer(Modifier.height(ElDraftTheme.spacing.xl))
+    }
+}
+
+/** "Semana 48 · quedan 3 días"; sin fechas, solo "Semana 48"; sin semana, el lema. */
+@Composable
+private fun weekLine(season: Season, streak: StreakView): String {
+    val days = streak.daysLeft
+    return when {
+        season.isoWeek <= 0 -> stringResource(R.string.season_subtitle)
+        days == null -> stringResource(R.string.season_week, season.isoWeek)
+        else -> pluralStringResource(R.plurals.season_week_days, days, season.isoWeek, days)
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Spacer(Modifier.height(ElDraftTheme.spacing.xl))
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onBackground,
+    )
+    Spacer(Modifier.height(ElDraftTheme.spacing.md))
+}
+
+@Composable
+private fun SeasonCard(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = ElDraftTheme.shape.lg,
+        shadowElevation = ElDraftTheme.elevation.card,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(ElDraftTheme.spacing.lg), content = content)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Racha
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun StreakCard(streak: StreakView, weeks: List<SeasonWeek>) {
+    SeasonCard {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md),
+        ) {
+            Box(contentAlignment = Alignment.BottomCenter) {
+                // Alto de la llama grande de la racha (one-off; el ancho sale de su proporción).
+                StreakFlame(lit = streak.thisWeekPlayed, modifier = Modifier.height(72.dp))
+                Text(
+                    streak.streak.toString(),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Black,
+                    color = if (streak.thisWeekPlayed) {
+                        ElDraftTheme.colors.edgePrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textSecondary)
+                    },
+                    modifier = Modifier.padding(bottom = ElDraftTheme.spacing.sm),
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    pluralStringResource(R.plurals.season_streak_label, streak.streak, streak.streak),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(ElDraftTheme.spacing.xxs))
+                Text(
+                    streakMessage(streak),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textSecondary),
+                )
+                if (streak.best > 0) {
+                    Spacer(Modifier.height(ElDraftTheme.spacing.xs))
+                    Text(
+                        pluralStringResource(R.plurals.streak_best, streak.best, streak.best),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary),
+                    )
+                }
+            }
+            MascotView(moment = momentForStreak(streak.status), size = ElDraftTheme.size.mascotSm)
+        }
+        if (weeks.isNotEmpty()) {
+            Spacer(Modifier.height(ElDraftTheme.spacing.lg))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                weeks.forEach { WeekDot(it, streak.thisWeekPlayed) }
+            }
+        }
+    }
+}
+
+/** Cómo se pinta un círculo de la franja. */
+private enum class DotStyle { PLAYED, FROZEN, MISSED, CURRENT_PENDING, EMPTY }
+
+private fun dotStyle(mark: WeekMark, thisWeekPlayed: Boolean): DotStyle = when (mark) {
+    WeekMark.PLAYED -> DotStyle.PLAYED
+    WeekMark.CURRENT -> if (thisWeekPlayed) DotStyle.PLAYED else DotStyle.CURRENT_PENDING
+    WeekMark.FROZEN -> DotStyle.FROZEN
+    WeekMark.MISSED -> DotStyle.MISSED
+    WeekMark.NONE, WeekMark.UNKNOWN -> DotStyle.EMPTY
+}
+
+@Composable
+private fun WeekDot(week: SeasonWeek, thisWeekPlayed: Boolean) {
+    val mark = WeekMark.fromKey(week.mark)
+    val style = dotStyle(mark, thisWeekPlayed)
+    val cd = when {
+        mark == WeekMark.CURRENT && thisWeekPlayed -> stringResource(R.string.season_week_cd_current_played, week.isoWeek)
+        mark == WeekMark.CURRENT -> stringResource(R.string.season_week_cd_current_pending, week.isoWeek)
+        style == DotStyle.PLAYED -> stringResource(R.string.season_week_cd_played, week.isoWeek)
+        style == DotStyle.FROZEN -> stringResource(R.string.season_week_cd_frozen, week.isoWeek)
+        style == DotStyle.MISSED -> stringResource(R.string.season_week_cd_missed, week.isoWeek)
+        else -> stringResource(R.string.season_week_cd_none, week.isoWeek)
+    }
+    val colors = ElDraftTheme.colors
+    val scheme = MaterialTheme.colorScheme
+    val (background, icon, tint) = when (style) {
+        DotStyle.PLAYED -> Triple(colors.streakFlame, Icons.Filled.Check, scheme.onPrimary)
+        DotStyle.FROZEN -> Triple(colors.freezeContainer, Icons.Filled.AcUnit, colors.freeze)
+        DotStyle.MISSED -> Triple(
+            scheme.surfaceVariant,
+            Icons.Filled.Close,
+            scheme.onSurface.copy(alpha = ElDraftTheme.alpha.textMuted),
+        )
+        DotStyle.CURRENT_PENDING, DotStyle.EMPTY -> Triple<Color, ImageVector?, Color>(scheme.surface, null, scheme.onSurface)
+    }
+    Column(
+        modifier = Modifier.clearAndSetSemantics { contentDescription = cd },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.xs),
+    ) {
+        val border = when (style) {
+            DotStyle.CURRENT_PENDING -> Modifier.border(ElDraftTheme.size.borderStrong, scheme.primary, CircleShape)
+            DotStyle.EMPTY -> Modifier.border(ElDraftTheme.size.borderHairline, scheme.outline, CircleShape)
+            else -> Modifier
+        }
+        Box(
+            modifier = Modifier
+                // Diámetro de cada semana de la franja: caben 8 en un teléfono de 320 dp.
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(background)
+                .then(border),
+            contentAlignment = Alignment.Center,
+        ) {
+            icon?.let { Icon(it, contentDescription = null, tint = tint, modifier = Modifier.size(ElDraftTheme.size.iconSm)) }
+        }
+        Text(
+            stringResource(R.string.season_week_short, week.isoWeek),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (mark == WeekMark.CURRENT) FontWeight.Bold else FontWeight.Normal,
+            color = if (mark == WeekMark.CURRENT) {
+                scheme.primary
+            } else {
+                scheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary)
+            },
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Comodines
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun FreezeCard(streak: StreakView) {
+    val onContainer = ElDraftTheme.colors.onFreezeContainer
+    Surface(
+        color = ElDraftTheme.colors.freezeContainer,
+        shape = ElDraftTheme.shape.lg,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(ElDraftTheme.spacing.lg),
+            horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md),
+        ) {
+            Icon(
+                Icons.Filled.AcUnit,
+                contentDescription = null,
+                tint = ElDraftTheme.colors.freeze,
+                modifier = Modifier.size(ElDraftTheme.size.iconLg),
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    pluralStringResource(R.plurals.freeze_title, streak.freezes, streak.freezes, streak.maxFreezes),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = onContainer,
+                )
+                Spacer(Modifier.height(ElDraftTheme.spacing.xxs))
+                Text(
+                    stringResource(R.string.freeze_rule),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = onContainer,
+                )
+                Spacer(Modifier.height(ElDraftTheme.spacing.sm))
+                val next = streak.playsToNextFreeze
+                Text(
+                    when {
+                        next == null -> stringResource(R.string.freeze_max)
+                        next == 0 -> stringResource(R.string.freeze_next_secured)
+                        else -> pluralStringResource(R.plurals.freeze_next, next, next)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = onContainer,
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Puntos
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun PointsTile(label: String, value: Int, modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = ElDraftTheme.shape.md,
+        shadowElevation = ElDraftTheme.elevation.card,
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = ElDraftTheme.spacing.md, horizontal = ElDraftTheme.spacing.sm),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                value.toString(),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary),
+            )
+        }
+    }
+}
+
+private val LINE_DATE_FMT = DateTimeFormatter.ofPattern("EEE d MMM", Locale.forLanguageTag("es"))
+
+/** "sáb 28 nov" a partir de "yyyy-MM-dd" (o de un ISO con hora); null si no se entiende. */
+private fun formatLineDate(date: String?): String? = date?.let {
+    runCatching { LocalDate.parse(it.take(10)).format(LINE_DATE_FMT) }.getOrNull()
+}
+
+@Composable
+private fun lineCaption(line: PointLine): String? {
+    val format = line.format?.takeIf { it.isNotBlank() }
+    val date = formatLineDate(line.matchDate)
+    return when {
+        format != null && date != null -> stringResource(R.string.season_line_meta, format, date)
+        else -> format ?: date
+    }
+}
+
+@Composable
+private fun RecentPoints(season: Season) {
+    val lines = season.recentPoints
+    if (lines.isEmpty()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md),
+        ) {
+            MascotView(moment = MascotMoment.IDLE, size = ElDraftTheme.size.mascotSm)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.season_points_empty_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    stringResource(
+                        if (season.pendingPoints > 0) R.string.season_points_empty_pending else R.string.season_points_empty_message,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textSecondary),
+                )
+            }
+        }
+        return
+    }
+    Text(
+        stringResource(R.string.season_points_recent),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary),
+    )
+    lines.forEachIndexed { i, line ->
+        if (i > 0) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.divider))
+        }
+        PointLineRow(
+            reason = PointReason.fromKey(line.reason),
+            points = line.points,
+            caption = lineCaption(line),
+            modifier = Modifier.padding(vertical = ElDraftTheme.spacing.sm),
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ¿Cómo se gana?
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun HowToEarn() {
+    Text(
+        stringResource(R.string.season_rule),
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Spacer(Modifier.height(ElDraftTheme.spacing.md))
+    RuleHeading(stringResource(R.string.season_rule_adds), ElDraftTheme.colors.success)
+    listOf(
+        R.string.season_rule_attendance,
+        R.string.season_rule_early,
+        R.string.season_rule_organized,
+        R.string.season_rule_sportsmanship,
+    ).forEach { RuleItem(stringResource(it), Icons.Filled.Add, ElDraftTheme.colors.success) }
+    Spacer(Modifier.height(ElDraftTheme.spacing.md))
+    RuleHeading(stringResource(R.string.season_rule_not_adds), MaterialTheme.colorScheme.error)
+    listOf(R.string.season_rule_apply, R.string.season_rule_open_app)
+        .forEach { RuleItem(stringResource(it), Icons.Filled.Close, MaterialTheme.colorScheme.error) }
+    Spacer(Modifier.height(ElDraftTheme.spacing.md))
+    Text(
+        stringResource(R.string.season_rule_fine_print),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary),
+    )
+}
+
+@Composable
+private fun RuleHeading(text: String, color: Color) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = color,
+    )
+    Spacer(Modifier.height(ElDraftTheme.spacing.xs))
+}
+
+@Composable
+private fun RuleItem(text: String, icon: ImageVector, tint: Color) {
+    Row(
+        modifier = Modifier.padding(vertical = ElDraftTheme.spacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.sm),
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(ElDraftTheme.size.iconSm))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 1400)
+@Composable
+private fun SeasonPreview() {
+    val season = Season(
+        totalPoints = 245,
+        weekPoints = 30,
+        pendingPoints = 30,
+        today = "2026-11-27",
+        weekStart = "2026-11-23",
+        weekEnd = "2026-11-29",
+        isoWeek = 48,
+        streak = SeasonStreak(current = 5, best = 7, freezes = 1, maxFreezes = 2, weeksPerFreeze = 4, thisWeekPlayed = false),
+        weeks = listOf(
+            SeasonWeek("2026-10-05", 41, "played"),
+            SeasonWeek("2026-10-12", 42, "missed"),
+            SeasonWeek("2026-10-19", 43, "played"),
+            SeasonWeek("2026-10-26", 44, "played"),
+            SeasonWeek("2026-11-02", 45, "frozen"),
+            SeasonWeek("2026-11-09", 46, "played"),
+            SeasonWeek("2026-11-16", 47, "played"),
+            SeasonWeek("2026-11-23", 48, "current"),
+        ),
+        recentPoints = listOf(
+            PointLine("c1", "attendance", 20, "2026-11-21", format = "Fútbol 7"),
+            PointLine("c1", "early_arrival", 10, "2026-11-21", format = "Fútbol 7"),
+            PointLine("c2", "sportsmanship", 10, "2026-11-18", format = "Fútbol 5"),
+        ),
+    )
+    ElDraftTheme {
+        SeasonContent(
+            state = SeasonUiState(isLoading = false, season = season, streak = StreakView.of(season)),
+            onRetry = {},
+        )
+    }
+}

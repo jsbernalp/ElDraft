@@ -185,6 +185,11 @@ private fun PositionPickerSheet(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
+            Text(
+                stringResource(R.string.team_priority_position_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textSecondary),
+            )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.xs2),
                 verticalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.xs2),

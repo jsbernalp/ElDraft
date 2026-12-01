@@ -16,6 +16,9 @@ import java.util.UUID
  *
  * [allowTeamOnly]: solo la vía interna del equipo la pone en true; la
  * postulación pública sigue exigiendo `status == "active"`.
+ *
+ * [notifyOrganizer]: false omite la push `new_postulation` (la vía del equipo
+ * avisa al organizador por su cuenta, porque esa postulación no queda por revisar).
  */
 class PostulationCreator(
     private val postulations: PostulationRepository,
@@ -28,6 +31,7 @@ class PostulationCreator(
         playerId: UUID,
         position: String,
         allowTeamOnly: Boolean = false,
+        notifyOrganizer: Boolean = true,
     ): PostulationRecord {
         val convocatory = convocatories.findById(convocatoryId)
             ?: throw PostulationNotFound("Convocatoria no encontrada")
@@ -58,6 +62,10 @@ class PostulationCreator(
         }
         val created = postulations.create(convocatoryId, playerId, position)
             ?: throw PostulationConflict("Ya te postulaste a esta convocatoria")
+
+        // El "Voy" del equipo entra aprobado y avisa con su propia push
+        // (team_member_joined / match_filled): aquí no se pide revisar nada.
+        if (!notifyOrganizer) return created
 
         // Notifica al organizador (best-effort).
         val playerName = users.findById(playerId)?.name ?: "Un jugador"

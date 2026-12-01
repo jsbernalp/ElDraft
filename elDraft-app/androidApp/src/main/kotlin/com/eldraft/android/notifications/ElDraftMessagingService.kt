@@ -57,7 +57,9 @@ class ElDraftMessagingService : FirebaseMessagingService() {
 
     private fun emitRefreshEvents(type: String?) {
         when (type) {
-            "new_postulation", "postulation_withdrawn" -> {
+            // team_member_joined / match_filled: un "Voy" del equipo entró aprobado
+            // (y quizá llenó el partido); cambian Organizo y la lista de postulantes.
+            "new_postulation", "postulation_withdrawn", "team_member_joined", "match_filled" -> {
                 refreshBus.emit(RefreshEvent.MY_MATCHES)
                 refreshBus.emit(RefreshEvent.APPLICANTS)
             }

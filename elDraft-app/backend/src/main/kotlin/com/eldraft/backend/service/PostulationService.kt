@@ -22,7 +22,8 @@ class PostulationWithdrawForbidden(message: String) : RuntimeException(message)
  * Resultado de aprobar: la postulación más lo que la app necesita para celebrar.
  *
  * - [slotsLeft]: cupos libres con la fórmula de [SlotMath.freeByPosition]
- *   (aprobados y pendientes de miembros del equipo restan).
+ *   (aprobados restan; también las pendientes de miembros del equipo que
+ *   quedaron de antes de que el "Voy" entrara aprobado).
  * - [filledMatch]: esta aprobación cambió el estado (no estaba aprobada) y con
  *   ella los cupos libres contando SOLO aprobados quedaron en 0.
  */
@@ -34,7 +35,8 @@ data class ApprovalResult(
 
 /**
  * Lógica de postulaciones (El Draft, lado jugador y organizador):
- * postularse, listar postulantes y aprobar/rechazar.
+ * postularse, listar postulantes y aprobar/rechazar (la decisión en sí la
+ * aplica [PostulationDecider]).
  *
  * Las notificaciones push (FcmService) son best-effort: si fallan o están
  * deshabilitadas, la acción principal se completa igual.
@@ -48,6 +50,7 @@ class PostulationService(
     private val teamPriority: TeamPriorityHooks = NoTeamPriorityHooks,
 ) {
     private val creator = PostulationCreator(postulations, convocatories, users, fcm)
+    private val decider = PostulationDecider(postulations, convocatories, users, fcm, teamPriority)
 
     /**
      * Un jugador se postula a una convocatoria.
@@ -96,30 +99,18 @@ class PostulationService(
     }
 
     /**
-     * Aprueba la postulación y calcula los cupos que quedan. No escribe
-     * `status='full'` ni bloquea aprobaciones de más: solo informa.
+     * Aprueba la postulación y calcula los cupos que quedan. Solo el organizador
+     * puede decidir; las reglas de aprobar viven en [PostulationDecider].
      */
     fun approve(postulationId: UUID, requesterId: UUID): ApprovalResult {
-        val decision = decide(postulationId, requesterId, "approved")
-        val all = postulations.findByConvocatory(decision.convocatory.id)
-        val slots = decision.convocatory.positionSlots
-        val slotsLeft = SlotMath.freeSlots(slots, all, teamPriority.teamPlayers(decision.convocatory.id))
-        // "¡Partido completo!" solo en la aprobación que cierra el último cupo:
-        // antes quedaban libres y ahora no. Así no se celebra al aprobar de más
-        // sobre un partido ya lleno, ni cuando position_slots no parsea (sin
-        // cupos, antes y después dan 0).
-        val before = all.map { if (it.id == decision.updated.id) it.copy(status = decision.previousStatus) else it }
-        val filledMatch = SlotMath.freeApprovedOnly(slots, before) > 0 &&
-            SlotMath.freeApprovedOnly(slots, all) == 0
-        return ApprovalResult(
-            record = decision.updated,
-            slotsLeft = slotsLeft,
-            filledMatch = filledMatch,
-        )
+        val (postulation, convocatory) = loadForOrganizer(postulationId, requesterId)
+        return decider.approve(postulation, convocatory, notifyPlayer = true)
     }
 
-    fun reject(postulationId: UUID, requesterId: UUID): PostulationRecord =
-        decide(postulationId, requesterId, "rejected").updated
+    fun reject(postulationId: UUID, requesterId: UUID): PostulationRecord {
+        val (postulation, convocatory) = loadForOrganizer(postulationId, requesterId)
+        return decider.reject(postulation, convocatory)
+    }
 
     /**
      * El jugador retira su propia postulación. Solo se puede si aún está
@@ -186,13 +177,8 @@ class PostulationService(
         )
     }
 
-    /**
-     * Aprueba o rechaza una postulación. Solo el organizador de la convocatoria
-     * asociada puede decidir. Idempotente sobre el mismo estado. Devuelve también
-     * el estado ANTERIOR (leído antes de actualizar), que decide si aprobar llenó
-     * el partido.
-     */
-    private fun decide(postulationId: UUID, requesterId: UUID, newStatus: String): Decision {
+    /** Carga postulación y convocatoria y verifica que quien decide es el organizador. */
+    private fun loadForOrganizer(postulationId: UUID, requesterId: UUID): Pair<PostulationRecord, ConvocatoryRecord> {
         val postulation = postulations.findById(postulationId)
             ?: throw PostulationNotFound("Postulación no encontrada")
         val convocatory = convocatories.findById(postulation.convocatoryId)
@@ -200,67 +186,6 @@ class PostulationService(
         if (convocatory.organizerId != requesterId) {
             throw PostulationForbidden("Solo el organizador puede decidir la postulación")
         }
-        postulations.updateStatus(postulationId, newStatus)
-        val updated = postulations.findById(postulationId)
-            ?: throw PostulationNotFound("Postulación no encontrada tras actualizar")
-
-        // Al aprobar: el jugador ya no puede estar en otro partido a esa hora,
-        // así que se cancelan automáticamente sus demás postulaciones PENDIENTES
-        // que se solapen con el horario recién aprobado.
-        if (newStatus == "approved") {
-            cancelConflictingPending(updated.playerId, convocatory.scheduledAt, exclude = postulationId)
-        }
-        // Rechazar libera el cupo: si ya está abierta y no se había publicado, se
-        // publica ahora. (En team_only la invitación sigue aceptada: ya respondió.)
-        if (newStatus == "rejected") {
-            teamPriority.onPostulationReleased(convocatory.id, postulationId, declineInvite = false)
-        }
-
-        // Notifica al jugador la decisión (best-effort).
-        val (title, body) = PushCopy.postulationDecision(newStatus, convocatory.format)
-        fcm.sendToToken(
-            token = users.getFcmToken(updated.playerId),
-            title = title,
-            body = body,
-            data = mapOf(
-                "type" to "postulation_$newStatus",
-                "convocatoryId" to updated.convocatoryId.toString(),
-                "postulationId" to updated.id.toString(),
-            ),
-        )
-        return Decision(previousStatus = postulation.status, updated = updated, convocatory = convocatory)
-    }
-
-    private data class Decision(
-        val previousStatus: String,
-        val updated: PostulationRecord,
-        val convocatory: ConvocatoryRecord,
-    )
-
-    /**
-     * Marca como "cancelled" las postulaciones PENDIENTES del jugador que se
-     * solapen con [approvedSchedule] (excluyendo [exclude], la recién aprobada).
-     * Best-effort en notificaciones.
-     */
-    private fun cancelConflictingPending(playerId: UUID, approvedSchedule: String, exclude: UUID) {
-        val approvedStart = parseSchedule(approvedSchedule) ?: return
-        postulations.findByPlayer(playerId)
-            .filter { it.id != exclude && it.status == "pending" }
-            .filter { parseSchedule(it.convocatory.scheduledAt)?.let { s -> overlaps(s, approvedStart) } == true }
-            .forEach { conflicting ->
-                postulations.updateStatus(conflicting.id, "cancelled")
-                teamPriority.onPostulationReleased(conflicting.convocatory.id, conflicting.id, declineInvite = true)
-                val copy = PushCopy.postulationCancelledByApproval(conflicting.convocatory.format)
-                fcm.sendToToken(
-                    token = users.getFcmToken(playerId),
-                    title = copy.title,
-                    body = copy.body,
-                    data = mapOf(
-                        "type" to "postulation_cancelled",
-                        "convocatoryId" to conflicting.convocatory.id.toString(),
-                        "postulationId" to conflicting.id.toString(),
-                    ),
-                )
-            }
+        return postulation to convocatory
     }
 }

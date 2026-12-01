@@ -32,7 +32,9 @@ import com.eldraft.domain.profile.CromoTier
  *
  * Componente compartido entre [com.eldraft.android.ui.screens.PlayerCromoScreen]
  * (cromo ajeno) y el tab Perfil (cromo propio). El parámetro [footer] permite
- * que el tab Perfil inyecte sus acciones ("Editar perfil" / "Cerrar sesión").
+ * que el tab Perfil inyecte sus acciones ("Editar perfil" / "Cerrar sesión"), y
+ * [header] lo que va encima de la carta (el chip de racha); vacío por defecto, así
+ * que el Cromo ajeno no cambia.
  */
 @Composable
 fun CromoContent(
@@ -40,6 +42,7 @@ fun CromoContent(
     modifier: Modifier = Modifier,
     name: String? = null,
     avatarUrl: String? = null,
+    header: @Composable ColumnScope.() -> Unit = {},
     footer: @Composable ColumnScope.() -> Unit = {},
 ) {
     Column(
@@ -49,6 +52,8 @@ fun CromoContent(
             .padding(ElDraftTheme.spacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        header()
+
         // Marco por nivel (Novato/Titular/Crack/Ídolo), inclinación y holográfico.
         val tier = remember(profile.totalMatches, profile.attendancePct) {
             CromoTier.of(profile.totalMatches, profile.attendancePct)

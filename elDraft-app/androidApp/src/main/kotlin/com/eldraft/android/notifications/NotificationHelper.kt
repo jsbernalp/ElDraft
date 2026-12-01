@@ -56,6 +56,12 @@ object NotificationHelper {
             channelDesc = "Invitaciones para unirte a un equipo",
             groupKey = "com.eldraft.group.TEAMS",
         ),
+        GAMIFICATION(
+            channelId = "eldraft_gamification_v1",
+            channelName = "Racha y temporada",
+            channelDesc = "Avisos de tu racha semanal y tus puntos de confianza",
+            groupKey = "com.eldraft.group.GAMIFICATION",
+        ),
         GENERAL(
             channelId = "eldraft_general_v2",
             channelName = "General",
@@ -74,11 +80,17 @@ object NotificationHelper {
         "convocatory_cancelled" -> Category.CONVOCATORIES to "❌ "
         "new_postulation", "postulation_withdrawn" -> Category.POSTULATIONS to "🙋 "
         "postulation_approved" -> Category.POSTULATIONS to "✅ "
+        // Un "Voy" del equipo entra aprobado y sustituye a new_postulation: va en
+        // Postulaciones para que quien silenció Equipos no pierda los cambios de su nómina.
+        "team_member_joined" -> Category.POSTULATIONS to "🙋 "
+        "match_filled" -> Category.POSTULATIONS to "🎉 "
         "postulation_rejected" -> Category.POSTULATIONS to "📋 "
         // Se le cayó una postulación por choque de horario: es de las suyas, no general.
         "postulation_cancelled" -> Category.POSTULATIONS to "📋 "
         "team_invite" -> Category.TEAMS to "👥 "
         "team_priority", "team_window_opened" -> Category.TEAMS to "👥 "
+        // Canal propio: se puede silenciar la racha sin perder los avisos de partidos.
+        "streak_at_risk" -> Category.GAMIFICATION to "🔥 "
         else -> Category.GENERAL to ""
     }
 
@@ -118,7 +130,7 @@ object NotificationHelper {
      * El intent-filter en AndroidManifest.xml acepta el esquema "eldraft://".
      */
     private fun deepLinkUri(type: String?, extraId: String?): android.net.Uri? = when (type) {
-        "new_postulation" ->
+        "new_postulation", "team_member_joined", "match_filled" ->
             extraId?.let { android.net.Uri.parse("eldraft://applicants/$it") }
                 ?: android.net.Uri.parse("eldraft://tab/organizo")
         "postulation_approved", "postulation_rejected", "postulation_cancelled", "convocatory_cancelled" ->
@@ -134,6 +146,8 @@ object NotificationHelper {
             android.net.Uri.parse("eldraft://tab/juego")
         "team_window_opened" ->
             android.net.Uri.parse("eldraft://tab/organizo")
+        "streak_at_risk" ->
+            android.net.Uri.parse("eldraft://season")
         else -> null
     }
 

@@ -85,6 +85,7 @@ import com.eldraft.android.ui.components.scanWindowHintText
 import com.eldraft.android.ui.components.ScreenHeader
 import com.eldraft.android.ui.components.TeamPriorityCard
 import com.eldraft.android.ui.components.rememberMinutesLeft
+import com.eldraft.android.ui.team.TeamPriorityReply
 import com.eldraft.android.ui.team.TeamPriorityViewModel
 import com.eldraft.domain.convocatory.ConvocatoryPhase
 import com.eldraft.domain.convocatory.canCancel
@@ -777,6 +778,7 @@ fun JuegoScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val priority by priorityViewModel.state.collectAsStateWithLifecycle()
     val respondedMessage = stringResource(R.string.team_priority_responded_snackbar)
+    val joinedMessage = stringResource(R.string.team_priority_joined_snackbar)
     val snackbarHostState = remember { SnackbarHostState() }
 
     var withdrawTargetId by remember { mutableStateOf<String?>(null) }
@@ -800,10 +802,19 @@ fun JuegoScreen(
             priorityViewModel.clearError()
         }
     }
-    LaunchedEffect(priority.responded) {
-        if (priority.responded) {
-            priorityViewModel.clearResponded()
-            snackbarHostState.showSnackbar(respondedMessage)
+    LaunchedEffect(priority.reply) {
+        when (priority.reply) {
+            // "Voy" entra aprobado: suena como una aprobación y se lo decimos sin rodeos.
+            TeamPriorityReply.JOINED -> {
+                feedback.play(Sfx.APPROVED)
+                priorityViewModel.clearReply()
+                snackbarHostState.showSnackbar(joinedMessage)
+            }
+            TeamPriorityReply.DECLINED -> {
+                priorityViewModel.clearReply()
+                snackbarHostState.showSnackbar(respondedMessage)
+            }
+            null -> Unit
         }
     }
     LaunchedEffect(state.withdrawSuccess) {

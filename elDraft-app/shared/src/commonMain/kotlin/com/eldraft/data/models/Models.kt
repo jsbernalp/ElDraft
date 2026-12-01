@@ -296,7 +296,92 @@ data class MatchSummary(
     val addressText: String? = null,
     val totalMatches: Int? = null,
     val attendancePct: Double? = null,
+    /** Puntos de confianza del partido. Null si es anterior al lanzamiento o sin asistencia validada. */
+    val points: MatchPoints? = null,
+    /** Racha de quien pide el resumen. Null si no tiene ficha de jugador. */
+    val streak: SeasonStreak? = null,
 )
+
+// ---------------------------------------------------------------------------
+// Temporada (capa 3a): puntos de confianza y racha semanal.
+// Fechas "yyyy-MM-dd"; awardedAt es hora local sin zona ("2026-11-30T17:51:14").
+// Los textos de estado/motivo/marca viajan crudos: su lectura tolerante vive en
+// domain/season (PointReason, MatchPointsStatus, WeekMark).
+// ---------------------------------------------------------------------------
+
+/**
+ * Racha del jugador. [current] son las semanas seguidas YA CERRADAS: la semana
+ * en curso no suma hasta el cierre del lunes (ver `StreakView`).
+ */
+@Serializable
+data class SeasonStreak(
+    val current: Int = 0,
+    val best: Int = 0,
+    val freezes: Int = 0,
+    val maxFreezes: Int = 2,
+    val weeksPerFreeze: Int = 4,
+    val thisWeekPlayed: Boolean = false,
+)
+
+/** Una semana de la franja de "Tu temporada". [mark]: current|played|frozen|missed|none. */
+@Serializable
+data class SeasonWeek(
+    val weekStart: String,
+    val isoWeek: Int = 0,
+    val mark: String = "",
+)
+
+/** Una línea de puntos otorgados. [reason]: attendance|early_arrival|organized|sportsmanship. */
+@Serializable
+data class PointLine(
+    val convocatoryId: String,
+    val reason: String = "",
+    val points: Int = 0,
+    val matchDate: String? = null,
+    val awardedAt: String? = null,
+    val format: String? = null,
+)
+
+/** GET /api/v1/me/season. [weeks] trae 8 semanas, la actual al final. */
+@Serializable
+data class Season(
+    val totalPoints: Int = 0,
+    val weekPoints: Int = 0,
+    /** "En juego": partidos escaneados que aún no se liquidan. */
+    val pendingPoints: Int = 0,
+    val today: String? = null,
+    val weekStart: String? = null,
+    val weekEnd: String? = null,
+    val isoWeek: Int = 0,
+    val streak: SeasonStreak = SeasonStreak(),
+    val weeks: List<SeasonWeek> = emptyList(),
+    /** Hasta 20, la más reciente primero. */
+    val recentPoints: List<PointLine> = emptyList(),
+)
+
+/** Línea de puntos de un partido (proyectada si el estado es pending). */
+@Serializable
+data class MatchPointLine(
+    val reason: String = "",
+    val points: Int = 0,
+)
+
+/**
+ * Puntos de un partido en el resumen. [status]: pending|awarded|not_enough_players|
+ * daily_cap|cancelled. Con pending, [lines] es la proyección; si no, lo otorgado.
+ */
+@Serializable
+data class MatchPoints(
+    val status: String = "",
+    val lines: List<MatchPointLine> = emptyList(),
+    val validatedCount: Int = 0,
+    /** Asistencias validadas que exige el backend; el default solo cubre un servidor viejo. */
+    val minAttendees: Int = FALLBACK_MIN_ATTENDEES,
+) {
+    companion object {
+        const val FALLBACK_MIN_ATTENDEES = 4
+    }
+}
 
 /** Compañero de partido calificable (asistió a la convocatoria). */
 @Serializable

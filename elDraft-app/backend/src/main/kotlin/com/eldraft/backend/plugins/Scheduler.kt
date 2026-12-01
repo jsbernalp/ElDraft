@@ -1,7 +1,9 @@
 package com.eldraft.backend.plugins
 
 import com.eldraft.backend.service.ConvocatoryService
+import com.eldraft.backend.service.StreakService
 import com.eldraft.backend.service.TeamPriorityService
+import com.eldraft.backend.service.TrustPointsService
 import io.ktor.server.application.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -21,6 +23,49 @@ import kotlin.time.Duration.Companion.seconds
 fun Application.configureScheduler() {
     configureTeamWindowScheduler()
     configureReminderScheduler()
+    configureGamificationScheduler()
+}
+
+/**
+ * Gamificación (capa 3a), una vuelta cada `gamification.tickSeconds` (60 por
+ * defecto; <= 0 la apaga). El orden importa: primero se liquidan los puntos de
+ * los partidos cuya ventana del QR cerró, luego el compañerismo de 24 h, después
+ * el cierre semanal de la racha y al final el aviso de "racha en peligro". Cada
+ * paso es idempotente y tiene su propio try/catch: que uno falle no frena a los
+ * demás, y la próxima vuelta lo retoma.
+ *
+ * Asume una sola réplica del backend (numReplicas 1): con dos, ambas correrían
+ * el mismo ciclo. La idempotencia evita duplicados, pero no el trabajo doble.
+ */
+private fun Application.configureGamificationScheduler() {
+    val seconds = environment.config
+        .propertyOrNull("gamification.tickSeconds")
+        ?.getString()?.toLongOrNull() ?: 60L
+    if (seconds <= 0L) {
+        log.info("Gamificación DESHABILITADA (tickSeconds=$seconds).")
+        return
+    }
+    val trustPoints = get<TrustPointsService>()
+    val streaks = get<StreakService>()
+    log.info("Gamificación HABILITADA: cada $seconds s.")
+    launch(Dispatchers.IO) {
+        while (isActive) {
+            delay(seconds.seconds)
+            gamificationStep("liquidación de puntos") { trustPoints.settleDueMatches() }
+            gamificationStep("reparto de compañerismo") { trustPoints.settleDueSportsmanship() }
+            gamificationStep("cierre semanal de racha") { streaks.closeDueWeeks() }
+            gamificationStep("aviso de racha en peligro") { streaks.sendStreakAtRiskReminders() }
+        }
+    }
+}
+
+private inline fun Application.gamificationStep(name: String, block: () -> Int) {
+    try {
+        val n = block()
+        if (n > 0) log.info("Gamificación, $name: $n.")
+    } catch (e: Exception) {
+        log.warn("Fallo en la gamificación ($name): ${e.message}")
+    }
 }
 
 /**

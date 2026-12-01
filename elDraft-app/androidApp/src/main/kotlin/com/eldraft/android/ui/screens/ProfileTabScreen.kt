@@ -21,11 +21,13 @@ import com.eldraft.android.ui.components.CromoContent
 import com.eldraft.android.ui.components.labelRes
 import com.eldraft.android.ui.components.ElDraftButton
 import com.eldraft.android.ui.components.ElDraftButtonVariant
+import com.eldraft.android.ui.components.StreakChip
 import com.eldraft.android.ui.feedback.Feedback
 import com.eldraft.android.ui.theme.ElDraftTheme
 import com.eldraft.android.ui.components.LoadingState
 import com.eldraft.android.ui.components.MascotView
 import com.eldraft.android.ui.profile.ProfileEditViewModel
+import com.eldraft.android.ui.season.SeasonViewModel
 import com.eldraft.domain.mascot.MascotMoment
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -40,10 +42,13 @@ import org.koin.compose.koinInject
 fun ProfileTabScreen(
     onEditProfile: () -> Unit,
     onLoggedOut: () -> Unit,
+    onOpenSeason: () -> Unit,
     viewModel: ProfileEditViewModel = koinViewModel(),
+    seasonViewModel: SeasonViewModel = koinViewModel(),
     feedback: Feedback = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val season by seasonViewModel.state.collectAsStateWithLifecycle()
     // Preferencia del dispositivo (DataStore propio): no se borra al cerrar sesión.
     val soundsEnabled by feedback.soundsEnabled.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -52,6 +57,9 @@ fun ProfileTabScreen(
     // Recargar al volver al tab (p. ej. tras editar el perfil). Solo este tab
     // comprueba la subida de nivel del Cromo, porque es el que la celebra.
     LaunchedEffect(Unit) { viewModel.load(checkLevelUp = true) }
+    // La racha se recarga igual (al volver de jugar o de "Tu temporada"). Si falla,
+    // el chip no aparece: el Perfil no muestra un error por algo accesorio.
+    LaunchedEffect(Unit) { seasonViewModel.load() }
 
     LaunchedEffect(state.loggedOut) {
         if (state.loggedOut) onLoggedOut()
@@ -123,6 +131,14 @@ fun ProfileTabScreen(
                     profile = profile,
                     name = state.user?.name,
                     avatarUrl = state.user?.avatarUrl,
+                    // Solo con ficha (este `else`) y con la temporada cargada sin error.
+                    header = {
+                        val streak = season.streak
+                        if (streak != null && season.error == null) {
+                            StreakChip(streak = streak, onClick = onOpenSeason)
+                            Spacer(Modifier.height(ElDraftTheme.spacing.md))
+                        }
+                    },
                 ) {
                     Spacer(Modifier.height(ElDraftTheme.spacing.xxl))
                     ElDraftButton(

@@ -4,12 +4,18 @@ import com.eldraft.android.MainDispatcherRule
 import com.eldraft.core.network.ApiException
 import com.eldraft.data.models.AttendanceQr
 import com.eldraft.data.models.AttendanceScanResult
+import com.eldraft.data.models.MatchPointLine
+import com.eldraft.data.models.MatchPoints
 import com.eldraft.data.models.MatchSummary
 import com.eldraft.data.models.NoShowStatus
 import com.eldraft.data.models.PlayerAttendanceRow
+import com.eldraft.data.models.SeasonStreak
 import com.eldraft.domain.match.Arrival
 import com.eldraft.domain.profile.CromoTier
 import com.eldraft.domain.repository.AttendanceRepository
+import com.eldraft.domain.season.MatchPointsStatus
+import com.eldraft.domain.season.PointReason
+import com.eldraft.domain.season.StreakStatus
 import com.eldraft.domain.usecase.attendance.GetMatchSummaryUseCase
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -49,7 +55,13 @@ class MatchSummaryViewModelTest {
     @BeforeTest fun setUp() = main.start()
     @AfterTest fun tearDown() = main.stop()
 
-    private fun resumen(minutes: Int? = 8, total: Int? = 20, pct: Double? = 90.0) = MatchSummary(
+    private fun resumen(
+        minutes: Int? = 8,
+        total: Int? = 20,
+        pct: Double? = 90.0,
+        points: MatchPoints? = null,
+        streak: SeasonStreak? = null,
+    ) = MatchSummary(
         convocatoryId = "c1",
         validated = true,
         scannedAt = "2026-06-10T18:52:00",
@@ -58,6 +70,8 @@ class MatchSummaryViewModelTest {
         format = "Fútbol 7",
         totalMatches = total,
         attendancePct = pct,
+        points = points,
+        streak = streak,
     )
 
     @Test
@@ -145,5 +159,58 @@ class MatchSummaryViewModelTest {
 
         assertEquals("Convocatoria inválida", vm.state.value.error)
         assertEquals(0, repo.calls)
+    }
+
+    @Test
+    fun puntos_pendientes_exponen_proyeccion() = runTest {
+        val points = MatchPoints(
+            status = "pending",
+            lines = listOf(MatchPointLine("attendance", 20), MatchPointLine("early_arrival", 10)),
+            validatedCount = 3,
+            minAttendees = 5,
+        )
+        val vm = MatchSummaryViewModel(GetMatchSummaryUseCase(FakeAttendanceRepository(summary = resumen(points = points))))
+
+        vm.load("c1")
+        advanceUntilIdle()
+
+        val p = vm.state.value.points
+        assertEquals(MatchPointsStatus.PENDING, p?.status)
+        assertTrue(p?.isProjection == true)
+        assertEquals(30, p?.total)
+        assertEquals(listOf(PointReason.ATTENDANCE, PointReason.EARLY_ARRIVAL), p?.lines?.map { it.reason })
+        // "Van 3 de 5": el mínimo sale del backend, no de un 4 fijo.
+        assertEquals(3, p?.validatedCount)
+        assertEquals(5, p?.minAttendees)
+        assertEquals(2, p?.missingAttendees)
+        assertTrue(p?.needsMorePlayers == true)
+    }
+
+    @Test
+    fun sin_puntos_no_hay_bloque() = runTest {
+        val vm = MatchSummaryViewModel(GetMatchSummaryUseCase(FakeAttendanceRepository(summary = resumen())))
+
+        vm.load("c1")
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.points)
+        // Sin ficha de jugador el backend no manda racha: tampoco hay fila de racha.
+        assertNull(vm.state.value.streak)
+    }
+
+    @Test
+    fun racha_asegurada() = runTest {
+        val streak = SeasonStreak(current = 4, best = 4, freezes = 1, maxFreezes = 2, weeksPerFreeze = 4, thisWeekPlayed = true)
+        val vm = MatchSummaryViewModel(GetMatchSummaryUseCase(FakeAttendanceRepository(summary = resumen(streak = streak))))
+
+        vm.load("c1")
+        advanceUntilIdle()
+
+        val s = vm.state.value.streak
+        assertEquals(StreakStatus.SECURED, s?.status)
+        assertEquals(5, s?.streak)
+        assertEquals(5, s?.best)
+        // En el resumen no hay fechas de la semana: no se cuentan días.
+        assertNull(s?.daysLeft)
     }
 }

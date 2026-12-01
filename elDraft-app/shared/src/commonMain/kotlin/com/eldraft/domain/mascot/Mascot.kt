@@ -1,5 +1,7 @@
 package com.eldraft.domain.mascot
 
+import com.eldraft.domain.season.StreakStatus
+
 /**
  * Geometría de las hojas de cuadros de la mascota (`mascot_<key>.webp`): 30 cuadros
  * de 300 px en una rejilla de 6 columnas × 5 filas (1800 × 1500). El cuadro `i`
@@ -83,6 +85,9 @@ enum class MascotMoment(val gesture: MascotGesture, val pushType: String?) {
     TEAM_PRIORITY(MascotGesture.SORPRENDIDO, "team_priority"),
     POSTULATION_APPROVED(MascotGesture.GUINO, "postulation_approved"),
     TEAM_INVITE(MascotGesture.GUINO, "team_invite"),
+
+    /** Al organizador: un miembro del equipo dijo "Voy" y entró aprobado directo. */
+    TEAM_MEMBER_JOINED(MascotGesture.GUINO, "team_member_joined"),
     POSTULATION_REJECTED(MascotGesture.TRISTE, "postulation_rejected"),
     POSTULATION_CANCELLED(MascotGesture.TRISTE, "postulation_cancelled"),
     POSTULATION_WITHDRAWN(MascotGesture.TRISTE, "postulation_withdrawn"),
@@ -90,14 +95,23 @@ enum class MascotMoment(val gesture: MascotGesture, val pushType: String?) {
     CONVOCATORY_REMINDER(MascotGesture.PREOCUPADO, "convocatory_reminder"),
     TEAM_WINDOW_OPENED(MascotGesture.TRANQUILO, "team_window_opened"),
 
-    /** El organizador aprobó al último postulante y el partido quedó completo. */
-    MATCH_FILLED(MascotGesture.CELEBRANDO, null),
+    /** Tiene racha y no ha jugado esta semana (push del viernes y "Tu temporada"). */
+    STREAK_AT_RISK(MascotGesture.PICARO, "streak_at_risk"),
+
+    /**
+     * El partido quedó completo: el organizador aprobó al último postulante, o un
+     * "Voy" del equipo llenó el último cupo (llega por push `match_filled`).
+     */
+    MATCH_FILLED(MascotGesture.CELEBRANDO, "match_filled"),
 
     /** Resumen del partido tras escanear el QR de asistencia. */
     MATCH_SUMMARY(MascotGesture.CELEBRANDO, null),
 
     /** El Cromo subió de nivel. */
     LEVEL_UP(MascotGesture.CELEBRANDO, null),
+
+    /** Ya jugó esta semana: la racha está asegurada. */
+    STREAK_SECURED(MascotGesture.CELEBRANDO, null),
 }
 
 /** Momento de la mascota para un push según su `type`, o null si el tipo no se conoce. */
@@ -107,3 +121,13 @@ fun momentForPush(type: String?): MascotMoment? =
 /** Momento de la revisión de la convocatoria: preocupado si quedan zonas en rojo. */
 fun momentForReview(hasInvalidZones: Boolean): MascotMoment =
     if (hasInvalidZones) MascotMoment.REVIEW_INCOMPLETE else MascotMoment.REVIEW_READY
+
+/**
+ * Momento de la mascota para la racha: pícaro si está en peligro (con o sin
+ * comodín), celebrando si ya la aseguró y en reposo si todavía no hay racha.
+ */
+fun momentForStreak(status: StreakStatus): MascotMoment = when (status) {
+    StreakStatus.SECURED -> MascotMoment.STREAK_SECURED
+    StreakStatus.AT_RISK, StreakStatus.AT_RISK_COVERED -> MascotMoment.STREAK_AT_RISK
+    StreakStatus.START -> MascotMoment.IDLE
+}

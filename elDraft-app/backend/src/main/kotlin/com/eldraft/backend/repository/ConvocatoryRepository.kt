@@ -286,6 +286,24 @@ open class ConvocatoryRepository {
     }
 
     /**
+     * Ejecuta [block] en UNA transacción con la fila de la convocatoria bloqueada
+     * (`SELECT … FOR UPDATE`, como `TrustPointsRepository.settleMatch`). Serializa
+     * por convocatoria el "Voy" del equipo contra otros "Voy" y contra la apertura.
+     *
+     * Los métodos de repositorio que [block] llame se unen a esta transacción (su
+     * `transaction {}` anidado reutiliza la de fuera), así que si [block] lanza se
+     * deshace todo. Exposed puede reintentar [block] ante un error SQL: no debe
+     * tener efectos fuera de la base (pushes, websockets); esos van después.
+     */
+    open fun <T> withRowLock(id: UUID, block: () -> T): T = transaction {
+        ConvocatoriesTable.select(ConvocatoriesTable.id)
+            .where { ConvocatoriesTable.id eq id }
+            .forUpdate()
+            .singleOrNull()
+        block()
+    }
+
+    /**
      * team_only → active. UPDATE condicional: devuelve true solo a quien hizo la
      * transición, así la apertura es idempotente aunque el scheduler y una
      * lectura coincidan.
