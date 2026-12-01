@@ -54,6 +54,8 @@ sealed class Screen(val route: String) {
     object TeamDetail : Screen("team/{teamId}") {
         fun route(id: String) = "team/$id"
     }
+    /** "Tu temporada": racha, comodines y puntos de confianza (desde el chip del Perfil). */
+    object Season : Screen("season")
 }
 
 /**
@@ -97,6 +99,8 @@ private fun resolveDeepLink(uri: Uri?): DeepLinkTarget? {
         "teams" -> DeepLinkTarget(
             Screen.Teams.route(uri.pathSegments.firstOrNull()?.let { TeamsTab.fromKey(it) }),
         )
+        // eldraft://season (push streak_at_risk) → "Tu temporada".
+        "season" -> DeepLinkTarget(Screen.Season.route)
         else -> null
     }
 }
@@ -187,6 +191,7 @@ fun ElDraftApp(deepLinkUri: Uri? = null) {
                 onOpenMatchSummary = { id -> navController.navigate(Screen.MatchSummary.route(id)) },
                 onEditProfile = { navController.navigate(Screen.ProfileEdit.route) },
                 onOpenTeam = { id -> navController.navigate(Screen.TeamDetail.route(id)) },
+                onOpenSeason = { navController.navigate(Screen.Season.route) { launchSingleTop = true } },
                 onLoggedOut = {
                     navController.navigate(Screen.Login.route) {
                         popUpTo(Screen.Home.route) { inclusive = true }
@@ -283,6 +288,9 @@ fun ElDraftApp(deepLinkUri: Uri? = null) {
                 convocatoryId = it.arguments?.getString("convocatoryId") ?: "",
                 onClose = { navController.popBackStack() },
             )
+        }
+        composable(Screen.Season.route) {
+            SeasonScreen(onBack = { navController.popBackStack() })
         }
         composable(Screen.PostMatchRating.route) {
             PostMatchRatingScreen(

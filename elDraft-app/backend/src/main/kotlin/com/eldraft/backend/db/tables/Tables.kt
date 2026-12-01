@@ -1,6 +1,8 @@
 package com.eldraft.backend.db.tables
 
 import org.jetbrains.exposed.dao.id.UUIDTable
+import org.jetbrains.exposed.sql.Table
+import org.jetbrains.exposed.sql.javatime.date
 import org.jetbrains.exposed.sql.javatime.datetime
 
 object UsersTable : UUIDTable("users") {
@@ -35,6 +37,13 @@ object PlayerProfilesTable : UUIDTable("player_profiles") {
     val responsibilityScore = double("responsibility_score").default(5.0)
     val totalMatches = integer("total_matches").default(0)
     val cancelPenaltyCount = integer("cancel_penalty_count").default(0)
+    // Racha semanal (capa 3a). Semanas seguidas con asistencia verificada, ya
+    // cerradas: la semana en curso no suma hasta el cierre del lunes. Las fichas
+    // que existían antes arrancan en 0/0/1 por los defaults.
+    val currentStreak = integer("current_streak").default(0)
+    val bestStreak = integer("best_streak").default(0)
+    // Comodines: se empieza con 1, se gana 1 cada 4 semanas de racha, máximo 2.
+    val streakFreezes = integer("streak_freezes").default(1)
 }
 
 // location se almacena como texto WKT y se convierte con PostGIS
@@ -75,6 +84,10 @@ object ConvocatoriesTable : UUIDTable("convocatories") {
     val openedAt = datetime("opened_at").nullable()
     // Cuándo se publicó (pin + aviso a cercanos). Null mientras no se publique.
     val publishedAt = datetime("published_at").nullable()
+    // Liquidación de puntos de confianza (capa 3a). Null mientras no se haya
+    // hecho; marcarla es lo que vuelve idempotente el reparto.
+    val pointsSettledAt = datetime("points_settled_at").nullable()
+    val sportsmanshipSettledAt = datetime("sportsmanship_settled_at").nullable()
 }
 
 object PostulationsTable : UUIDTable("postulations") {
@@ -181,4 +194,80 @@ object RatingsTable : UUIDTable("ratings") {
     val sportsmanshipScore = integer("sportsmanship_score")
     val responsibilityScore = integer("responsibility_score")
     val createdAt = datetime("created_at")
+}
+
+/**
+ * Puntos de confianza otorgados (capa 3a). Una fila = un motivo de un partido
+ * para un jugador: `reason` es attendance | early_arrival | organized |
+ * sportsmanship. El índice único jugador+partido+motivo es lo que impide
+ * repartir dos veces lo mismo (la liquidación inserta con insertIgnore).
+ *
+ * `match_date` es la fecha local de `scheduled_at` (tope de 2 partidos por día);
+ * `week_start` sale de `awarded_at` (puntos de la semana).
+ */
+object TrustPointsTable : UUIDTable("trust_points") {
+    val playerId = reference("player_id", UsersTable)
+    val convocatoryId = reference("convocatory_id", ConvocatoriesTable)
+    val reason = varchar("reason", 20)
+    val points = integer("points")
+    val matchDate = date("match_date")
+    val weekStart = date("week_start")
+    val awardedAt = datetime("awarded_at")
+
+    init {
+        uniqueIndex(playerId, convocatoryId, reason)
+        index(false, playerId, matchDate)
+        index(false, playerId, weekStart)
+    }
+}
+
+/**
+ * Resultado del cierre de una semana para un jugador: played | frozen | broken,
+ * con la racha y los comodines que le quedaron. Índice único jugador+semana: el
+ * cierre se puede reiniciar a mitad sin aplicar dos veces la misma semana.
+ */
+object StreakWeeksTable : UUIDTable("streak_weeks") {
+    val playerId = reference("player_id", UsersTable)
+    val weekStart = date("week_start")
+    val outcome = varchar("outcome", 10)
+    val streakAfter = integer("streak_after")
+    val freezesAfter = integer("freezes_after")
+    val closedAt = datetime("closed_at")
+
+    init {
+        uniqueIndex(playerId, weekStart)
+    }
+}
+
+/** Cierres semanales: `closed_at` null = empezó y no terminó (se retoma). */
+object WeeklyClosuresTable : UUIDTable("weekly_closures") {
+    val weekStart = date("week_start").uniqueIndex()
+    val startedAt = datetime("started_at")
+    val closedAt = datetime("closed_at").nullable()
+}
+
+/**
+ * Avisos de gamificación enviados. Índice único usuario+día: máximo uno por día,
+ * y la fila se inserta ANTES de enviar (si FCM falla, no se reintenta).
+ */
+object GamificationPushesTable : UUIDTable("gamification_pushes") {
+    val userId = reference("user_id", UsersTable)
+    val sentOn = date("sent_on")
+    val kind = varchar("kind", 30)
+    val sentAt = datetime("sent_at")
+
+    init {
+        uniqueIndex(userId, sentOn)
+    }
+}
+
+/**
+ * Valores fijos de la gamificación, escritos una sola vez. `points_since` es el
+ * momento del lanzamiento: nada anterior da puntos ni racha (sin retroactividad).
+ */
+object GamificationMetaTable : Table("gamification_meta") {
+    val key = varchar("key", 40)
+    val value = varchar("value", 64)
+
+    override val primaryKey = PrimaryKey(key)
 }

@@ -7,6 +7,7 @@ import com.eldraft.data.remote.ConvocatoryApi
 import com.eldraft.data.remote.PlayerApi
 import com.eldraft.data.remote.PostulationApi
 import com.eldraft.data.remote.RatingApi
+import com.eldraft.data.remote.SeasonApi
 import com.eldraft.data.remote.TeamApi
 import com.eldraft.data.repository.TeamPriorityRepositoryImpl
 import com.eldraft.data.repository.TeamRepositoryImpl
@@ -33,12 +34,14 @@ import com.eldraft.data.repository.ConvocatoryRepositoryImpl
 import com.eldraft.data.repository.PostulationRepositoryImpl
 import com.eldraft.data.repository.ProfileRepositoryImpl
 import com.eldraft.data.repository.RatingRepositoryImpl
+import com.eldraft.data.repository.SeasonRepositoryImpl
 import com.eldraft.domain.repository.AttendanceRepository
 import com.eldraft.domain.repository.AuthRepository
 import com.eldraft.domain.repository.ConvocatoryRepository
 import com.eldraft.domain.repository.PostulationRepository
 import com.eldraft.domain.repository.ProfileRepository
 import com.eldraft.domain.repository.RatingRepository
+import com.eldraft.domain.repository.SeasonRepository
 import com.eldraft.domain.usecase.auth.GetMyAccountUseCase
 import com.eldraft.domain.usecase.auth.DeleteAccountUseCase
 import com.eldraft.domain.usecase.auth.LogoutUseCase
@@ -66,6 +69,7 @@ import com.eldraft.domain.usecase.postulation.GetMyPostulationsUseCase
 import com.eldraft.domain.usecase.postulation.RejectApplicantUseCase
 import com.eldraft.domain.usecase.postulation.WithdrawPostulationUseCase
 import com.eldraft.domain.usecase.profile.SaveProfileUseCase
+import com.eldraft.domain.usecase.season.GetSeasonUseCase
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
@@ -90,6 +94,7 @@ val sharedModule = module {
     singleOf(::AttendanceApi)
     singleOf(::RatingApi)
     singleOf(::TeamApi)
+    singleOf(::SeasonApi)
 
     // Repositorios (interfaz de dominio ← implementación de data)
     singleOf(::AuthRepositoryImpl) { bind<AuthRepository>() }
@@ -100,6 +105,7 @@ val sharedModule = module {
     singleOf(::RatingRepositoryImpl) { bind<RatingRepository>() }
     singleOf(::TeamRepositoryImpl) { bind<TeamRepository>() }
     singleOf(::TeamPriorityRepositoryImpl) { bind<TeamPriorityRepository>() }
+    singleOf(::SeasonRepositoryImpl) { bind<SeasonRepository>() }
 
     // Casos de uso (orquestación de negocio). Requiere GoogleSignInProvider /
     // EmailAuthProvider provistos por la plataforma.
@@ -145,4 +151,5 @@ val sharedModule = module {
     factoryOf(::GetTeamPriorityInvitesUseCase)
     factoryOf(::RespondTeamPriorityUseCase)
     factoryOf(::OpenConvocatoryToPublicUseCase)
+    factoryOf(::GetSeasonUseCase)
 }

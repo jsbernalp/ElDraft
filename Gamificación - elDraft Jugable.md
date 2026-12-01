@@ -45,6 +45,21 @@ actividad, la gente se postularía a todo y no llegaría.
 | Compartir alineación | Fuera de la capa 2. |
 | Cromo | Inclinación con giroscopio. Holográfico (solo Ídolo) con AGSL en Android 13+ y degradado en versiones anteriores. |
 
+### Capa 3a — confirmadas (30 nov 2026)
+
+Puntos, semana, racha, anti-trampa, avisos y "Dónde vive" de la tabla de abajo, tal cual. Además:
+
+| Tema | Decisión |
+|---|---|
+| Organizador | Gana los **+15** solo si **escaneó** el QR y el partido tuvo ≥ 4 asistencias contando la suya. |
+| Compañerismo | Promedio de Deportividad recibido en ese partido, con **≥ 2 calificaciones**. Se calcula una vez, 24 h después del inicio; las notas posteriores cuentan para el Cromo, no para los puntos. |
+| Cuándo se reparten | Un minuto después de cerrar la ventana del QR (inicio + 46 min), cuando ya no se puede escanear ni cancelar; el minuto de gracia evita perder un escaneo del último instante. Antes, el resumen muestra los puntos **en juego** y "Van N de M". |
+| Tope diario | Se reparte en orden de hora del partido: cuentan los dos primeros del día. El compañerismo solo se da en partidos que ya dieron puntos base. |
+| Sin retroactividad | El backend guarda una vez `points_since` al arrancar; solo cuentan partidos posteriores. |
+| Semana de una asistencia | La del escaneo (`scanned_at`). Los puntos cuentan en la semana en que se otorgan. |
+| Comodín | Automático al cerrar la semana, sin botón "Usar". |
+| Calificaciones mínimas | Cuentan calificadores distintos, no filas. |
+
 ### Capa 3 — recomendadas (confirmar al arrancar cada entrega)
 
 | Tema | Recomendación |

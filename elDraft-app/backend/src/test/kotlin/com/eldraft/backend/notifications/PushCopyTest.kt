@@ -35,6 +35,8 @@ class PushCopyTest {
         "team_priority/no_deadline" to PushCopy.teamPriority(longTeam, longFormat, longWhen, null),
         "team_window_opened/published" to PushCopy.teamWindowOpened(published = true, free = 21),
         "team_window_opened/filled" to PushCopy.teamWindowOpened(published = false, free = 0),
+        "streak_at_risk" to PushCopy.streakAtRisk(weeks = 999, hasFreeze = false),
+        "streak_at_risk/comodin" to PushCopy.streakAtRisk(weeks = 999, hasFreeze = true),
     )
 
     @Test
@@ -73,6 +75,14 @@ class PushCopyTest {
         assertTrue("falta 1" in PushCopy.newConvocatory("Fútbol 5", 1).body)
         assertTrue("faltan 3" in PushCopy.newConvocatory("Fútbol 5", 3).body)
         assertTrue("falta 1" in PushCopy.teamWindowOpened(published = true, free = 1).body)
+    }
+
+    @Test
+    fun `la racha en peligro dice las semanas y si hay comodin`() {
+        assertTrue("1 semana de racha" in PushCopy.streakAtRisk(1, hasFreeze = false).body)
+        assertTrue("5 semanas de racha" in PushCopy.streakAtRisk(5, hasFreeze = true).body)
+        assertTrue("comodín" in PushCopy.streakAtRisk(5, hasFreeze = true).body)
+        assertTrue("no te queda comodín" in PushCopy.streakAtRisk(5, hasFreeze = false).body)
     }
 
     @Test

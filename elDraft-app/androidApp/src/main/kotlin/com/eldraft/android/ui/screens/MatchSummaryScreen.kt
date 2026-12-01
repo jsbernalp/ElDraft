@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -34,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.eldraft.android.R
 import com.eldraft.android.ui.attendance.MatchSummaryUiState
@@ -45,23 +47,33 @@ import com.eldraft.android.ui.components.ElDraftButtonVariant
 import com.eldraft.android.ui.components.EmptyState
 import com.eldraft.android.ui.components.LoadingState
 import com.eldraft.android.ui.components.MascotView
+import com.eldraft.android.ui.components.PointLineRow
+import com.eldraft.android.ui.components.StreakFlame
+import com.eldraft.android.ui.components.streakMessage
 import com.eldraft.android.ui.components.labelRes
 import com.eldraft.android.ui.theme.ElDraftTheme
 import com.eldraft.android.util.systemAnimationsEnabled
 import com.eldraft.data.models.DomainCatalogs
+import com.eldraft.data.models.MatchPointLine
+import com.eldraft.data.models.MatchPoints
 import com.eldraft.data.models.MatchSummary
+import com.eldraft.data.models.SeasonStreak
 import com.eldraft.domain.mascot.MascotMoment
 import com.eldraft.domain.match.Arrival
 import com.eldraft.domain.profile.CromoTier
 import com.eldraft.domain.profile.CromoTierProgress
+import com.eldraft.domain.season.MatchPointsStatus
+import com.eldraft.domain.season.MatchPointsView
+import com.eldraft.domain.season.StreakView
 import org.koin.androidx.compose.koinViewModel
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
  * Resumen del partido de quien acaba de escanear el QR (o lo abre desde "Resumen"
- * en la tarjeta de Mis partidos): mascota celebrando, a qué hora llegó, partidos
- * jugados, asistencia y cuánto le falta para el siguiente nivel del Cromo.
+ * en la tarjeta de Mis partidos): mascota celebrando, puntos de confianza (en juego
+ * o ganados), a qué hora llegó, la racha, partidos jugados, asistencia y cuánto le
+ * falta para el siguiente nivel del Cromo.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -154,6 +166,11 @@ private fun SummaryBody(state: MatchSummaryUiState, summary: MatchSummary, onClo
             textAlign = TextAlign.Center,
         )
 
+        state.points?.let { points ->
+            Spacer(Modifier.height(ElDraftTheme.spacing.xl))
+            PointsBlock(points)
+        }
+
         state.arrival?.let { arrival ->
             Spacer(Modifier.height(ElDraftTheme.spacing.xl))
             SummaryCard {
@@ -175,6 +192,11 @@ private fun SummaryBody(state: MatchSummaryUiState, summary: MatchSummary, onClo
                     )
                 }
             }
+        }
+
+        state.streak?.let { streak ->
+            Spacer(Modifier.height(ElDraftTheme.spacing.md))
+            StreakRow(streak)
         }
 
         val total = summary.totalMatches
@@ -231,6 +253,118 @@ private fun SummaryBody(state: MatchSummaryUiState, summary: MatchSummary, onClo
             onClick = onClose,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+/**
+ * Puntos de confianza del partido: "+N puntos de confianza" (o "en juego" si aún
+ * no se liquida) con sus líneas, y debajo el motivo cuando no suma o falta gente.
+ */
+@Composable
+private fun PointsBlock(points: MatchPointsView) {
+    val showTotal = points.lines.isNotEmpty() &&
+        points.status in setOf(MatchPointsStatus.PENDING, MatchPointsStatus.AWARDED, MatchPointsStatus.UNKNOWN)
+    if (showTotal) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.sm, Alignment.CenterHorizontally),
+        ) {
+            Text(
+                stringResource(R.string.points_value, points.total),
+                style = MaterialTheme.typography.displaySmall,
+                fontWeight = FontWeight.Black,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                stringResource(
+                    if (points.isProjection) R.string.summary_points_pending_label else R.string.summary_points_awarded_label,
+                ),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = ElDraftTheme.alpha.textSecondary),
+                modifier = Modifier.padding(bottom = ElDraftTheme.spacing.xs),
+            )
+        }
+        Spacer(Modifier.height(ElDraftTheme.spacing.md))
+        SummaryCard {
+            Column(verticalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md)) {
+                points.lines.forEach { PointLineRow(reason = it.reason, points = it.points) }
+            }
+        }
+    }
+    pointsMessage(points)?.let { message ->
+        if (showTotal) Spacer(Modifier.height(ElDraftTheme.spacing.md))
+        SummaryCard {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md),
+            ) {
+                Icon(
+                    Icons.Filled.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.size(ElDraftTheme.size.iconLg),
+                )
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+/** El porqué de los puntos según el estado; null cuando las líneas lo dicen todo. */
+@Composable
+private fun pointsMessage(points: MatchPointsView): String? = when (points.status) {
+    MatchPointsStatus.PENDING -> if (points.needsMorePlayers) {
+        pluralStringResource(
+            R.plurals.summary_points_pending_missing,
+            points.missingAttendees,
+            points.validatedCount,
+            points.minAttendees,
+            points.missingAttendees,
+        )
+    } else {
+        stringResource(R.string.summary_points_pending_ready, points.validatedCount, points.minAttendees)
+    }
+    MatchPointsStatus.NOT_ENOUGH_PLAYERS ->
+        stringResource(R.string.summary_points_not_enough, points.validatedCount, points.minAttendees)
+    MatchPointsStatus.DAILY_CAP -> stringResource(R.string.summary_points_daily_cap)
+    MatchPointsStatus.CANCELLED -> stringResource(R.string.summary_points_cancelled)
+    MatchPointsStatus.AWARDED, MatchPointsStatus.UNKNOWN -> null
+}
+
+/** Fila de racha: la llama (encendida si esta semana ya cuenta) y qué significa. */
+@Composable
+private fun StreakRow(streak: StreakView) {
+    SummaryCard {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md),
+        ) {
+            // Alto de la llama en la fila del resumen (one-off, entre iconLg e iconXl).
+            StreakFlame(lit = streak.thisWeekPlayed, modifier = Modifier.height(40.dp))
+            Column {
+                Text(
+                    if (streak.streak > 0) {
+                        pluralStringResource(R.plurals.summary_streak_title, streak.streak, streak.streak)
+                    } else {
+                        stringResource(R.string.summary_streak_none)
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    streakMessage(streak),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textSecondary),
+                )
+            }
+        }
     }
 }
 
@@ -316,6 +450,15 @@ private fun MatchSummaryPreview() {
                 ),
                 arrival = Arrival.EARLY,
                 tierProgress = CromoTier.progress(37, 96.0),
+                points = MatchPointsView.of(
+                    MatchPoints(
+                        status = "pending",
+                        lines = listOf(MatchPointLine("attendance", 20), MatchPointLine("early_arrival", 10)),
+                        validatedCount = 2,
+                        minAttendees = 4,
+                    ),
+                ),
+                streak = StreakView.of(SeasonStreak(current = 4, best = 6, freezes = 1, thisWeekPlayed = true)),
             ),
             onRetry = {},
             onClose = {},

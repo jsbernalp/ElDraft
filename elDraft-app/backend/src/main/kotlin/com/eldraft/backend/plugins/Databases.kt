@@ -4,9 +4,13 @@ import com.eldraft.backend.db.tables.*
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import io.ktor.server.application.*
+import com.eldraft.backend.repository.TrustPointsRepository
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SchemaUtils
+import org.jetbrains.exposed.sql.Transaction
+import org.jetbrains.exposed.sql.insertIgnore
 import org.jetbrains.exposed.sql.transactions.transaction
+import java.time.LocalDateTime
 
 fun Application.configureDatabases() {
     // La URL puede llegar en formato JDBC (dev, application.conf) o como URI de
@@ -56,8 +60,8 @@ fun Application.configureDatabases() {
 
     if (resetOnStart) {
         log.warn(
-            "database.resetOnStart=true -> BORRANDO ratings, asistencias, postulaciones y " +
-                "convocatorias. Esto es solo para desarrollo; nunca lo actives en producción."
+            "database.resetOnStart=true -> BORRANDO ratings, asistencias, postulaciones, " +
+                "convocatorias y gamificación. Esto es solo para desarrollo; nunca lo actives en producción."
         )
         // Borramos en orden de dependencias (FK).
         transaction {
@@ -82,6 +86,17 @@ fun Application.configureDatabases() {
                 END ${'$'}${'$'};
                 """.trimIndent()
             )
+            // Gamificación (capa 3a). trust_points referencia convocatories, así
+            // que va antes; las demás se vacían para que la temporada arranque
+            // de cero (gamification_meta incluida: points_since se reescribe abajo).
+            deleteAllIfExists("trust_points")
+            deleteAllIfExists("streak_weeks")
+            deleteAllIfExists("weekly_closures")
+            deleteAllIfExists("gamification_pushes")
+            deleteAllIfExists("gamification_meta")
+            // Invitaciones de prioridad de equipo: FK a convocatories sin cascada,
+            // así que también van antes.
+            deleteAllIfExists("team_priority_invites")
             exec("DELETE FROM attendance_records;")
             exec("DELETE FROM postulations;")
             exec("DELETE FROM convocatories;")
@@ -103,8 +118,20 @@ fun Application.configureDatabases() {
             PlayerNoShowMarksTable,
             TeamsTable,
             TeamMembersTable,
-            TeamPriorityInvitesTable
+            TeamPriorityInvitesTable,
+            TrustPointsTable,
+            StreakWeeksTable,
+            WeeklyClosuresTable,
+            GamificationPushesTable,
+            GamificationMetaTable,
         )
+
+        // Lanzamiento de la temporada (capa 3a): se escribe UNA vez y nunca se
+        // pisa. Nada anterior da puntos ni racha (sin retroactividad).
+        GamificationMetaTable.insertIgnore {
+            it[GamificationMetaTable.key] = TrustPointsRepository.POINTS_SINCE_KEY
+            it[GamificationMetaTable.value] = TrustPointsRepository.formatSince(LocalDateTime.now())
+        }
 
         // Columna geoespacial PostGIS (Exposed no la modela nativamente).
         // Se gestiona vía SQL crudo: GEOGRAPHY(POINT,4326) + índice GIST.
@@ -197,8 +224,33 @@ fun Application.configureDatabases() {
                     responsibility_score = 5.0;
                 """.trimIndent()
             )
+            // Con streak_weeks vacía, la racha de las fichas vuelve al arranque.
+            exec(
+                """
+                UPDATE player_profiles
+                SET current_streak = 0,
+                    best_streak = 0,
+                    streak_freezes = 1;
+                """.trimIndent()
+            )
         }
     }
 
     log.info("Database connected and schema synchronized (PostGIS location + GIST index)")
+}
+
+/**
+ * DELETE de una tabla que puede no existir todavía (el reset corre antes de crear
+ * el esquema). [table] es siempre un nombre fijo del código, nunca dato externo.
+ */
+private fun Transaction.deleteAllIfExists(table: String) {
+    exec(
+        """
+        DO ${'$'}${'$'} BEGIN
+            IF to_regclass('public.$table') IS NOT NULL THEN
+                DELETE FROM $table;
+            END IF;
+        END ${'$'}${'$'};
+        """.trimIndent()
+    )
 }

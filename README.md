@@ -164,6 +164,8 @@ Base: `/api/v1`
 | `PUT` | `/postulations/:id/reject` | Rechazar postulante |
 | `POST` | `/attendance/generate-qr` | Genera QR (expira en 10 min) |
 | `POST` | `/attendance/scan` | Valida asistencia |
+| `GET` | `/attendance/:id/summary` | Resumen del partido para quien escaneó (incluye puntos de confianza y racha) |
+| `GET` | `/me/season` | Tu temporada: puntos de confianza, racha, comodines y últimas 8 semanas |
 | `POST` | `/ratings` | Calificación post-partido |
 
 ### WebSocket

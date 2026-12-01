@@ -2,6 +2,8 @@ package com.eldraft.backend.routes
 
 import com.eldraft.backend.plugins.currentUserId
 import com.eldraft.backend.service.AttendanceService
+import com.eldraft.backend.service.MatchSummaryExtras
+import com.eldraft.backend.service.SeasonService
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.auth.*
@@ -10,6 +12,7 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.serialization.Serializable
 import org.koin.ktor.ext.get
+import org.slf4j.LoggerFactory
 import java.util.UUID
 
 @Serializable
@@ -28,6 +31,9 @@ data class ScanQrResponse(val validated: Boolean, val convocatoryId: String, val
  * Resumen del partido para quien escaneó. `minutesBeforeStart`: positivo = llegó
  * antes, 0 = a la hora, negativo = tarde. Fechas en hora local sin zona
  * (`2026-06-10T18:52:00`).
+ *
+ * `points` y `streak` (capa 3a) no llevan default: viajan siempre, como null
+ * cuando no aplican (partido anterior al lanzamiento / sin ficha de jugador).
  */
 @Serializable
 data class MatchSummaryDto(
@@ -40,10 +46,15 @@ data class MatchSummaryDto(
     val addressText: String? = null,
     val totalMatches: Int? = null,
     val attendancePct: Double? = null,
+    val points: MatchPointsDto?,
+    val streak: StreakDto?,
 )
+
+private val log = LoggerFactory.getLogger("AttendanceRoutes")
 
 fun Route.attendanceRoutes() {
     val service = application.get<AttendanceService>()
+    val season = application.get<SeasonService>()
 
     authenticate("firebase-auth") {
         route("/attendance") {
@@ -80,6 +91,14 @@ fun Route.attendanceRoutes() {
                 val convocatoryId = parseUuid(call.parameters["convocatoryId"], "convocatoryId")
                 val requesterId = call.currentUserId()
                 val s = service.summary(convocatoryId, requesterId)
+                // Después de summary, que ya validó al participante. La temporada
+                // es un añadido: si falla, el resumen de la capa 2 sale igual.
+                val extras = try {
+                    season.summaryExtras(convocatoryId, requesterId)
+                } catch (e: Exception) {
+                    log.warn("Resumen sin puntos ni racha para $convocatoryId: ${e.message}")
+                    MatchSummaryExtras(points = null, streak = null)
+                }
                 call.respond(
                     HttpStatusCode.OK,
                     MatchSummaryDto(
@@ -92,6 +111,8 @@ fun Route.attendanceRoutes() {
                         addressText = s.addressText,
                         totalMatches = s.totalMatches,
                         attendancePct = s.attendancePct,
+                        points = extras.points?.toDto(),
+                        streak = extras.streak?.toDto(),
                     ),
                 )
             }

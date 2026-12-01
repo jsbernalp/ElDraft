@@ -29,6 +29,7 @@ fun Application.configureRouting() {
             noShowRoutes()
             attendanceDeclarationRoutes()
             teamRoutes()
+            seasonRoutes()
         }
         mapWebSocketRoute()
     }

@@ -6,14 +6,17 @@ import com.eldraft.backend.auth.JwtService
 import com.eldraft.backend.auth.MockTokenVerifier
 import com.eldraft.backend.auth.TokenVerifier
 import com.eldraft.backend.notifications.FcmService
+import com.eldraft.backend.notifications.GamificationNotifier
 import com.eldraft.backend.repository.AttendanceDeclarationRepository
 import com.eldraft.backend.repository.AttendanceRepository
 import com.eldraft.backend.repository.ConvocatoryRepository
 import com.eldraft.backend.repository.NoShowRepository
 import com.eldraft.backend.repository.PostulationRepository
 import com.eldraft.backend.repository.RatingRepository
+import com.eldraft.backend.repository.StreakRepository
 import com.eldraft.backend.repository.TeamPriorityInviteRepository
 import com.eldraft.backend.repository.TeamRepository
+import com.eldraft.backend.repository.TrustPointsRepository
 import com.eldraft.backend.repository.UserRepository
 import com.eldraft.backend.service.AttendanceDeclarationService
 import com.eldraft.backend.service.AttendanceService
@@ -24,12 +27,15 @@ import com.eldraft.backend.service.NoShowService
 import com.eldraft.backend.service.PlayerService
 import com.eldraft.backend.service.PostulationService
 import com.eldraft.backend.service.RatingService
+import com.eldraft.backend.service.SeasonService
+import com.eldraft.backend.service.StreakService
 import com.eldraft.backend.service.TeamInviteRateLimiter
 import com.eldraft.backend.service.NearbyNotifier
 import com.eldraft.backend.service.PostulationCreator
 import com.eldraft.backend.service.TeamPriorityHooks
 import com.eldraft.backend.service.TeamPriorityService
 import com.eldraft.backend.service.TeamService
+import com.eldraft.backend.service.TrustPointsService
 import com.eldraft.backend.websocket.MapPinBroadcaster
 import com.eldraft.backend.websocket.PinBroadcaster
 import io.ktor.server.config.*
@@ -175,6 +181,8 @@ fun backendModule(config: ApplicationConfig) = module {
     singleOf(::AttendanceDeclarationRepository)
     singleOf(::TeamRepository)
     singleOf(::TeamPriorityInviteRepository)
+    singleOf(::TrustPointsRepository)
+    singleOf(::StreakRepository)
 
     // Servicios por feature (rutas delgadas delegan aquí)
     singleOf(::AuthService)
@@ -232,4 +240,9 @@ fun backendModule(config: ApplicationConfig) = module {
     // un singleton para que el conteo sobreviva entre peticiones.
     single { TeamInviteRateLimiter() }
     single { TeamService(teams = get(), users = get(), fcm = get(), rateLimiter = get(), teamPriority = get()) }
+    // Gamificación (capa 3a). Explícitos: singleOf no resuelve el `clock` por defecto.
+    single { TrustPointsService(repo = get()) }
+    single { GamificationNotifier(streaks = get(), users = get(), fcm = get()) }
+    single { StreakService(streaks = get(), points = get(), notifier = get()) }
+    single { SeasonService(points = get(), streaks = get(), trustPoints = get()) }
 }

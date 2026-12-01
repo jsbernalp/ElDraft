@@ -128,6 +128,28 @@ object PushCopy {
             )
         }
 
+    // ── Gamificación ─────────────────────────────────────────────────────────
+
+    /**
+     * `streak_at_risk` → viernes por la tarde, a quien tiene racha y esta semana
+     * todavía no juega. Con comodín se le avisa que se gastará solo; sin él, que
+     * la racha se cae.
+     */
+    fun streakAtRisk(weeks: Int, hasFreeze: Boolean) =
+        if (hasFreeze) {
+            PushText(
+                title = "¿Esta semana no hay fútbol?",
+                body = "Llevas ${weeksText(weeks)} de racha y esta todavía no juegas. Si no apareces antes " +
+                    "del domingo, gasto tu comodín para salvarla… pero qué desperdicio, ¿no?",
+            )
+        } else {
+            PushText(
+                title = "Tu racha está en la cuerda floja",
+                body = "Llevas ${weeksText(weeks)} de racha y esta todavía no juegas. Ya no te queda comodín: " +
+                    "juega antes del domingo o se te cae.",
+            )
+        }
+
     private val MATCH_DATE = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", Locale.forLanguageTag("es-CO"))
 
     /** "jueves 3 de diciembre"; si la fecha no se puede leer, la deja tal cual. */
@@ -135,4 +157,6 @@ object PushCopy {
         parseSchedule(scheduledAt)?.let { MATCH_DATE.format(it) } ?: scheduledAt.take(10)
 
     private fun missing(n: Int) = if (n == 1) "falta 1" else "faltan $n"
+
+    private fun weeksText(n: Int) = if (n == 1) "1 semana" else "$n semanas"
 }

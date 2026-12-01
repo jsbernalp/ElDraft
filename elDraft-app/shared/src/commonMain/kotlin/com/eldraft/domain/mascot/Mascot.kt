@@ -1,5 +1,7 @@
 package com.eldraft.domain.mascot
 
+import com.eldraft.domain.season.StreakStatus
+
 /**
  * Geometría de las hojas de cuadros de la mascota (`mascot_<key>.webp`): 30 cuadros
  * de 300 px en una rejilla de 6 columnas × 5 filas (1800 × 1500). El cuadro `i`
@@ -90,6 +92,9 @@ enum class MascotMoment(val gesture: MascotGesture, val pushType: String?) {
     CONVOCATORY_REMINDER(MascotGesture.PREOCUPADO, "convocatory_reminder"),
     TEAM_WINDOW_OPENED(MascotGesture.TRANQUILO, "team_window_opened"),
 
+    /** Tiene racha y no ha jugado esta semana (push del viernes y "Tu temporada"). */
+    STREAK_AT_RISK(MascotGesture.PICARO, "streak_at_risk"),
+
     /** El organizador aprobó al último postulante y el partido quedó completo. */
     MATCH_FILLED(MascotGesture.CELEBRANDO, null),
 
@@ -98,6 +103,9 @@ enum class MascotMoment(val gesture: MascotGesture, val pushType: String?) {
 
     /** El Cromo subió de nivel. */
     LEVEL_UP(MascotGesture.CELEBRANDO, null),
+
+    /** Ya jugó esta semana: la racha está asegurada. */
+    STREAK_SECURED(MascotGesture.CELEBRANDO, null),
 }
 
 /** Momento de la mascota para un push según su `type`, o null si el tipo no se conoce. */
@@ -107,3 +115,13 @@ fun momentForPush(type: String?): MascotMoment? =
 /** Momento de la revisión de la convocatoria: preocupado si quedan zonas en rojo. */
 fun momentForReview(hasInvalidZones: Boolean): MascotMoment =
     if (hasInvalidZones) MascotMoment.REVIEW_INCOMPLETE else MascotMoment.REVIEW_READY
+
+/**
+ * Momento de la mascota para la racha: pícaro si está en peligro (con o sin
+ * comodín), celebrando si ya la aseguró y en reposo si todavía no hay racha.
+ */
+fun momentForStreak(status: StreakStatus): MascotMoment = when (status) {
+    StreakStatus.SECURED -> MascotMoment.STREAK_SECURED
+    StreakStatus.AT_RISK, StreakStatus.AT_RISK_COVERED -> MascotMoment.STREAK_AT_RISK
+    StreakStatus.START -> MascotMoment.IDLE
+}

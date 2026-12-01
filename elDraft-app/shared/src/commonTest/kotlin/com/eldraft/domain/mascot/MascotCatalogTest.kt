@@ -1,5 +1,7 @@
 package com.eldraft.domain.mascot
 
+import com.eldraft.domain.season.StreakStatus
+
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -11,7 +13,7 @@ class MascotCatalogTest {
         "new_convocatory", "new_postulation", "team_priority",
         "postulation_approved", "team_invite",
         "postulation_rejected", "postulation_cancelled", "postulation_withdrawn", "convocatory_cancelled",
-        "convocatory_reminder", "team_window_opened",
+        "convocatory_reminder", "team_window_opened", "streak_at_risk",
     )
 
     @Test
@@ -48,7 +50,7 @@ class MascotCatalogTest {
     }
 
     @Test
-    fun las_once_push_resuelven_a_un_momento() {
+    fun cada_push_conocida_resuelve_a_un_momento() {
         for (type in pushTypes) assertNotNull(momentForPush(type), type)
         assertEquals(pushTypes.toSet(), MascotMoment.entries.mapNotNull { it.pushType }.toSet())
     }
@@ -74,6 +76,7 @@ class MascotCatalogTest {
             "convocatory_cancelled" to MascotGesture.TRISTE,
             "convocatory_reminder" to MascotGesture.PREOCUPADO,
             "team_window_opened" to MascotGesture.TRANQUILO,
+            "streak_at_risk" to MascotGesture.PICARO,
         )
         for ((type, gesture) in expected) assertEquals(gesture, momentForPush(type)?.gesture, type)
         assertEquals(MascotGesture.PARPADEO, MascotMoment.IDLE.gesture)
@@ -83,7 +86,7 @@ class MascotCatalogTest {
 
     @Test
     fun los_momentos_de_celebracion_celebran_y_no_vienen_de_push() {
-        for (m in listOf(MascotMoment.MATCH_FILLED, MascotMoment.MATCH_SUMMARY, MascotMoment.LEVEL_UP)) {
+        for (m in listOf(MascotMoment.MATCH_FILLED, MascotMoment.MATCH_SUMMARY, MascotMoment.LEVEL_UP, MascotMoment.STREAK_SECURED)) {
             assertEquals(MascotGesture.CELEBRANDO, m.gesture, m.name)
             assertNull(m.pushType, m.name)
         }
@@ -93,5 +96,15 @@ class MascotCatalogTest {
     fun la_clave_devuelve_su_gesto() {
         for (g in MascotGesture.entries) assertEquals(g, MascotGesture.fromKey(g.key))
         assertNull(MascotGesture.fromKey("nada"))
+    }
+
+    @Test
+    fun racha_en_peligro_usa_picaro() {
+        assertEquals(MascotGesture.PICARO, MascotMoment.STREAK_AT_RISK.gesture)
+        assertEquals(MascotMoment.STREAK_AT_RISK, momentForPush("streak_at_risk"))
+        assertEquals(MascotMoment.STREAK_AT_RISK, momentForStreak(StreakStatus.AT_RISK))
+        assertEquals(MascotMoment.STREAK_AT_RISK, momentForStreak(StreakStatus.AT_RISK_COVERED))
+        assertEquals(MascotMoment.STREAK_SECURED, momentForStreak(StreakStatus.SECURED))
+        assertEquals(MascotMoment.IDLE, momentForStreak(StreakStatus.START))
     }
 }

@@ -78,7 +78,8 @@ class AttendanceService(
      * Valida el QR escaneado por un participante y registra su asistencia.
      * Reglas: token válido y vigente, participante (aprobado u organizador) en la
      * convocatoria, convocatoria no cancelada, dentro de la ventana del partido
-     * (de [SCAN_OPENS_BEFORE] antes a [SCAN_CLOSES_AFTER] después del inicio) y
+     * (de [MatchWindows.SCAN_OPENS_BEFORE] antes a [MatchWindows.SCAN_CLOSES_AFTER]
+     * después del inicio) y
      * sin asistencia previa. Todo se valida antes de registrar nada: el escaneo
      * alimenta total_matches y los niveles del Cromo.
      */
@@ -160,16 +161,14 @@ class AttendanceService(
         val start = parseSchedule(c.scheduledAt)
             ?: throw AttendanceWindowClosed(WINDOW_MESSAGE)
         val now = LocalDateTime.now(clock)
-        if (now.isBefore(start.minus(SCAN_OPENS_BEFORE)) || now.isAfter(start.plus(SCAN_CLOSES_AFTER))) {
+        if (now.isBefore(start.minus(MatchWindows.SCAN_OPENS_BEFORE)) ||
+            now.isAfter(start.plus(MatchWindows.SCAN_CLOSES_AFTER))
+        ) {
             throw AttendanceWindowClosed(WINDOW_MESSAGE)
         }
     }
 
     private companion object {
-        /** El QR se puede leer desde una hora antes del inicio... */
-        val SCAN_OPENS_BEFORE: Duration = Duration.ofMinutes(60)
-        /** ...hasta 45 minutos después (ambos extremos incluidos). */
-        val SCAN_CLOSES_AFTER: Duration = Duration.ofMinutes(45)
         const val WINDOW_MESSAGE =
             "El QR solo se puede leer desde una hora antes hasta 45 minutos después del inicio del partido"
 

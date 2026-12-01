@@ -74,6 +74,7 @@ fun MainScaffold(
     onOpenMatchSummary: (String) -> Unit,
     onEditProfile: () -> Unit,
     onOpenTeam: (String) -> Unit,
+    onOpenSeason: () -> Unit,
     onLoggedOut: () -> Unit,
 ) {
     val navController = rememberNavController()
@@ -146,6 +147,7 @@ fun MainScaffold(
                         ProfileTabScreen(
                             onEditProfile = onEditProfile,
                             onLoggedOut = onLoggedOut,
+                            onOpenSeason = onOpenSeason,
                         )
                     }
                 }

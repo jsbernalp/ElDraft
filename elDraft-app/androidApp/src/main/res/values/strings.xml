@@ -529,6 +529,22 @@
     <string name="summary_retry">Reintentar</string>
     <string name="summary_error_hint">Si ya escaneaste el QR, revisa tu conexión y vuelve a intentarlo.</string>
     <string name="summary_open">Resumen</string>
+    <!-- Resumen: puntos de confianza (capa 3a) -->
+    <string name="summary_points_awarded_label">puntos de confianza</string>
+    <string name="summary_points_pending_label">puntos en juego</string>
+    <plurals name="summary_points_pending_missing">
+        <item quantity="one">Van %1$d de %2$d asistencias verificadas. Falta %3$d para que el partido dé puntos: que escaneen todos.</item>
+        <item quantity="other">Van %1$d de %2$d asistencias verificadas. Faltan %3$d para que el partido dé puntos: que escaneen todos.</item>
+    </plurals>
+    <string name="summary_points_pending_ready">Van %1$d de %2$d asistencias verificadas. Los puntos se confirman cuando cierre el escaneo del partido.</string>
+    <string name="summary_points_not_enough">Este partido no dio puntos: se verificaron %1$d de %2$d asistencias. Sin QR no hay prueba.</string>
+    <string name="summary_points_daily_cap">Hoy ya sumaste puntos en todos los partidos que cuentan. Este va para tu racha, no para tus puntos.</string>
+    <string name="summary_points_cancelled">El partido se canceló, así que no da puntos.</string>
+    <plurals name="summary_streak_title">
+        <item quantity="one">Racha de %d semana</item>
+        <item quantity="other">Racha de %d semanas</item>
+    </plurals>
+    <string name="summary_streak_none">Todavía sin racha</string>
 
     <!-- Niveles del Cromo (CromoTier). Los usan el resumen del partido y el Cromo. -->
     <string name="cromo_tier_novato">Novato</string>
@@ -548,4 +564,88 @@
     <string name="mascot_cd_esperando">Mascota de elDraft esperando</string>
     <string name="mascot_cd_bravo">Mascota de elDraft brava</string>
     <string name="mascot_cd_dormido">Mascota de elDraft dormida</string>
+    <!-- Puntos de confianza: un motivo por PointReason. Deportividad reutiliza cromo_metric_sportsmanship. -->
+    <string name="points_value">+%1$d</string>
+    <string name="points_reason_attendance">Asistencia verificada</string>
+    <string name="points_reason_early_arrival">Llegaste antes de la hora</string>
+    <string name="points_reason_organized">Organizaste el partido</string>
+    <string name="points_reason_unknown">Otros puntos</string>
+
+    <!-- Racha (chip del Perfil, Tu temporada y resumen) -->
+    <plurals name="streak_chip_weeks">
+        <item quantity="one">%d semana seguida</item>
+        <item quantity="other">%d semanas seguidas</item>
+    </plurals>
+    <string name="streak_chip_start">Arranca tu racha</string>
+    <string name="streak_chip_at_risk">¡En peligro!</string>
+    <string name="streak_chip_open">Abrir Tu temporada</string>
+    <string name="streak_chip_flame_lit_cd">Racha encendida: esta semana ya jugaste</string>
+    <string name="streak_chip_flame_off_cd">Racha: esta semana todavía no juegas</string>
+    <string name="streak_msg_secured">Esta semana ya cuenta. Ahora no la vayas a soltar.</string>
+    <string name="streak_msg_at_risk_covered">Esta semana no has jugado. Tu comodín te cubre al cerrar, pero no abuses, ¿ah?</string>
+    <plurals name="streak_msg_at_risk">
+        <item quantity="one">Juega esta semana o tu racha de %d semana vuelve a cero. El sofá no cuenta como cancha.</item>
+        <item quantity="other">Juega esta semana o tu racha de %d semanas vuelve a cero. El sofá no cuenta como cancha.</item>
+    </plurals>
+    <string name="streak_msg_start">Juega un partido con QR esta semana y arranca tu racha.</string>
+    <plurals name="streak_best">
+        <item quantity="one">Tu récord: %d semana</item>
+        <item quantity="other">Tu récord: %d semanas</item>
+    </plurals>
+
+    <!-- Comodines de la racha (se gastan solos al cerrar la semana) -->
+    <plurals name="freeze_title">
+        <item quantity="one">%1$d comodín de %2$d</item>
+        <item quantity="other">%1$d comodines de %2$d</item>
+    </plurals>
+    <string name="freeze_rule">Se gasta solo al cerrar la semana si no jugaste: la racha no sube, pero tampoco se rompe.</string>
+    <plurals name="freeze_next">
+        <item quantity="one">Juega %d semana más para ganar otro.</item>
+        <item quantity="other">Juega %d semanas más para ganar otro.</item>
+    </plurals>
+    <string name="freeze_next_secured">Esta semana te ganaste uno: te llega al cerrar la semana.</string>
+    <string name="freeze_max">Tienes el máximo de comodines. Guárdalos para cuando llueva.</string>
+
+    <!-- Tu temporada -->
+    <string name="season_title">Tu temporada</string>
+    <string name="season_subtitle">Racha y puntos de confianza</string>
+    <string name="season_week">Semana %1$d</string>
+    <plurals name="season_week_days">
+        <item quantity="one">Semana %1$d · queda %2$d día</item>
+        <item quantity="other">Semana %1$d · quedan %2$d días</item>
+    </plurals>
+    <plurals name="season_streak_label">
+        <item quantity="one">semana seguida jugando</item>
+        <item quantity="other">semanas seguidas jugando</item>
+    </plurals>
+    <string name="season_week_short">S%1$d</string>
+    <string name="season_week_cd_played">Semana %1$d: jugada</string>
+    <string name="season_week_cd_frozen">Semana %1$d: salvada con un comodín</string>
+    <string name="season_week_cd_missed">Semana %1$d: sin jugar</string>
+    <string name="season_week_cd_none">Semana %1$d: antes de la temporada</string>
+    <string name="season_week_cd_current_played">Semana %1$d, en curso: ya jugaste</string>
+    <string name="season_week_cd_current_pending">Semana %1$d, en curso: todavía no juegas</string>
+    <string name="season_points_title">Puntos de confianza</string>
+    <string name="season_points_total">Total</string>
+    <string name="season_points_week">Esta semana</string>
+    <string name="season_points_pending">En juego</string>
+    <string name="season_points_recent">Últimos puntos</string>
+    <string name="season_line_meta">%1$s · %2$s</string>
+    <string name="season_points_empty_title">Todavía no tienes puntos</string>
+    <string name="season_points_empty_message">Escanea el QR en tu próximo partido y empieza a sumar.</string>
+    <string name="season_points_empty_pending">Tus primeros puntos están en juego: se confirman cuando cierre el escaneo del partido.</string>
+    <string name="season_how_title">¿Cómo se gana?</string>
+    <string name="season_rule">Solo suma lo que verifica el QR o califican tus compañeros.</string>
+    <string name="season_rule_adds">Suma</string>
+    <string name="season_rule_not_adds">No suma</string>
+    <string name="season_rule_attendance">Asistencia verificada con QR: +20</string>
+    <string name="season_rule_early">Escanear antes de la hora de inicio: +10</string>
+    <string name="season_rule_organized">Organizar un partido que se juega: +15</string>
+    <string name="season_rule_sportsmanship">Deportividad de 4,5 o más: +10 (desde 4: +5)</string>
+    <string name="season_rule_apply">Postularte</string>
+    <string name="season_rule_open_app">Abrir la app</string>
+    <string name="season_rule_fine_print">Un partido da puntos cuando se verifican al menos 4 asistencias, y cuentan hasta 2 partidos por día. La racha sube con una semana jugada.</string>
+    <string name="season_error_title">No se pudo cargar tu temporada</string>
+    <string name="season_error_hint">Revisa tu conexión y vuelve a intentarlo.</string>
+    <string name="season_retry">Reintentar</string>
 </resources>

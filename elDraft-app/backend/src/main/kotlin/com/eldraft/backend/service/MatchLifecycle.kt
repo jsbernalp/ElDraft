@@ -3,6 +3,7 @@ package com.eldraft.backend.service
 import com.eldraft.backend.repository.AttendanceDeclarationRepository
 import com.eldraft.backend.repository.NoShowRepository
 import com.eldraft.backend.repository.RatingRepository
+import java.time.Duration
 import java.time.LocalDateTime
 import java.util.UUID
 
@@ -22,6 +23,28 @@ object MatchWindows {
 
     /** Cierre del reporte de "el organizador no llegó". */
     const val NO_SHOW_CLOSE_AFTER_HOURS = 48L
+
+    /**
+     * El QR se puede leer desde una hora antes del inicio... Vivía privado en
+     * [AttendanceService]; ahora también lo usa la liquidación de puntos, que
+     * espera a que la ventana del QR cierre para contar asistencias.
+     */
+    val SCAN_OPENS_BEFORE: Duration = Duration.ofMinutes(60)
+
+    /** ...hasta 45 minutos después (ambos extremos incluidos). */
+    val SCAN_CLOSES_AFTER: Duration = Duration.ofMinutes(45)
+
+    /**
+     * Margen entre el cierre del QR y la liquidación de puntos. Un escaneo
+     * aceptado en el último instante de la ventana (+44:59) hace commit un poco
+     * después; si la liquidación leyera los asistentes justo a +45:00, ese
+     * jugador perdería sus puntos y, si era el 4.º, el partido entero quedaría
+     * sin puntos para todos.
+     */
+    val SETTLE_GRACE: Duration = Duration.ofMinutes(1)
+
+    /** Los puntos base se liquidan a inicio + [SCAN_CLOSES_AFTER] + [SETTLE_GRACE]. */
+    val POINTS_SETTLE_AFTER: Duration = SCAN_CLOSES_AFTER.plus(SETTLE_GRACE)
 
     /**
      * True si el partido ya terminó (inicio + [MATCH_END_MINUTES]). Vive aquí, sin
