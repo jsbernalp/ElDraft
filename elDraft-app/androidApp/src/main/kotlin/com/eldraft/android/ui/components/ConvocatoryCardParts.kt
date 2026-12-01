@@ -21,10 +21,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.eldraft.android.R
+import com.eldraft.android.ui.rules.LocalGameRules
 import com.eldraft.android.ui.theme.ElDraftTheme
 import com.eldraft.data.models.Convocatory
 import com.eldraft.domain.convocatory.displaySlots
-import com.eldraft.domain.match.MATCH_END_MINUTES
 import com.eldraft.domain.match.ScanWindow
 import com.eldraft.domain.match.minutesSinceStart
 import com.eldraft.domain.match.scanWindow
@@ -56,12 +56,19 @@ private const val SCAN_WINDOW_TICK_MS = 15_000L
 /**
  * Estado de la ventana del QR ([scanWindow] de shared), reevaluado cada 15 s para
  * que "Mostrar QR" / "Ya llegué" se habiliten solos al abrirse sin recargar la lista.
+ * Usa las reglas vigentes ([LocalGameRules]) y se recalcula al cambiar.
  */
 @Composable
 fun rememberScanWindow(scheduledAt: String, convocatoryStatus: String?): ScanWindow {
-    val window by produceState(scanWindow(scheduledAt, convocatoryStatus), scheduledAt, convocatoryStatus) {
+    val rules = LocalGameRules.current
+    val window by produceState(
+        scanWindow(scheduledAt, rules, convocatoryStatus),
+        scheduledAt,
+        convocatoryStatus,
+        rules,
+    ) {
         while (true) {
-            value = scanWindow(scheduledAt, convocatoryStatus)
+            value = scanWindow(scheduledAt, rules, convocatoryStatus)
             delay(SCAN_WINDOW_TICK_MS)
         }
     }
@@ -136,8 +143,9 @@ fun ScheduleBanner(scheduledAt: String, modifier: Modifier = Modifier) {
 @Composable
 fun MatchStateBadge(scheduledAt: String) {
     val mins = minutesSinceStart(scheduledAt) ?: return // Fecha ilegible: sin chip.
+    val matchEnd = LocalGameRules.current.matchEndMinutes
     val (label, container, content) = when {
-        mins >= MATCH_END_MINUTES -> Triple(
+        mins >= matchEnd -> Triple(
             stringResource(R.string.match_state_finished),
             MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.hairline),
             MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary),

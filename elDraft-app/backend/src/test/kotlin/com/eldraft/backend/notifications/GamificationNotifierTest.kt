@@ -4,6 +4,7 @@ import com.eldraft.backend.repository.StreakRepository
 import com.eldraft.backend.service.FakeFcm
 import com.eldraft.backend.service.FakeStreakRepo
 import com.eldraft.backend.service.FakeUsers
+import com.eldraft.backend.service.GameRules
 import com.eldraft.backend.service.clockAt
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -63,5 +64,19 @@ class GamificationNotifierTest {
         notifier(LocalDateTime.of(2026, 12, 4, 18, 0)).trySend(user, "streak_at_risk", text, mapOf("type" to "otro"))
         assertEquals("streak_at_risk", fcm.sent.single().third["type"])
         assertEquals(text.title, fcm.sent.single().second)
+    }
+
+    // --- perfil de pruebas (GameRules.TESTING) ---
+
+    private fun testing(at: LocalDateTime) =
+        GamificationNotifier(streaks, FakeUsers(mapOf(user to "token")), fcm, clockAt(at), GameRules.TESTING)
+
+    @Test
+    fun con_el_perfil_de_pruebas_sale_a_las_23_y_un_segundo_aviso_del_dia_tambien() {
+        assertTrue(testing(LocalDateTime.of(2026, 12, 4, 23, 0)).trySend(user, "streak_at_risk", text))
+        assertTrue(testing(LocalDateTime.of(2026, 12, 4, 23, 30)).trySend(user, "badge_earned", text))
+        assertEquals(2, fcm.sent.size)
+        // La reserva del día se sigue registrando (la primera; el índice es usuario+día).
+        assertEquals(setOf(user to LocalDate.of(2026, 12, 4)), streaks.pushes)
     }
 }

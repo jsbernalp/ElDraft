@@ -11,6 +11,7 @@ import com.eldraft.backend.repository.AttendanceDeclarationRepository
 import com.eldraft.backend.repository.AttendanceRepository
 import com.eldraft.backend.repository.BadgeRepository
 import com.eldraft.backend.repository.ConvocatoryRepository
+import com.eldraft.backend.repository.DevToolsRepository
 import com.eldraft.backend.repository.NoShowRepository
 import com.eldraft.backend.repository.PostulationRepository
 import com.eldraft.backend.repository.QuestRepository
@@ -25,6 +26,9 @@ import com.eldraft.backend.service.AttendanceService
 import com.eldraft.backend.service.AuthService
 import com.eldraft.backend.service.BadgeService
 import com.eldraft.backend.service.ConvocatoryService
+import com.eldraft.backend.service.DevToolsService
+import com.eldraft.backend.service.GameRules
+import com.eldraft.backend.service.GamificationCycle
 import com.eldraft.backend.service.MatchLifecycle
 import com.eldraft.backend.service.NoShowService
 import com.eldraft.backend.service.PlayerService
@@ -111,11 +115,17 @@ data class NotificationsConfig(
 /**
  * Módulo Koin del backend. Reemplaza el service locator manual basado en
  * AttributeKey por inyección de dependencias.
+ *
+ * [rules] son las reglas vigentes (producción, salvo el perfil de pruebas; ver
+ * `plugins/TestingProfile.kt`). Cada servicio que lee un plazo o un umbral las
+ * recibe con `rules = get()`: su default PRODUCTION es solo para los tests.
  */
-fun backendModule(config: ApplicationConfig) = module {
+fun backendModule(config: ApplicationConfig, rules: GameRules = GameRules.PRODUCTION) = module {
 
     // Leemos local.properties una vez al inicio y lo pasamos donde sea necesario.
     val localProps = readLocalProperties()
+
+    single { rules }
 
     single {
         AuthConfig(
@@ -189,17 +199,18 @@ fun backendModule(config: ApplicationConfig) = module {
     singleOf(::StreakRepository)
     singleOf(::BadgeRepository)
     singleOf(::QuestRepository)
+    singleOf(::DevToolsRepository)
 
     // Servicios por feature (rutas delgadas delegan aquí)
     singleOf(::AuthService)
     singleOf(::PlayerService)
     // Decide qué partidos terminados siguen apareciendo en las listas.
-    singleOf(::MatchLifecycle)
+    single { MatchLifecycle(ratings = get(), declarations = get(), noShow = get(), rules = get()) }
     // Piezas compartidas por convocatorias, postulaciones y prioridad de equipo.
     // Existen por separado para que esos servicios no se necesiten entre sí.
     single { NearbyNotifier(users = get(), fcm = get(), nearbyRadiusKm = get<NotificationsConfig>().nearbyRadiusKm) }
     single<PinBroadcaster> { MapPinBroadcaster() }
-    singleOf(::PostulationCreator)
+    single { PostulationCreator(postulations = get(), convocatories = get(), users = get(), fcm = get(), rules = get()) }
     single {
         TeamPriorityService(
             convocatories = get(),
@@ -211,6 +222,7 @@ fun backendModule(config: ApplicationConfig) = module {
             notifier = get(),
             broadcaster = get(),
             creator = get(),
+            rules = get(),
         )
     }
     single<TeamPriorityHooks> { get<TeamPriorityService>() }
@@ -225,6 +237,7 @@ fun backendModule(config: ApplicationConfig) = module {
             notifier = get(),
             broadcaster = get(),
             teamPriority = get(),
+            rules = get(),
         )
     }
     single {
@@ -235,23 +248,29 @@ fun backendModule(config: ApplicationConfig) = module {
             fcm = get(),
             lifecycle = get(),
             teamPriority = get(),
+            rules = get(),
         )
     }
     // Explícito: singleOf no resuelve el parámetro por defecto `clock`.
-    single { AttendanceService(get(), get(), get()) }
+    single { AttendanceService(convocatories = get(), attendance = get(), qrTokens = get(), rules = get()) }
     singleOf(::RatingService)
-    single { NoShowService(repository = get(), declarations = get(), lifecycle = get()) }
-    single { AttendanceDeclarationService(repository = get()) }
+    single { NoShowService(repository = get(), declarations = get(), lifecycle = get(), rules = get()) }
+    single { AttendanceDeclarationService(repository = get(), rules = get()) }
     // Equipos. El rate-limit de invitaciones por correo vive en memoria: debe ser
     // un singleton para que el conteo sobreviva entre peticiones.
     single { TeamInviteRateLimiter() }
-    single { TeamService(teams = get(), users = get(), fcm = get(), rateLimiter = get(), teamPriority = get()) }
+    single { TeamService(teams = get(), users = get(), fcm = get(), rateLimiter = get(), teamPriority = get(), rules = get()) }
     // Gamificación (capa 3a). Explícitos: singleOf no resuelve el `clock` por defecto.
-    single { TrustPointsService(repo = get()) }
-    single { GamificationNotifier(streaks = get(), users = get(), fcm = get()) }
-    single { StreakService(streaks = get(), points = get(), notifier = get()) }
+    single { TrustPointsService(repo = get(), rules = get()) }
+    single { GamificationNotifier(streaks = get(), users = get(), fcm = get(), rules = get()) }
+    single { StreakService(streaks = get(), points = get(), notifier = get(), rules = get()) }
     // Insignias y retos (capa 3b). Explícitos por el mismo `clock`.
     single { QuestService(repo = get(), badges = get(), points = get()) }
-    single { BadgeService(badges = get(), points = get(), quests = get(), notifier = get()) }
+    single { BadgeService(badges = get(), points = get(), quests = get(), notifier = get(), rules = get()) }
     single { SeasonService(points = get(), streaks = get(), trustPoints = get(), quests = get(), badges = get()) }
+    // Una vuelta del ciclo (Scheduler y /dev/gamification/run), con su mutex: singleton.
+    single { GamificationCycle(trustPoints = get(), badges = get(), streaks = get()) }
+    // Herramientas del perfil de pruebas. Se registra siempre (es inerte), pero
+    // sus rutas solo se montan con GameRules.TESTING.
+    single { DevToolsService(cycle = get(), repo = get(), quests = get(), attendance = get(), rules = get()) }
 }

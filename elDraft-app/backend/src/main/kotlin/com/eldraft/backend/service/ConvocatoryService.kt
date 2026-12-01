@@ -46,6 +46,7 @@ class ConvocatoryService(
     private val notifier: NearbyNotifier = NearbyNotifier(users, fcm, nearbyRadiusKm),
     private val broadcaster: PinBroadcaster = NoopPinBroadcaster,
     private val teamPriority: TeamPriorityHooks = NoTeamPriorityHooks,
+    private val rules: GameRules = GameRules.PRODUCTION,
 ) {
     private val log = LoggerFactory.getLogger(ConvocatoryService::class.java)
 
@@ -145,8 +146,9 @@ class ConvocatoryService(
 
     /**
      * Cancela una convocatoria. Solo el organizador puede hacerlo y únicamente
-     * antes de que empiece. Si faltan 20 minutos o menos y hay jugadores
-     * aprobados, se registra una penalización en el perfil del organizador.
+     * antes de que empiece. Si faltan [GameRules.cancelPenaltyMinutes] minutos o
+     * menos y hay jugadores aprobados, se registra una penalización en el perfil
+     * del organizador.
      * Notifica a todos los jugadores aprobados.
      */
     fun cancel(convocatoryId: UUID, callerId: UUID, reason: String) {
@@ -170,13 +172,13 @@ class ConvocatoryService(
             throw ConvocatoryCancelForbidden("No se puede cancelar un partido que ya comenzó")
         }
 
-        // Penalización si cancela con 20 minutos o menos de anticipación
-        // y hay al menos un jugador aprobado.
+        // Penalización si cancela con poca anticipación (20 minutos o menos en
+        // producción) y hay al menos un jugador aprobado.
         val approvedPlayers = postulations.findByConvocatory(convocatoryId)
             .filter { it.status == "approved" }
 
         val minutesLeft = Duration.between(now, scheduledAt).toMinutes()
-        if (minutesLeft <= 20 && approvedPlayers.isNotEmpty()) {
+        if (minutesLeft <= rules.cancelPenaltyMinutes && approvedPlayers.isNotEmpty()) {
             try {
                 users.incrementCancelPenalty(callerId)
                 log.info("Penalización registrada al organizador $callerId por cancelación tardía (${minutesLeft}min antes)")
@@ -264,7 +266,7 @@ class ConvocatoryService(
         val newStart = parseSchedule(scheduledAt) ?: return false
         val now = LocalDateTime.now()
         return repository.findByOrganizer(organizerId).any { c ->
-            parseSchedule(c.scheduledAt)?.let { it.isAfter(now) && overlaps(it, newStart) } == true
+            parseSchedule(c.scheduledAt)?.let { it.isAfter(now) && rules.overlaps(it, newStart) } == true
         }
     }
 
@@ -277,7 +279,7 @@ class ConvocatoryService(
         val newStart = parseSchedule(scheduledAt) ?: return emptyList()
         return postulations.findByPlayer(organizerId).filter { p ->
             (p.status == "pending" || p.status == "approved") &&
-                parseSchedule(p.convocatory.scheduledAt)?.let { overlaps(it, newStart) } == true
+                parseSchedule(p.convocatory.scheduledAt)?.let { rules.overlaps(it, newStart) } == true
         }
     }
 

@@ -30,6 +30,7 @@ import androidx.navigation.compose.rememberNavController
 import com.eldraft.android.R
 import com.eldraft.android.ui.components.FloatingTabBar
 import com.eldraft.android.ui.components.FloatingTabBarItem
+import com.eldraft.android.ui.components.TestingProfileBanner
 import com.eldraft.android.ui.screens.BuscarCupoScreen
 import com.eldraft.android.ui.screens.JuegoScreen
 import com.eldraft.android.ui.screens.OrganizoScreen
@@ -95,6 +96,10 @@ fun MainScaffold(
     val items = TABS.map { FloatingTabBarItem(it.route, stringResource(it.label), it.icon) }
 
     Scaffold(
+        // Franja "Perfil de pruebas" (solo con el backend en pruebas; si no, no ocupa
+        // nada). Lleva su propio inset de arriba, así que con ella el contenido empieza
+        // debajo de la franja y sin ella, debajo de la barra de estado.
+        topBar = { TestingProfileBanner() },
         // Solo el inset de arriba: el de abajo lo aplica la barra flotante por su
         // cuenta, y dejárselo también al Scaffold lo contaría dos veces.
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Top),

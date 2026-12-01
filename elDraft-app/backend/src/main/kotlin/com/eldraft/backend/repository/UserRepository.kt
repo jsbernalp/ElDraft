@@ -318,8 +318,8 @@ open class UserRepository {
         avatarUrl = this[UsersTable.avatarUrl]
     )
 
-    /** Incrementa en 1 el contador de penalizaciones por cancelación tardía. */
-    fun incrementCancelPenalty(userId: UUID): Unit = transaction {
+    /** Incrementa en 1 el contador de penalizaciones por cancelación tardía. `open` para los tests de servicio. */
+    open fun incrementCancelPenalty(userId: UUID): Unit = transaction {
         exec(
             """
             UPDATE player_profiles

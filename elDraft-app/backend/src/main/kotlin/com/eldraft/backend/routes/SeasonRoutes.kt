@@ -158,7 +158,8 @@ private fun SeasonView.toDto() = SeasonDto(
     unseenBadges = badges.unseen.map { it.key },
 )
 
-private fun QuestView.toDto() = QuestDto(
+/** Compartido con las herramientas del perfil de pruebas (DevRoutes). */
+internal fun QuestView.toDto() = QuestDto(
     slot = tier.key,
     key = key,
     goal = goal,

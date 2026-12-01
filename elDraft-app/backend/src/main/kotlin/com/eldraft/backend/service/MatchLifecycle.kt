@@ -3,57 +3,8 @@ package com.eldraft.backend.service
 import com.eldraft.backend.repository.AttendanceDeclarationRepository
 import com.eldraft.backend.repository.NoShowRepository
 import com.eldraft.backend.repository.RatingRepository
-import java.time.Duration
 import java.time.LocalDateTime
 import java.util.UUID
-
-/**
- * Plazos compartidos del ciclo de vida de un partido.
- *
- * Estaban duplicados en companions privados de [NoShowService] y
- * [AttendanceDeclarationService]. Ahora que también deciden qué se ve en las
- * listas, dos copias del mismo 45 eran una divergencia esperando a pasar.
- */
-object MatchWindows {
-    /** Minutos tras el inicio en que el partido se considera terminado. */
-    const val MATCH_END_MINUTES = 45L
-
-    /** Margen de tolerancia tras el inicio antes de poder reportar un no-show. */
-    const val NO_SHOW_OPEN_AFTER_MINUTES = 15L
-
-    /** Cierre del reporte de "el organizador no llegó". */
-    const val NO_SHOW_CLOSE_AFTER_HOURS = 48L
-
-    /**
-     * El QR se puede leer desde una hora antes del inicio... Vivía privado en
-     * [AttendanceService]; ahora también lo usa la liquidación de puntos, que
-     * espera a que la ventana del QR cierre para contar asistencias.
-     */
-    val SCAN_OPENS_BEFORE: Duration = Duration.ofMinutes(60)
-
-    /** ...hasta 45 minutos después (ambos extremos incluidos). */
-    val SCAN_CLOSES_AFTER: Duration = Duration.ofMinutes(45)
-
-    /**
-     * Margen entre el cierre del QR y la liquidación de puntos. Un escaneo
-     * aceptado en el último instante de la ventana (+44:59) hace commit un poco
-     * después; si la liquidación leyera los asistentes justo a +45:00, ese
-     * jugador perdería sus puntos y, si era el 4.º, el partido entero quedaría
-     * sin puntos para todos.
-     */
-    val SETTLE_GRACE: Duration = Duration.ofMinutes(1)
-
-    /** Los puntos base se liquidan a inicio + [SCAN_CLOSES_AFTER] + [SETTLE_GRACE]. */
-    val POINTS_SETTLE_AFTER: Duration = SCAN_CLOSES_AFTER.plus(SETTLE_GRACE)
-
-    /**
-     * True si el partido ya terminó (inicio + [MATCH_END_MINUTES]). Vive aquí, sin
-     * dependencias, para que lo usen también las funciones puras (sugerencias de
-     * equipo) sin duplicar la fórmula; [MatchLifecycle.isOver] delega en esta.
-     */
-    fun isOver(scheduledAt: LocalDateTime, now: LocalDateTime): Boolean =
-        !now.isBefore(scheduledAt.plusMinutes(MATCH_END_MINUTES))
-}
 
 /**
  * Decide si una convocatoria YA TERMINADA sigue mereciendo un sitio en la lista
@@ -71,17 +22,18 @@ object MatchWindows {
  *
  * Lo pendiente NO caduca por tiempo (decisión de producto): mientras quede algo
  * por hacer, el partido sigue visible en su sección. El único plazo es el del
- * reporte de no-show, que ya tenía el suyo propio de 48 h.
+ * reporte de no-show, que ya tenía el suyo propio ([GameRules.noShowClosesAfter]).
  */
 class MatchLifecycle(
     private val ratings: RatingRepository,
     private val declarations: AttendanceDeclarationRepository,
     private val noShow: NoShowRepository,
+    private val rules: GameRules = GameRules.PRODUCTION,
 ) {
 
-    /** True si el partido ya terminó (inicio + 45 min). */
+    /** True si el partido ya terminó ([GameRules.isOver]). */
     fun isOver(scheduledAt: LocalDateTime, now: LocalDateTime = LocalDateTime.now()): Boolean =
-        MatchWindows.isOver(scheduledAt, now)
+        rules.isOver(scheduledAt, now)
 
     /**
      * Al organizador le queda algo si todavía debe declarar quién asistió, o si
@@ -116,7 +68,7 @@ class MatchLifecycle(
     ): Boolean {
         val ctx = noShow.context(convocatoryId) ?: return false
 
-        val reportClosesAt = ctx.scheduledAt.plusHours(MatchWindows.NO_SHOW_CLOSE_AFTER_HOURS)
+        val reportClosesAt = ctx.scheduledAt.plus(rules.noShowClosesAfter)
         val canReportNoShow = now.isBefore(reportClosesAt) &&
             !ctx.organizerConfirmed &&
             !ctx.organizerNoShow &&

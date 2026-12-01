@@ -169,6 +169,22 @@ Base: `/api/v1`
 | `GET` | `/me/badges` | Las 9 insignias con su avance, fecha en que se ganaron y si ya se celebraron |
 | `POST` | `/me/badges/seen` | Marca insignias como ya celebradas (`{"keys": ["debut"]}`, responde 204) |
 | `POST` | `/ratings` | Calificación post-partido |
+| `GET` | `/rules` | Reglas vigentes para la app (pública, sin auth): ventanas del QR, fin del partido, no-show, opciones de la ventana de equipo, mínimo de asistentes y `profile` (`production` \| `testing`) |
+
+#### Solo con el perfil de pruebas
+
+Se montan únicamente con `./gradlew -PbackendOnly -PtestProfile :backend:run`
+(backend local, base de datos local); sin el perfil responden **404**. Todas
+exigen JWT. El perfil acorta todas las ventanas (QR de −2 a +5 min, liquidación
+a +5:30, compañerismo a +15…) y nunca arranca en Railway ni contra una base
+remota. Detalle en la skill `backend-local`.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/dev/gamification/run` | Corre ya una vuelta del ciclo de gamificación y devuelve qué hizo cada paso |
+| `POST` | `/dev/week/advance` | "Pasar N semanas" (`{"weeks": 1}`, 1..8): mueve al pasado todos los datos con fecha y corre el ciclo. **Destructivo** |
+| `POST` | `/dev/quests` | Reemplaza los 3 retos de la semana (`{"playerId"?, "keys"?: [fácil, media, difícil]}`; sin `keys`, sortea) |
+| `POST` | `/dev/attendance/scan` | Registra una llegada sin QR (`{"convocatoryId", "playerId"?}`), con las mismas reglas que el escaneo |
 
 ### WebSocket
 

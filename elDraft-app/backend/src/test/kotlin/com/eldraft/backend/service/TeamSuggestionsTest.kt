@@ -148,4 +148,18 @@ class TeamSuggestionsTest {
         val rows = match(*players, organizerId = me)
         assertEquals(TEAM_SUGGESTIONS_LIMIT, coPlayCounts(rows, me, now).size)
     }
+
+    // --- perfil de pruebas (GameRules.TESTING) ---
+
+    @Test
+    fun con_el_perfil_de_pruebas_el_partido_cuenta_a_los_5_minutos() {
+        val start = now.minusMinutes(5)
+        val rows = match(me to "approved", ana to "approved", at = start)
+        assertEquals(setOf(ana, organizer), coPlayCounts(rows, me, now, rules = GameRules.TESTING).map { it.playerId }.toSet())
+        // A los 4:59 aún no terminó.
+        val notYet = match(me to "approved", ana to "approved", at = now.minusMinutes(4).minusSeconds(59))
+        assertTrue(coPlayCounts(notYet, me, now, rules = GameRules.TESTING).isEmpty())
+        // En producción, a los 5 minutos tampoco.
+        assertTrue(ids(rows).isEmpty())
+    }
 }

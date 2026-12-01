@@ -216,4 +216,52 @@ class TrustPointsServiceTest {
         assertEquals(MatchPointsStatus.CANCELLED, settled.status)
         assertTrue(settled.lines.isEmpty())
     }
+
+    // --- perfil de pruebas (GameRules.TESTING) ---
+
+    private fun testing(at: LocalDateTime) = TrustPointsService(repo, clockAt(at), GameRules.TESTING)
+
+    @Test
+    fun con_el_perfil_de_pruebas_un_solo_asistente_da_puntos_y_se_ve_van_1_de_1() {
+        val id = matchWith(1)
+        assertEquals(1, testing(start.plusMinutes(6)).settleDueMatches())
+        assertEquals(mapOf(PointReason.ATTENDANCE to 20), repo.pointsOf(id, players[0]))
+        val view = testing(start.plusMinutes(7)).matchPoints(id, players[0])
+        assertEquals(MatchPointsStatus.AWARDED, view?.status)
+        assertEquals(1, view?.minAttendees)
+        assertEquals(1, view?.validatedCount)
+    }
+
+    @Test
+    fun con_el_perfil_de_pruebas_liquida_a_las_5_30_y_no_antes() {
+        val id = matchWith(1)
+        assertEquals(0, testing(start.plusMinutes(5).plusSeconds(29)).settleDueMatches())
+        assertTrue(repo.rows.isEmpty())
+        assertEquals(1, testing(start.plusMinutes(5).plusSeconds(30)).settleDueMatches())
+        assertEquals(mapOf(PointReason.ATTENDANCE to 20), repo.pointsOf(id, players[0]))
+    }
+
+    @Test
+    fun con_el_perfil_de_pruebas_un_tercer_partido_del_dia_no_queda_topado() {
+        val ids = listOf(start.minusHours(2), start.minusHours(1), start).map { matchWith(1, at = it) }
+        assertEquals(3, testing(start.plusHours(1)).settleDueMatches())
+        ids.forEach { assertEquals(mapOf(PointReason.ATTENDANCE to 20), repo.pointsOf(it, players[0])) }
+        assertEquals(MatchPointsStatus.AWARDED, testing(start.plusHours(1)).matchPoints(ids.last(), players[0])?.status)
+    }
+
+    @Test
+    fun con_el_perfil_de_pruebas_el_companerismo_sale_a_los_15_min_con_una_calificacion() {
+        val id = matchWith(1)
+        assertEquals(1, testing(start.plusMinutes(6)).settleDueMatches())
+        repo.rate(id, players[0], 5)
+        assertEquals(0, testing(start.plusMinutes(14).plusSeconds(59)).settleDueSportsmanship())
+        assertEquals(1, testing(start.plusMinutes(15)).settleDueSportsmanship())
+        assertEquals(10, repo.pointsOf(id, players[0])[PointReason.SPORTSMANSHIP])
+    }
+
+    @Test
+    fun en_produccion_la_vista_sigue_diciendo_van_n_de_4() {
+        val id = matchWith(2)
+        assertEquals(4, service(start.plusMinutes(10)).matchPoints(id, players[0])?.minAttendees)
+    }
 }

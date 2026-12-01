@@ -107,6 +107,42 @@ tras un `down -v` no hay migraciones que correr.
   más un login con el token mock suele bastar.
 - Inspeccionar la DB: `docker exec -it eldraft-postgres psql -U eldraft -d eldraft`.
 
+## Perfil de pruebas (gamificación en minutos)
+
+Para probar a mano la gamificación (puntos, racha, insignias, retos) sin esperar
+horas ni semanas. Apagado por defecto; solo para el backend **local**.
+
+```bash
+./gradlew -PbackendOnly -PtestProfile :backend:run        # busca el recuadro "PERFIL DE PRUEBAS ACTIVO"
+curl -s localhost:8080/api/v1/rules                        # profile: "testing", 2/2/5/5/1/[1,2,5,10]/2/1
+```
+
+- `-PtestProfile` pone `ELDRAFT_TEST_PROFILE=true`. A mano también sirve
+  (`ELDRAFT_TEST_PROFILE=true … --no-configuration-cache`). No se lee de
+  `local.properties` a propósito: no debe quedar pegado.
+- **Salvaguardas:** con el perfil, el backend **se niega a arrancar** si
+  `ktor.development` es false, si existe cualquier variable `RAILWAY_*`, o si el
+  host de `database.url` no es `localhost`/`127.0.0.1`/`::1`. El error dice cuál.
+- Valores: QR de −2 a +5 min; partido terminado a +5; liquidación a +5:30;
+  no-show de +1 a +30; compañerismo a +15; choque de horario 5 min; ventanas de
+  equipo 1/2/5/10 min (cierran 2 min antes); 1 asistente basta, sin tope diario,
+  1 calificación para compañerismo; avisos sin horario silencioso ni tope;
+  racha en peligro a cualquier hora (1 por día); metas de insignias en 2 y
+  Madrugador a cualquier hora; ciclo cada 10 s. Producción no cambia.
+- Endpoints `/api/v1/dev/*` (con JWT; 404 sin el perfil):
+  `gamification/run` (ciclo ya), `week/advance` `{"weeks":1}` (mueve TODOS los
+  datos con fecha N×7 días al pasado y corre el ciclo — destructivo),
+  `quests` `{"playerId"?, "keys"?}` (cambiar o sortear retos) y
+  `attendance/scan` `{"convocatoryId", "playerId"?}` (llegada sin QR).
+- **Zona horaria del emulador = Bogotá** (Ajustes › Sistema › Fecha y hora). El
+  backend lee `scheduled_at` en hora de Bogotá: con el emulador en UTC el partido
+  queda corrido 5 h y el QR nunca abre.
+- Conviene empezar con la BD limpia (`docker compose down -v` o
+  `DATABASE_RESET_ON_START=true` una vez; ambos destructivos, confirma antes).
+- **Volver a producción:** Ctrl+C y `./gradlew -PbackendOnly :backend:run` sin el
+  flag. La app vuelve a las reglas de producción al volver al frente; los datos
+  de prueba se quedan en la BD local.
+
 ## Al terminar
 
 Si lo levantaste tú en esta sesión, avisa al usuario de que quedó corriendo (y en

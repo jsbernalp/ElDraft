@@ -21,6 +21,7 @@ class StreakService(
     private val points: TrustPointsRepository,
     private val notifier: GamificationNotifier,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val rules: GameRules = GameRules.PRODUCTION,
 ) {
     private fun now(): LocalDateTime = LocalDateTime.now(clock)
 
@@ -61,13 +62,15 @@ class StreakService(
     }
 
     /**
-     * Viernes de 18:00 a 20:59: avisa a quien tiene racha y esta semana todavía
-     * no juega. Fuera de esa franja no hace nada (si el servidor vuelve después
-     * de las 21:00, ese viernes ya no se avisa). Devuelve cuántos avisos salieron.
+     * Viernes de 18:00 a 20:59 ([GameRules.isStreakReminderWindow]): avisa a
+     * quien tiene racha y esta semana todavía no juega. Fuera de esa franja no
+     * hace nada (si el servidor vuelve después de las 21:00, ese viernes ya no se
+     * avisa). Nunca repite el mismo día: la consulta excluye a quien ya tiene un
+     * aviso de gamificación hoy. Devuelve cuántos avisos salieron.
      */
     fun sendStreakAtRiskReminders(): Int {
         val now = now()
-        if (!SeasonCalendar.isStreakReminderWindow(now)) return 0
+        if (!rules.isStreakReminderWindow(now)) return 0
         val since = points.pointsSince() ?: return 0
         val week = SeasonCalendar.weekStartOf(now)
         val candidates = streaks.atRiskCandidates(

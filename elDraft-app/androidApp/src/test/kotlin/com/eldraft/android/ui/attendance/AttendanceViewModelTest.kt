@@ -10,6 +10,12 @@ import com.eldraft.data.models.PlayerAttendanceRow
 import com.eldraft.domain.repository.AttendanceRepository
 import com.eldraft.domain.usecase.attendance.GenerateAttendanceQrUseCase
 import com.eldraft.domain.usecase.attendance.ScanAttendanceUseCase
+import com.eldraft.domain.usecase.devtools.RegisterArrivalWithoutQrUseCase
+import com.eldraft.data.models.DevCycleReport
+import com.eldraft.data.models.DevQuestsResult
+import com.eldraft.data.models.DevWeekReport
+import com.eldraft.domain.repository.DevToolsRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -46,6 +52,31 @@ private class FakeQrRepository(private val responses: List<Result<AttendanceQr>>
         error("no usado")
 }
 
+/** Llegada sin QR (perfil de pruebas). [gate] retiene la respuesta para ver el estado "enviando". */
+private class FakeArrivalRepository(
+    private val result: Result<AttendanceScanResult>,
+    private val gate: CompletableDeferred<Unit>? = null,
+) : DevToolsRepository {
+    val calls = mutableListOf<Pair<String, String?>>()
+
+    override suspend fun registerArrival(convocatoryId: String, playerId: String?): AttendanceScanResult {
+        calls += convocatoryId to playerId
+        gate?.await()
+        return result.getOrThrow()
+    }
+
+    override suspend fun runCycle(): DevCycleReport = error("no usado")
+    override suspend fun advanceWeeks(weeks: Int): DevWeekReport = error("no usado")
+    override suspend fun replaceQuests(playerId: String?, keys: List<String>?): DevQuestsResult = error("no usado")
+}
+
+private object UnusedDevTools : DevToolsRepository {
+    override suspend fun registerArrival(convocatoryId: String, playerId: String?): AttendanceScanResult = error("no usado")
+    override suspend fun runCycle(): DevCycleReport = error("no usado")
+    override suspend fun advanceWeeks(weeks: Int): DevWeekReport = error("no usado")
+    override suspend fun replaceQuests(playerId: String?, keys: List<String>?): DevQuestsResult = error("no usado")
+}
+
 class AttendanceViewModelTest {
 
     private val main = MainDispatcherRule()
@@ -53,8 +84,8 @@ class AttendanceViewModelTest {
     @BeforeTest fun setUp() = main.start()
     @AfterTest fun tearDown() = main.stop()
 
-    private fun vm(repo: AttendanceRepository) =
-        AttendanceViewModel(GenerateAttendanceQrUseCase(repo), ScanAttendanceUseCase(repo))
+    private fun vm(repo: AttendanceRepository, dev: DevToolsRepository = UnusedDevTools) =
+        AttendanceViewModel(GenerateAttendanceQrUseCase(repo), ScanAttendanceUseCase(repo), RegisterArrivalWithoutQrUseCase(dev))
 
     @Test
     fun loadQr_publica_el_codigo_y_la_cuenta_regresiva() = runTest {
@@ -107,5 +138,40 @@ class AttendanceViewModelTest {
         advanceTimeBy(1_000)
         assertEquals("qr-2", viewModel.qrState.value.qrCode)
         assertNull(viewModel.qrState.value.error)
+    }
+
+    @Test
+    fun llegada_sin_qr_registra_a_quien_usa_la_app_y_abre_el_resumen() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val dev = FakeArrivalRepository(Result.success(AttendanceScanResult(true, "c1", "p1")), gate)
+        val viewModel = vm(FakeQrRepository(emptyList()), dev)
+
+        viewModel.registerWithoutQr("c1")
+        // Mientras responde: "Validando…" y un segundo toque no repite la llamada.
+        assertEquals<ScanUiState>(ScanUiState.Sending, viewModel.scanState.value)
+        viewModel.registerWithoutQr("c1")
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf<Pair<String, String?>>("c1" to null), dev.calls)
+        assertEquals<ScanUiState>(ScanUiState.Success("c1"), viewModel.scanState.value)
+    }
+
+    @Test
+    fun llegada_sin_qr_fuera_de_la_ventana_muestra_el_mensaje_del_backend() = runTest {
+        val closed = ApiException(
+            status = 422,
+            body = """{"code":"WINDOW_CLOSED","message":"El QR solo se puede leer desde 2 minutos antes hasta 5 minutos después del inicio del partido"}""",
+        )
+        val viewModel = vm(FakeQrRepository(emptyList()), FakeArrivalRepository(Result.failure(closed)))
+
+        viewModel.registerWithoutQr("c1")
+        advanceUntilIdle()
+
+        assertEquals<ScanUiState>(
+            ScanUiState.Error("El QR solo se puede leer desde 2 minutos antes hasta 5 minutos después del inicio del partido"),
+            viewModel.scanState.value,
+        )
     }
 }

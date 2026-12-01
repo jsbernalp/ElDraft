@@ -235,4 +235,22 @@ class NoShowServiceTest {
         val svc = service(r, withinWindow)
         assertTrue(svc.status(convocatoryId, reporter).markedNoShow)
     }
+
+    // --- perfil de pruebas (GameRules.TESTING) ---
+
+    private fun testingService(repo: NoShowRepository, at: LocalDateTime) =
+        NoShowService(repo, FakeDeclarationRepo(), inertMatchLifecycle(), clockAt(at), GameRules.TESTING)
+
+    @Test
+    fun con_el_perfil_de_pruebas_el_reporte_abre_a_mas_1_y_cierra_a_mas_30() {
+        val reporter = UUID.randomUUID()
+        assertFailsWith<NoShowWindowClosed> {
+            testingService(repo(setOf(reporter)), scheduledAt.plusSeconds(59)).report(convocatoryId, reporter)
+        }
+        assertTrue(testingService(repo(setOf(reporter)), scheduledAt.plusMinutes(1)).report(convocatoryId, reporter).alreadyReported)
+        assertTrue(testingService(repo(setOf(reporter)), scheduledAt.plusMinutes(30)).status(convocatoryId, reporter).windowOpen)
+        assertFailsWith<NoShowWindowClosed> {
+            testingService(repo(setOf(reporter)), scheduledAt.plusMinutes(30).plusSeconds(1)).report(convocatoryId, reporter)
+        }
+    }
 }
