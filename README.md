@@ -177,7 +177,9 @@ Se montan únicamente con `./gradlew -PbackendOnly -PtestProfile :backend:run`
 (backend local, base de datos local); sin el perfil responden **404**. Todas
 exigen JWT. El perfil acorta todas las ventanas (QR de −2 a +5 min, liquidación
 a +5:30, compañerismo a +15…) y nunca arranca en Railway ni contra una base
-remota. Detalle en la skill `backend-local`.
+remota. Detalle en la skill `backend-local`. Para probar a mano con guiones
+paso a paso y un jugador bot, usa la skill `/probar` en Claude Code
+(`/probar ¿en qué me ayudas?` muestra lo que hace).
 
 | Método | Ruta | Descripción |
 |---|---|---|
