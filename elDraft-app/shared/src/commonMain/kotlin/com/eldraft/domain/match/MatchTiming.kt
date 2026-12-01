@@ -1,5 +1,7 @@
 package com.eldraft.domain.match
 
+import com.eldraft.domain.rules.ActiveGameRules
+import com.eldraft.domain.rules.GameRules
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
@@ -10,7 +12,8 @@ import kotlin.time.Duration.Companion.minutes
 
 /**
  * Fase temporal del partido respecto a su hora de inicio, calculada con la hora
- * del dispositivo. Sirve para decidir qué acciones mostrar en las cards:
+ * del dispositivo. Sirve para decidir qué acciones mostrar en las cards
+ * (minutos de producción; con otras reglas, los de [GameRules]):
  *  - [BEFORE_REPORT]   < inicio + 15 min  (recién empieza / aún no inicia)
  *  - [REPORT_WINDOW]   inicio + 15 min .. inicio + 45 min
  *  - [AFTER_END]       >= inicio + 45 min (partido considerado terminado)
@@ -18,7 +21,11 @@ import kotlin.time.Duration.Companion.minutes
 enum class MatchPhase { BEFORE_REPORT, REPORT_WINDOW, AFTER_END, UNKNOWN }
 
 // Umbrales de fase del partido (minutos desde el inicio).
+
+/** Valor de producción; lo vigente está en `ActiveGameRules.current.noShowOpensAfterMinutes`. */
 const val NO_SHOW_OPEN_MINUTES = 15L
+
+/** Valor de producción; lo vigente está en `ActiveGameRules.current.matchEndMinutes`. */
 const val MATCH_END_MINUTES = 45L
 
 /** Minutos transcurridos desde la hora de inicio (negativo si aún no inicia). */
@@ -31,33 +38,57 @@ fun minutesSinceStart(
     (now - start).inWholeMinutes
 }.getOrNull()
 
-/** Fase del partido según los minutos transcurridos desde el inicio. */
+/** Fase del partido con las reglas vigentes ([ActiveGameRules.current]). */
 fun matchPhase(
     scheduledAt: String,
+    now: Instant = Clock.System.now(),
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+): MatchPhase = matchPhase(scheduledAt, ActiveGameRules.current, now, zone)
+
+/** Fase del partido según los minutos transcurridos desde el inicio y [rules]. */
+fun matchPhase(
+    scheduledAt: String,
+    rules: GameRules,
     now: Instant = Clock.System.now(),
     zone: TimeZone = TimeZone.currentSystemDefault(),
 ): MatchPhase {
     val mins = minutesSinceStart(scheduledAt, now, zone) ?: return MatchPhase.UNKNOWN
     return when {
-        mins >= MATCH_END_MINUTES -> MatchPhase.AFTER_END
-        mins >= NO_SHOW_OPEN_MINUTES -> MatchPhase.REPORT_WINDOW
+        mins >= rules.matchEndMinutes -> MatchPhase.AFTER_END
+        mins >= rules.noShowOpensAfterMinutes -> MatchPhase.REPORT_WINDOW
         else -> MatchPhase.BEFORE_REPORT
     }
 }
 
-/** True si ya pasó la ventana de tolerancia para reportar no-show (inicio + 15 min). */
+/** [canReportNoShowByTime] con las reglas vigentes ([ActiveGameRules.current]). */
 fun canReportNoShowByTime(
     scheduledAt: String,
     now: Instant = Clock.System.now(),
     zone: TimeZone = TimeZone.currentSystemDefault(),
-): Boolean = (minutesSinceStart(scheduledAt, now, zone) ?: Long.MIN_VALUE) >= NO_SHOW_OPEN_MINUTES
+): Boolean = canReportNoShowByTime(scheduledAt, ActiveGameRules.current, now, zone)
 
-/** True si el partido ya se considera terminado (inicio + 45 min). */
+/** True si ya pasó la tolerancia para reportar no-show (inicio + `noShowOpensAfterMinutes`; 15 en producción). */
+fun canReportNoShowByTime(
+    scheduledAt: String,
+    rules: GameRules,
+    now: Instant = Clock.System.now(),
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+): Boolean = (minutesSinceStart(scheduledAt, now, zone) ?: Long.MIN_VALUE) >= rules.noShowOpensAfterMinutes
+
+/** [isMatchOver] con las reglas vigentes ([ActiveGameRules.current]). */
 fun isMatchOver(
     scheduledAt: String,
     now: Instant = Clock.System.now(),
     zone: TimeZone = TimeZone.currentSystemDefault(),
-): Boolean = (minutesSinceStart(scheduledAt, now, zone) ?: Long.MIN_VALUE) >= MATCH_END_MINUTES
+): Boolean = isMatchOver(scheduledAt, ActiveGameRules.current, now, zone)
+
+/** True si el partido ya se considera terminado (inicio + `matchEndMinutes`; 45 en producción). */
+fun isMatchOver(
+    scheduledAt: String,
+    rules: GameRules,
+    now: Instant = Clock.System.now(),
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+): Boolean = (minutesSinceStart(scheduledAt, now, zone) ?: Long.MIN_VALUE) >= rules.matchEndMinutes
 
 /**
  * True si el partido ya arrancó (pasó su hora de inicio). Es el umbral que usa el
@@ -70,10 +101,14 @@ fun hasMatchStarted(
     zone: TimeZone = TimeZone.currentSystemDefault(),
 ): Boolean = (minutesSinceStart(scheduledAt, now, zone) ?: Long.MIN_VALUE) >= 0
 
-// Ventana del QR de asistencia (minutos respecto al inicio). Espejo de
-// AttendanceService.SCAN_OPENS_BEFORE / SCAN_CLOSES_AFTER del backend: fuera de
-// ella el servidor rechaza generar y escanear (422 WINDOW_CLOSED).
+// Ventana del QR de asistencia (minutos respecto al inicio). Espejo de la
+// ventana del backend (GameRules): fuera de ella el servidor rechaza generar y
+// escanear (422 WINDOW_CLOSED).
+
+/** Valor de producción; lo vigente está en `ActiveGameRules.current.scanOpensBeforeMinutes`. */
 const val SCAN_OPENS_BEFORE_MINUTES = 60L
+
+/** Valor de producción; lo vigente está en `ActiveGameRules.current.scanClosesAfterMinutes`. */
 const val SCAN_CLOSES_AFTER_MINUTES = 45L
 
 /**
@@ -87,13 +122,13 @@ sealed class ScanWindow {
      */
     val allowsQr: Boolean get() = this == Open || this == Unknown
 
-    /** Dentro de la ventana: inicio - 60 min .. inicio + 45 min, ambos incluidos. */
+    /** Dentro de la ventana: inicio - 60 min .. inicio + 45 min (producción), ambos incluidos. */
     data object Open : ScanWindow()
 
     /** Aún no abre. [opensAt] es la hora local (zona del dispositivo) a la que abre. */
     data class NotYetOpen(val opensAt: LocalDateTime) : ScanWindow()
 
-    /** Ya pasó inicio + 45 min. */
+    /** Ya pasó el cierre (inicio + 45 min en producción). */
     data object Closed : ScanWindow()
 
     /** La convocatoria se canceló: el QR no abre nunca (409 CONVOCATORY_CANCELLED). */
@@ -103,14 +138,24 @@ sealed class ScanWindow {
     data object Unknown : ScanWindow()
 }
 
+/** [scanWindow] con las reglas vigentes ([ActiveGameRules.current]). */
+fun scanWindow(
+    scheduledAt: String,
+    convocatoryStatus: String? = null,
+    now: Instant = Clock.System.now(),
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+): ScanWindow = scanWindow(scheduledAt, ActiveGameRules.current, convocatoryStatus, now, zone)
+
 /**
- * Estado de la ventana del QR para un partido que empieza en [scheduledAt].
- * Si se pasa [convocatoryStatus] y es `"cancelled"`, devuelve [ScanWindow.Cancelled]
- * sea la hora que sea. Compara instantes exactos (no minutos truncados) para
- * coincidir con el backend en los bordes: a 45 min 30 s del inicio ya está cerrado.
+ * Estado de la ventana del QR para un partido que empieza en [scheduledAt], con
+ * los plazos de [rules]. Si se pasa [convocatoryStatus] y es `"cancelled"`,
+ * devuelve [ScanWindow.Cancelled] sea la hora que sea. Compara instantes exactos
+ * (no minutos truncados) para coincidir con el backend en los bordes: en
+ * producción, a 45 min 30 s del inicio ya está cerrado.
  */
 fun scanWindow(
     scheduledAt: String,
+    rules: GameRules,
     convocatoryStatus: String? = null,
     now: Instant = Clock.System.now(),
     zone: TimeZone = TimeZone.currentSystemDefault(),
@@ -118,8 +163,8 @@ fun scanWindow(
     if (convocatoryStatus == "cancelled") return ScanWindow.Cancelled
     val start = runCatching { LocalDateTime.parse(scheduledAt).toInstant(zone) }.getOrNull()
         ?: return ScanWindow.Unknown
-    val opens = start - SCAN_OPENS_BEFORE_MINUTES.minutes
-    val closes = start + SCAN_CLOSES_AFTER_MINUTES.minutes
+    val opens = start - rules.scanOpensBeforeMinutes.minutes
+    val closes = start + rules.scanClosesAfterMinutes.minutes
     return when {
         now < opens -> ScanWindow.NotYetOpen(opens.toLocalDateTime(zone))
         now > closes -> ScanWindow.Closed

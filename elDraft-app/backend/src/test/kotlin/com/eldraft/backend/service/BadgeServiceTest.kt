@@ -286,4 +286,50 @@ class BadgeServiceTest {
         val ONE = PushCopy.badgeEarned(listOf("Debut")).title
         val SEVERAL = PushCopy.badgeEarned(listOf("Debut", "Salvavidas")).title
     }
+
+    // --- perfil de pruebas (GameRules.TESTING) ---
+
+    private fun testingService(at: LocalDateTime): BadgeService {
+        val clock = clockAt(at)
+        val notifier = GamificationNotifier(streaks, FakeUsers(tokens), fcm, clock, GameRules.TESTING)
+        return BadgeService(badgeRepo, points, QuestService(questRepo, badgeRepo, points, clock), notifier, clock, GameRules.TESTING)
+    }
+
+    @Test
+    fun con_el_perfil_de_pruebas_organizador_de_hierro_sale_con_2_partidos() {
+        // El organizador solo, escaneando: con el mínimo de 1 asistente, cada partido es verificado.
+        val first = points.addMatch(organizer, start)
+        points.scan(first, organizer, start.minusMinutes(1))
+        val second = points.addMatch(organizer, start.plusHours(1))
+        points.scan(second, organizer, start.plusHours(1).minusMinutes(1))
+
+        TrustPointsService(points, clockAt(start.plusMinutes(6)), GameRules.TESTING).settleDueMatches()
+        testingService(start.plusMinutes(7)).evaluateDue()
+        assertFalse(BadgeKey.ORGANIZADOR_DE_HIERRO.key in keysOf(organizer))
+
+        TrustPointsService(points, clockAt(start.plusHours(1).plusMinutes(6)), GameRules.TESTING).settleDueMatches()
+        testingService(start.plusHours(1).plusMinutes(7)).evaluateDue()
+        assertTrue(BadgeKey.ORGANIZADOR_DE_HIERRO.key in keysOf(organizer))
+        assertEquals(second, badgeRepo.badgesOf(organizer).single { it.key == BadgeKey.ORGANIZADOR_DE_HIERRO.key }.convocatoryId)
+    }
+
+    @Test
+    fun me_badges_muestra_la_meta_efectiva_del_perfil() {
+        matchWith(1)
+        TrustPointsService(points, clockAt(start.plusMinutes(6)), GameRules.TESTING).settleDueMatches()
+        val testingView = testingService(start.plusMinutes(7)).badges(players[0]).associateBy { it.key }
+        assertEquals(
+            listOf(1, 1, 2, 2, 2, 2, 2, 2, 2),
+            BadgeKey.entries.map { testingView.getValue(it).goal },
+        )
+        assertEquals(1, testingView.getValue(BadgeKey.DEBUT).progress)
+        assertEquals(1, testingView.getValue(BadgeKey.MADRUGADOR).progress) // a las 19:00, cuenta en pruebas
+
+        val productionView = service(start.plusMinutes(7)).badges(players[0]).associateBy { it.key }
+        assertEquals(
+            listOf(1, 1, 5, 10, 5, 10, 10, 10, 3),
+            BadgeKey.entries.map { productionView.getValue(it).goal },
+        )
+        assertEquals(0, productionView.getValue(BadgeKey.MADRUGADOR).progress)
+    }
 }

@@ -82,6 +82,7 @@ import com.eldraft.android.ui.components.ScanWindowHint
 import com.eldraft.android.ui.components.ScheduleBanner
 import com.eldraft.android.ui.components.rememberScanWindow
 import com.eldraft.android.ui.components.scanWindowHintText
+import com.eldraft.android.ui.rules.LocalGameRules
 import com.eldraft.android.ui.components.ScreenHeader
 import com.eldraft.android.ui.components.TeamPriorityCard
 import com.eldraft.android.ui.components.rememberMinutesLeft
@@ -227,7 +228,7 @@ fun OrganizoScreen(
             // (declarar asistencia o calificar): el backend ya retiró los que no
             // piden nada. Van en su propia pestaña para no mezclarse con los que
             // aún no se juegan, y el badge dice cuántos son.
-            val (finished, upcoming) = state.matches.partition { isMatchOver(it.scheduledAt) }
+            val (finished, upcoming) = state.matches.partition { isMatchOver(it.scheduledAt, LocalGameRules.current) }
 
             if (state.isLoading && state.matches.isEmpty()) {
                 LoadingState()
@@ -653,7 +654,7 @@ private fun MyMatchCard(
                 }
                 // Tras el cierre del partido (inicio + 45 min): el organizador
                 // declara quién no llegó y puede calificar a los presentes.
-                if (isMatchOver(match.scheduledAt)) {
+                if (isMatchOver(match.scheduledAt, LocalGameRules.current)) {
                     // Si el consenso lo marcó ausente, no puede declarar asistencia.
                     QuickAction(
                         icon = Icons.Filled.Checklist,
@@ -862,11 +863,11 @@ fun JuegoScreen(
             // el organizador no llegó) y los rechazos, que no piden nada pero
             // tampoco son "próximos" — ese partido se juega sin él.
             val (closed, upcoming) = state.postulations.partition {
-                isMatchOver(it.convocatory.scheduledAt) || it.status == "rejected"
+                isMatchOver(it.convocatory.scheduledAt, LocalGameRules.current) || it.status == "rejected"
             }
             // El badge cuenta SOLO lo accionable: sumar rechazos lo convertiría en
             // un aviso de nada, y esos se aprenden a ignorar.
-            val pendingCount = closed.count { isMatchOver(it.convocatory.scheduledAt) }
+            val pendingCount = closed.count { isMatchOver(it.convocatory.scheduledAt, LocalGameRules.current) }
 
             if (state.isLoading && state.postulations.isEmpty()) {
                 LoadingState()
@@ -1076,7 +1077,7 @@ private fun MyGameCard(
                 // "Calificar" solo tras el fin estimado del partido (inicio + 45 min)
                 // o si ya se confirmó que el organizador no llegó (no hubo partido
                 // que esperar).
-                val showRate = isMatchOver(c.scheduledAt) || consensusNoShow
+                val showRate = isMatchOver(c.scheduledAt, LocalGameRules.current) || consensusNoShow
 
                 Spacer(Modifier.height(ElDraftTheme.spacing.sm))
                 HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.divider))
@@ -1284,7 +1285,7 @@ private fun NoShowSection(
     var showConfirm by remember { mutableStateOf(false) }
     val status = uiState.status ?: return
 
-    val canReportNow = status.canReport && canReportNoShowByTime(scheduledAt)
+    val canReportNow = status.canReport && canReportNoShowByTime(scheduledAt, LocalGameRules.current)
     val visible = status.consensusReached || status.alreadyReported || canReportNow
     if (!visible) return
 

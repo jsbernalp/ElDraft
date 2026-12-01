@@ -301,4 +301,77 @@ class AttendanceServiceTest {
         val svc = service(FakeConvocatoryRepo(null), FakeAttendanceRepo(approved = true))
         assertFailsWith<AttendanceNotFound> { svc.summary(convocatoryId, playerId) }
     }
+
+    // --- perfil de pruebas (GameRules.TESTING) ---
+
+    /** El partido empieza a las 19:00; desplaza el reloj [seconds] respecto al inicio. */
+    private fun secondsFromStart(seconds: Long): Clock {
+        val zone = ZoneId.of("America/Bogota")
+        val at = LocalDateTime.of(2026, 6, 10, 19, 0).plusSeconds(seconds)
+        return Clock.fixed(at.atZone(zone).toInstant(), zone)
+    }
+
+    private fun testingService(att: AttendanceRepository, clock: Clock) =
+        AttendanceService(FakeConvocatoryRepo(convocatory()), att, qrTokens, clock, GameRules.TESTING)
+
+    @Test
+    fun con_el_perfil_de_pruebas_el_qr_abre_a_menos_2_y_cierra_a_mas_5() {
+        assertTrue(testingService(FakeAttendanceRepo(approved = true), secondsFromStart(-120)).scan(token(), playerId).validated)
+        assertTrue(testingService(FakeAttendanceRepo(approved = true), secondsFromStart(300)).scan(token(), playerId).validated)
+
+        val early = FakeAttendanceRepo(approved = true)
+        assertFailsWith<AttendanceWindowClosed> { testingService(early, secondsFromStart(-121)).scan(token(), playerId) }
+        assertNothingRecorded(early)
+        val late = FakeAttendanceRepo(approved = true)
+        assertFailsWith<AttendanceWindowClosed> { testingService(late, secondsFromStart(301)).scan(token(), playerId) }
+        assertNothingRecorded(late)
+    }
+
+    @Test
+    fun el_mensaje_de_ventana_de_produccion_es_el_de_siempre_y_el_de_pruebas_cita_sus_plazos() {
+        val prod = assertFailsWith<AttendanceWindowClosed> {
+            service(FakeConvocatoryRepo(convocatory()), FakeAttendanceRepo(approved = true), minutesFromStart(-61)).scan(token(), playerId)
+        }
+        assertEquals(
+            "El QR solo se puede leer desde una hora antes hasta 45 minutos después del inicio del partido",
+            prod.message,
+        )
+        val testing = assertFailsWith<AttendanceWindowClosed> {
+            testingService(FakeAttendanceRepo(approved = true), minutesFromStart(-3)).scan(token(), playerId)
+        }
+        assertEquals(
+            "El QR solo se puede leer desde 2 minutos antes hasta 5 minutos después del inicio del partido",
+            testing.message,
+        )
+    }
+
+    @Test
+    fun la_llegada_sin_qr_registra_con_las_mismas_reglas_que_el_escaneo() {
+        val att = FakeAttendanceRepo(approved = true)
+        val result = testingService(att, secondsFromStart(-60)).registerWithoutQr(convocatoryId, playerId)
+        assertTrue(result.validated)
+        assertEquals(1, att.recordCount)
+        assertEquals(1, att.recomputeCount)
+
+        // Fuera de la ventana: lo mismo que el QR.
+        val outside = FakeAttendanceRepo(approved = true)
+        assertFailsWith<AttendanceWindowClosed> {
+            testingService(outside, secondsFromStart(301)).registerWithoutQr(convocatoryId, playerId)
+        }
+        assertNothingRecorded(outside)
+
+        // Ya registrada: conflicto, como el doble escaneo.
+        assertFailsWith<AttendanceConflict> {
+            testingService(att, secondsFromStart(0)).registerWithoutQr(convocatoryId, playerId)
+        }
+    }
+
+    @Test
+    fun la_llegada_sin_qr_de_un_no_participante_es_forbidden() {
+        val att = FakeAttendanceRepo(approved = false, organizerOf = null)
+        assertFailsWith<AttendanceForbidden> {
+            testingService(att, secondsFromStart(0)).registerWithoutQr(convocatoryId, playerId)
+        }
+        assertNothingRecorded(att)
+    }
 }

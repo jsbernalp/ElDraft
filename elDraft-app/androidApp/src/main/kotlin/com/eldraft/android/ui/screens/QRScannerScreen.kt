@@ -3,6 +3,8 @@ package com.eldraft.android.ui.screens
 import com.eldraft.android.ui.feedback.Sfx
 import com.eldraft.android.ui.feedback.LocalFeedback
 import com.eldraft.android.ui.components.ElDraftButton
+import com.eldraft.android.ui.components.ElDraftButtonVariant
+import com.eldraft.android.ui.rules.LocalGameRules
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -64,6 +66,7 @@ fun QRScannerScreen(
 ) {
     val context = LocalContext.current
     val scanState by viewModel.scanState.collectAsStateWithLifecycle()
+    val isTesting = LocalGameRules.current.isTesting
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -181,6 +184,16 @@ fun QRScannerScreen(
                 ScanUiState.Scanning -> ScanInstructions(
                     otherRole = if (isOrganizer) stringResource(R.string.qr_scanner_role_player)
                         else stringResource(R.string.qr_scanner_role_organizer),
+                )
+            }
+            // Perfil de pruebas: el emulador no tiene cámara que lea el QR. Registra la
+            // llegada de quien usa la app con las mismas reglas que el escaneo.
+            if (isTesting && (scanState is ScanUiState.Scanning || scanState is ScanUiState.Error)) {
+                ElDraftButton(
+                    text = stringResource(R.string.qr_scanner_without_qr),
+                    onClick = { viewModel.registerWithoutQr(convocatoryId) },
+                    variant = ElDraftButtonVariant.Secondary,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }

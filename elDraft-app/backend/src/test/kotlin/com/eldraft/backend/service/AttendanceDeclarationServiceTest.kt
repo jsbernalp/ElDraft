@@ -207,4 +207,22 @@ class AttendanceDeclarationServiceTest {
         // El organizador sí.
         assertEquals(1, svc.attendanceList(convocatoryId, organizerId).size)
     }
+
+    // --- perfil de pruebas (GameRules.TESTING) ---
+
+    @Test
+    fun con_el_perfil_de_pruebas_se_declara_a_mas_5_y_no_antes() {
+        val p = row()
+        val early = AttendanceDeclarationService(
+            FakeRepo(organizerId, scheduledAt, listOf(p)),
+            clockAt(scheduledAt.plusMinutes(4).plusSeconds(59)),
+            GameRules.TESTING,
+        )
+        assertFailsWith<DeclarationWindowClosed> { early.declare(convocatoryId, organizerId, setOf(p.playerId)) }
+
+        val repo = FakeRepo(organizerId, scheduledAt, listOf(p))
+        val onTime = AttendanceDeclarationService(repo, clockAt(scheduledAt.plusMinutes(5)), GameRules.TESTING)
+        onTime.declare(convocatoryId, organizerId, setOf(p.playerId))
+        assertTrue(repo.confirmed)
+    }
 }

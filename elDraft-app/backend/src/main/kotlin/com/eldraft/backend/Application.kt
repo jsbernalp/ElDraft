@@ -13,6 +13,10 @@ fun Application.module() {
     // Antes que nada: si la configuración de producción es insegura, no arrancamos.
     validateProductionConfig()
 
+    // Reglas del juego: producción, salvo el perfil de pruebas (que se niega a
+    // arrancar fuera de un backend local con base de datos local).
+    val rules = resolveGameRules()
+
     // Antes de abrir el pool: el driver de Postgres manda la zona por defecto de
     // la JVM en el handshake de cada conexión, así que esto tiene que estar fijado
     // antes de que Hikari cree la primera.
@@ -20,7 +24,7 @@ fun Application.module() {
 
     // DI primero: el resto de la configuración resuelve servicios desde Koin.
     install(Koin) {
-        modules(backendModule(environment.config))
+        modules(backendModule(environment.config, rules))
     }
 
     configureSerialization()
@@ -29,7 +33,7 @@ fun Application.module() {
     configureAuth()
     configureWebSockets()
     configureStatusPages()
-    configureRouting()
+    configureRouting(rules)
     configureScheduler()  // tareas periódicas (recordatorio de convocatorias)
 }
 

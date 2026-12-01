@@ -65,6 +65,7 @@ import com.eldraft.android.ui.screens.toJavaTime
 import com.eldraft.android.ui.screens.toKotlinx
 import com.eldraft.android.ui.screens.pickerMillisToLocalDate
 import com.eldraft.android.ui.screens.toPickerMillis
+import com.eldraft.android.ui.rules.LocalGameRules
 import com.eldraft.android.ui.theme.ElDraftTheme
 import com.eldraft.data.models.DomainCatalogs.AMBIENTES
 import com.eldraft.data.models.DomainCatalogs.FEE_PRESETS
@@ -77,6 +78,7 @@ import com.eldraft.domain.convocatory.earliestSchedulable
 import com.eldraft.domain.convocatory.isSchedulable
 import com.eldraft.domain.convocatory.upcomingDays
 import com.eldraft.domain.convocatory.withDate
+import com.eldraft.domain.rules.GameRules
 import com.eldraft.domain.team.TeamWindowOption
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -101,9 +103,9 @@ private fun String.asLabel(): String = removeSuffix(".").replaceFirstChar { it.t
  * Lo elegido si shared lo acepta como agendable; si queda demasiado cerca, el
  * primer minuto válido (también de shared). La pantalla no hace aritmética de fechas.
  */
-private fun clampToSchedulable(candidate: LocalDateTime, now: LocalDateTime): LocalDateTime =
-    if (isSchedulable(candidate.toKotlinx(), now.toKotlinx())) candidate
-    else earliestSchedulable(now.toKotlinx()).toJavaTime()
+private fun clampToSchedulable(candidate: LocalDateTime, now: LocalDateTime, rules: GameRules): LocalDateTime =
+    if (isSchedulable(candidate.toKotlinx(), now.toKotlinx(), rules)) candidate
+    else earliestSchedulable(now.toKotlinx(), rules).toJavaTime()
 
 /** Emoji de cada valor de [AMBIENTES] (sin idioma: se permite literal). */
 private fun ambienteEmoji(index: Int): String = when (index) {
@@ -146,9 +148,10 @@ internal fun DetailsStep(
     onSelectWindow: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val rules = LocalGameRules.current
     val nowK = now.toKotlinx()
     val current = scheduledAt.toKotlinx()
-    val days = upcomingDays(nowK)
+    val days = upcomingDays(nowK, rules)
     var showTimePicker by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     val sidePadding = Modifier.padding(horizontal = ElDraftTheme.spacing.xl)
@@ -164,14 +167,14 @@ internal fun DetailsStep(
             days = days,
             today = nowK.date,
             selected = current.date,
-            onSelect = { day -> onScheduledAtChange(withDate(current, day, nowK).toJavaTime()) },
+            onSelect = { day -> onScheduledAtChange(withDate(current, day, nowK, rules).toJavaTime()) },
             onOtherDate = { showDatePicker = true },
         )
 
         // --- Hora ---
         Spacer(Modifier.height(ElDraftTheme.spacing.lg))
         SectionLabel(stringResource(R.string.create_details_hour), sidePadding)
-        val available = availableHours(current.date, nowK)
+        val available = availableHours(current.date, nowK, rules)
         val isCustomTime = current.time !in HOUR_PRESETS
         FlowRow(
             modifier = sidePadding,
@@ -272,7 +275,7 @@ internal fun DetailsStep(
             initial = scheduledAt,
             onConfirm = { picked ->
                 // withDate decide la hora (conserva la actual si vale) y puede pasar a otro día.
-                onScheduledAtChange(withDate(current, picked.toKotlinx(), LocalDateTime.now().toKotlinx()).toJavaTime())
+                onScheduledAtChange(withDate(current, picked.toKotlinx(), LocalDateTime.now().toKotlinx(), rules).toJavaTime())
                 showDatePicker = false
             },
             onDismiss = { showDatePicker = false },
@@ -285,7 +288,7 @@ internal fun DetailsStep(
             onConfirm = { hour, minute ->
                 val candidate = scheduledAt.withHour(hour).withMinute(minute).withSecond(0).withNano(0)
                 // Si la hora elegida no cumple el mínimo, ajustamos al mínimo.
-                onScheduledAtChange(clampToSchedulable(candidate, LocalDateTime.now()))
+                onScheduledAtChange(clampToSchedulable(candidate, LocalDateTime.now(), rules))
                 showTimePicker = false
             },
             onDismiss = { showTimePicker = false },

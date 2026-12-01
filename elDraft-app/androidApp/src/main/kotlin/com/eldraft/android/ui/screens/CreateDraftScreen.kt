@@ -1,5 +1,6 @@
 package com.eldraft.android.ui.screens
 
+import com.eldraft.android.ui.rules.LocalGameRules
 import com.eldraft.android.ui.components.ElDraftButtonVariant
 import com.eldraft.android.ui.components.ElDraftButton
 import android.Manifest
@@ -103,6 +104,7 @@ import com.eldraft.domain.convocatory.canAdvance
 import com.eldraft.domain.convocatory.canPublish
 import com.eldraft.domain.convocatory.isComplete
 import com.eldraft.domain.convocatory.resolveTeamSelection
+import com.eldraft.domain.rules.GameRules
 import com.eldraft.domain.team.TeamWindow
 import com.eldraft.domain.convocatory.defaultScheduledAt as sharedDefaultScheduledAt
 import com.eldraft.domain.convocatory.pickerMillisToLocalDate as sharedPickerMillisToLocalDate
@@ -159,8 +161,8 @@ internal fun LocalDate.toKotlinx(): KLocalDate = KLocalDate(year, monthValue, da
 
 internal fun KLocalDate.toJavaTime(): LocalDate = LocalDate.of(year, monthNumber, dayOfMonth)
 
-internal fun defaultScheduledAt(now: LocalDateTime = LocalDateTime.now()): LocalDateTime =
-    sharedDefaultScheduledAt(now.toKotlinx()).toJavaTime()
+internal fun defaultScheduledAt(rules: GameRules, now: LocalDateTime = LocalDateTime.now()): LocalDateTime =
+    sharedDefaultScheduledAt(now.toKotlinx(), rules).toJavaTime()
 
 internal fun LocalDate.toPickerMillis(): Long = toKotlinx().sharedToPickerMillis()
 
@@ -222,8 +224,17 @@ fun CreateDraftScreen(
     var ambiente by rememberSaveable { mutableStateOf("") }
     var addressText by rememberSaveable { mutableStateOf("") }
     var selectedLocation by rememberSaveable { mutableStateOf<LatLng?>(null) }
-    // Fecha/hora del partido. Por defecto: el próximo horario habitual (19:00).
-    var scheduledAt by rememberSaveable(stateSaver = LocalDateTimeSaver) { mutableStateOf(defaultScheduledAt()) }
+    // Reglas vigentes (anticipación mínima, ventanas de equipo): producción o perfil de pruebas.
+    val rules = LocalGameRules.current
+    // Fecha/hora del partido. Por defecto: el próximo horario habitual (19:00); en el
+    // perfil de pruebas, unos minutos después de ahora.
+    var scheduledAt by rememberSaveable(stateSaver = LocalDateTimeSaver) { mutableStateOf(defaultScheduledAt(rules)) }
+    // Si las reglas llegan (o cambian) después de abrir el formulario y la fecha
+    // sigue siendo la sugerida, se vuelve a sugerir con las reglas nuevas.
+    var scheduleEdited by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(rules) {
+        if (!scheduleEdited) scheduledAt = defaultScheduledAt(rules)
+    }
 
     // "Avisar primero a mi equipo": opcional. La sección solo existe si hay algún
     // equipo con miembros activos (el VM ya los filtra).
@@ -286,11 +297,11 @@ fun CreateDraftScreen(
         }
     }
 
-    val windowOptions = TeamWindow.options(scheduledAt.toKotlinx(), LocalDateTime.now().toKotlinx())
+    val windowOptions = TeamWindow.options(scheduledAt.toKotlinx(), LocalDateTime.now().toKotlinx(), rules)
     // Cambiar la fecha puede dejar sin cabida la ventana ya elegida: se descarta
     // en vez de dejar elegida una que el backend rechazaría con 400.
-    LaunchedEffect(scheduledAt) {
-        if (teamWindow != null && !TeamWindow.isValid(teamWindow, scheduledAt.toKotlinx(), LocalDateTime.now().toKotlinx())) {
+    LaunchedEffect(scheduledAt, rules) {
+        if (teamWindow != null && !TeamWindow.isValid(teamWindow, scheduledAt.toKotlinx(), LocalDateTime.now().toKotlinx(), rules)) {
             teamWindow = null
         }
     }
@@ -315,6 +326,7 @@ fun CreateDraftScreen(
         teamEnabled = teamActive,
         selectedTeamId = effectiveTeamId,
         teamWindow = teamWindow,
+        rules = rules,
     )
     val isSaving = state is CreateDraftUiState.Saving
     val canSave = canPublish(input) && !isSaving
@@ -504,7 +516,10 @@ fun CreateDraftScreen(
                     scheduledAt = scheduledAt,
                     now = now,
                     scheduledAtValid = input.scheduledAtValid,
-                    onScheduledAtChange = { scheduledAt = it },
+                    onScheduledAtChange = {
+                        scheduledAt = it
+                        scheduleEdited = true
+                    },
                     ambiente = ambiente,
                     onAmbienteChange = { ambiente = it },
                     fee = fee,
