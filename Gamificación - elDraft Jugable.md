@@ -41,7 +41,7 @@ actividad, la gente se postularía a todo y no llegaría.
 | Qué es un partido jugado | `total_matches` = partidos distintos con asistencia validada por QR (antes contaba aprobaciones). Se recalcula al arrancar. |
 | Cómo llega el jugador al resumen | Sin push: el QR valida a quien **escanea**, así que el escáner lleva directo al resumen. "Resumen" en la tarjeta de Mis partidos para volver después. |
 | Ventana del QR | Solo se genera y se escanea de 60 min antes a 45 min después del inicio, nunca en un partido cancelado. Quien no escanea a tiempo no puede calificar después: sin QR no hay partido verificado. |
-| Partido completo | Lo decide el backend: la aprobación que deja en 0 los cupos contando solo aprobados. No se escribe `status = 'full'` ni se bloquean aprobaciones de más. |
+| Partido completo | Lo decide el backend: la aprobación que deja en 0 los cupos contando solo aprobados. No se escribe `status = 'full'` ni se bloquean aprobaciones de más. Si lo llena un "Voy" del equipo (aprobación automática), el organizador lo recibe por push `match_filled`. |
 | Compartir alineación | Fuera de la capa 2. |
 | Cromo | Inclinación con giroscopio. Holográfico (solo Ídolo) con AGSL en Android 13+ y degradado en versiones anteriores. |
 

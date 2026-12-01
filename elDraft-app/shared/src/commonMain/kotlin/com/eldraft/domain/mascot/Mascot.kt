@@ -85,6 +85,9 @@ enum class MascotMoment(val gesture: MascotGesture, val pushType: String?) {
     TEAM_PRIORITY(MascotGesture.SORPRENDIDO, "team_priority"),
     POSTULATION_APPROVED(MascotGesture.GUINO, "postulation_approved"),
     TEAM_INVITE(MascotGesture.GUINO, "team_invite"),
+
+    /** Al organizador: un miembro del equipo dijo "Voy" y entró aprobado directo. */
+    TEAM_MEMBER_JOINED(MascotGesture.GUINO, "team_member_joined"),
     POSTULATION_REJECTED(MascotGesture.TRISTE, "postulation_rejected"),
     POSTULATION_CANCELLED(MascotGesture.TRISTE, "postulation_cancelled"),
     POSTULATION_WITHDRAWN(MascotGesture.TRISTE, "postulation_withdrawn"),
@@ -95,8 +98,11 @@ enum class MascotMoment(val gesture: MascotGesture, val pushType: String?) {
     /** Tiene racha y no ha jugado esta semana (push del viernes y "Tu temporada"). */
     STREAK_AT_RISK(MascotGesture.PICARO, "streak_at_risk"),
 
-    /** El organizador aprobó al último postulante y el partido quedó completo. */
-    MATCH_FILLED(MascotGesture.CELEBRANDO, null),
+    /**
+     * El partido quedó completo: el organizador aprobó al último postulante, o un
+     * "Voy" del equipo llenó el último cupo (llega por push `match_filled`).
+     */
+    MATCH_FILLED(MascotGesture.CELEBRANDO, "match_filled"),
 
     /** Resumen del partido tras escanear el QR de asistencia. */
     MATCH_SUMMARY(MascotGesture.CELEBRANDO, null),

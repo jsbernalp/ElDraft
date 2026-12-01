@@ -147,6 +147,7 @@ fun Route.convocatoryRoutes() {
 
         authenticate("firebase-auth") {
             // "Voy" / "No puedo" de un miembro del equipo durante la prioridad.
+            // El "Voy" entra aprobado directamente (sin revisión del organizador).
             post("/{id}/team-response") {
                 val playerId = call.currentUserId()
                 val id = parseConvocatoryId(call.parameters["id"])

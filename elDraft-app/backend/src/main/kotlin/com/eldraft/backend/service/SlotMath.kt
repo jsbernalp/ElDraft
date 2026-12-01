@@ -15,7 +15,10 @@ object SlotMath {
     /**
      * libres(pos) = max(0, cupos − aprobados − pendientes de [teamPlayers]).
      *
-     * Los pendientes del público no restan: el organizador aún no los aceptó. El
+     * Los pendientes del público no restan: el organizador aún no los aceptó. Los
+     * del equipo sí; desde que el "Voy" entra aprobado, esa rama solo cubre filas
+     * anteriores a ese cambio y a un miembro cuya invitación venció y se postuló
+     * por la vía pública. El
      * `max(0)` es por posición, así que aprobar de más en una posición no
      * descuenta cupos de otra. Las postulaciones a posiciones que la convocatoria
      * no pide no cuentan para nada.

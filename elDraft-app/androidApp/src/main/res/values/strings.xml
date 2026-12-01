@@ -479,11 +479,13 @@
     <string name="team_priority_go">Voy</string>
     <string name="team_priority_cant">No puedo</string>
     <string name="team_priority_position_title">¿En qué posición juegas?</string>
+    <string name="team_priority_position_hint">Entras directo: no tienes que esperar a que te aprueben.</string>
     <string name="team_priority_position_confirm">Apartar mi cupo</string>
     <string name="team_priority_cant_title">¿No puedes ir?</string>
     <string name="team_priority_cant_message">Dejas pasar tu prioridad en este partido y no podrás cambiarlo después.</string>
     <string name="team_priority_cant_confirm">No puedo ir</string>
     <string name="team_priority_responded_snackbar">Respuesta enviada</string>
+    <string name="team_priority_joined_snackbar">¡Estás dentro! Ya tienes tu cupo, nos vemos en la cancha.</string>
     <string name="team_phase_priority">Prioridad del equipo · %1$s · %2$d/%3$d respondieron</string>
     <plurals name="team_phase_open">
         <item quantity="one">Abierta al público · falta %d cupo</item>

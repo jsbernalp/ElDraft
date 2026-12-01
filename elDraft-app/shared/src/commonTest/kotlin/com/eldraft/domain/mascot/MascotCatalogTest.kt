@@ -14,6 +14,7 @@ class MascotCatalogTest {
         "postulation_approved", "team_invite",
         "postulation_rejected", "postulation_cancelled", "postulation_withdrawn", "convocatory_cancelled",
         "convocatory_reminder", "team_window_opened", "streak_at_risk",
+        "team_member_joined", "match_filled",
     )
 
     @Test
@@ -77,6 +78,8 @@ class MascotCatalogTest {
             "convocatory_reminder" to MascotGesture.PREOCUPADO,
             "team_window_opened" to MascotGesture.TRANQUILO,
             "streak_at_risk" to MascotGesture.PICARO,
+            "team_member_joined" to MascotGesture.GUINO,
+            "match_filled" to MascotGesture.CELEBRANDO,
         )
         for ((type, gesture) in expected) assertEquals(gesture, momentForPush(type)?.gesture, type)
         assertEquals(MascotGesture.PARPADEO, MascotMoment.IDLE.gesture)
@@ -86,10 +89,17 @@ class MascotCatalogTest {
 
     @Test
     fun los_momentos_de_celebracion_celebran_y_no_vienen_de_push() {
-        for (m in listOf(MascotMoment.MATCH_FILLED, MascotMoment.MATCH_SUMMARY, MascotMoment.LEVEL_UP, MascotMoment.STREAK_SECURED)) {
+        assertEquals(MascotGesture.CELEBRANDO, MascotMoment.MATCH_FILLED.gesture)
+        for (m in listOf(MascotMoment.MATCH_SUMMARY, MascotMoment.LEVEL_UP, MascotMoment.STREAK_SECURED)) {
             assertEquals(MascotGesture.CELEBRANDO, m.gesture, m.name)
             assertNull(m.pushType, m.name)
         }
+    }
+
+    @Test
+    fun partido_completo_tambien_llega_por_push() {
+        assertEquals(MascotMoment.MATCH_FILLED, momentForPush("match_filled"))
+        assertEquals(MascotGesture.CELEBRANDO, momentForPush("match_filled")?.gesture)
     }
 
     @Test

@@ -9,6 +9,10 @@
 > y tienen una ventana exclusiva para responder. Si al cerrar la ventana (o
 > cuando todos respondieron) siguen faltando cupos, la convocatoria **se abre al
 > público** como cualquier otra, solo con los cupos que faltan.
+>
+> 🔄 **Revisado el 30 nov 2026:** el "Voy" de un miembro durante la ventana del
+> equipo **entra aprobado**, sin pasar por el organizador (antes quedaba
+> `pending`). Ver "Respuesta 'Voy'" y los casos borde.
 
 ## Problema
 
@@ -29,10 +33,10 @@ por fuera de la app y crear la convocatoria solo para los cupos que le faltan.
 | Correo no registrado | **Error**: *"No encontramos un jugador con ese correo"*. No hay invitaciones a personas sin cuenta. |
 | Consentimiento | El agregado recibe una **invitación** y queda como `invited` hasta aceptarla. Solo los miembros `active` reciben avisos del equipo. |
 | Ventana exclusiva | **La elige el organizador** al crear la convocatoria: 30 min / 1 h / 2 h / 6 h. |
-| Respuesta "Voy" | Crea una **postulación `pending`** normal: el organizador la aprueba o rechaza como siempre. |
+| Respuesta "Voy" | Crea una postulación **aprobada** (revisado el 30 nov 2026; antes `pending`), con las mismas reglas que una aprobación manual: se cancelan sus pendientes que chocan de horario y el retiro tardío penaliza igual. El jugador no recibe push (la app le dice "¡Estás dentro!"); el organizador recibe `team_member_joined`, o `match_filled` si ese "Voy" llenó el partido. Solo aplica durante `team_only`: después de abierta, toda postulación pasa por el organizador. |
 | Respuesta "No puedo" | Se registra explícitamente (hace falta para saber si **todos respondieron**). |
 | Cuándo se abre al público | En lo **primero** que ocurra: **vence la ventana**, o **todos los miembros respondieron**. Solo se publica si quedan cupos libres. |
-| Qué cuenta como cupo ocupado | **Aprobados + pendientes del equipo**. Si el organizador rechaza a uno del equipo, ese cupo se libera para el público. |
+| Qué cuenta como cupo ocupado | **Aprobados + pendientes del equipo**. Desde la aprobación automática, los pendientes del equipo solo son filas anteriores al cambio. Si el organizador rechaza a uno de ellos, ese cupo se libera para el público. |
 | "Ya jugaron juntos" | Compartieron una convocatoria **terminada** en la que ambos fueron **aprobados** (u organizador) y ninguno quedó marcado no-show (`player_no_show_marks` / `organizer_no_show`). Reutiliza la verdad de asistencia que ya existe; no exige escaneo de QR. |
 | Equipos por usuario | Máximo **5**. |
 | Miembros por equipo | Máximo **30** (contando `invited` + `active`). Limita la cantidad de pushes y el abuso. |
@@ -71,7 +75,7 @@ Crear convocatoria ── ¿equipo? ── no ──▶ flujo actual (pública a
                push "team_priority" solo a miembros active
                (sin new_pin, sin aviso a cercanos)
                          │
-     miembros responden: "Voy" (elige posición → postulación pending)
+     miembros responden: "Voy" (elige posición → postulación approved)
                          "No puedo"
                          │
    ¿venció la ventana? ──┴── ¿respondieron todos?
@@ -96,7 +100,9 @@ Crear convocatoria ── ¿equipo? ── no ──▶ flujo actual (pública a
    «Los del martes» juega Fútbol 5 el jue 8:00 pm. Tienes hasta las 6:00 pm para
    apartar tu cupo"*). En la pestaña **Juego** ve una card con "Voy" / "No puedo".
 4. "Voy" pide la posición (solo las que tienen cupo libre) y crea la postulación
-   `pending`. Se notifica al organizador con el `new_postulation` de siempre.
+   **aprobada**. El organizador recibe `team_member_joined` ("¡Uno de tu equipo
+   ya está dentro!") o, si con eso se llenó el partido, `match_filled`
+   ("¡Partido completo!"). Ya no recibe `new_postulation` por esta vía.
 5. Al **abrirse** (por ventana o porque respondieron todos): pasa a `active`,
    las invitaciones sin respuesta quedan `expired` y, si hay cupos libres, se
    publica (pin + aviso a cercanos) con la cantidad de cupos libres.
@@ -111,8 +117,9 @@ Crear convocatoria ── ¿equipo? ── no ──▶ flujo actual (pública a
 | Caso | Comportamiento |
 |---|---|
 | El organizador cancela durante `team_only` | Igual que hoy: se cancelan las postulaciones y se notifica a los aprobados. Las invitaciones pendientes quedan `expired`; no hubo pin, así que no hay `pin_closed`. |
-| Un miembro dice "Voy" y luego se retira | Usa el `withdraw` actual. Si aún está en `team_only`, su invitación vuelve a `declined` (cuenta como respondida). Si ya está abierta, se libera el cupo. |
-| Rechazan a un miembro **después** de abierta | Se recalculan los cupos libres; si pasa de 0 a > 0 y no se había publicado, **se publica en ese momento**. |
+| Un miembro dice "Voy" y luego se retira | Usa el `withdraw` actual. Si aún está en `team_only`, su invitación vuelve a `declined` (cuenta como respondida). Si ya está abierta, se libera el cupo y, con menos de 1 h, cuenta como retiro tardío (como cualquier aprobado). |
+| El organizador quiere vetar a un miembro para un partido concreto | Ya no puede: entró aprobado y la app no rechaza aprobados. Puede sacarlo del equipo para las convocatorias siguientes. |
+| Rechazan a un miembro pendiente (filas anteriores a la aprobación automática) **después** de abierta | Se recalculan los cupos libres; si pasa de 0 a > 0 y no se había publicado, **se publica en ese momento**. |
 | Un miembro "Voy" tiene un partido aprobado a esa hora | Las mismas reglas de `PostulationService.apply` (`409 Ya tienes un partido aprobado a esa hora`). |
 | Quitan a un miembro del equipo con una invitación viva | Su invitación queda `expired`; su postulación (si existe) **se mantiene**: ya es una postulación normal. |
 | Se borra el equipo con convocatorias en `team_only` | Esas convocatorias **se abren al público de inmediato**. |
@@ -184,8 +191,9 @@ libres_total     = Σ max(0, libres(posición))
   - `respond(convocatoryId, playerId, accept, position?)`: valida que la
     invitación esté `pending` y la convocatoria en `team_only`; "Voy" →
     crea la postulación por una **vía interna** de `PostulationService` que
-    acepte `team_only` (hoy `apply` exige `status == "active"`,
-    `PostulationService.kt:41`); luego llama a `maybeOpen`.
+    acepte `team_only` (`PostulationCreator`), la aprueba con
+    `PostulationDecider` (la misma lógica que `/approve`, sin el chequeo del
+    organizador) y luego llama a `maybeOpen`.
   - `maybeOpen(convocatoryId, now)`: **idempotente**. Si está en `team_only` y
     (`now >= team_window_ends_at` **o** no quedan invitaciones `pending`) →
     `status = active`, `opened_at = now`, `expired` a las pendientes y
@@ -236,7 +244,10 @@ libres_total     = Σ max(0, libres(posición))
   nuevo `status`.
 - **Push nuevos** (`data.type`): `team_invite`, `team_priority`,
   `team_window_opened` (al organizador: *"Se abrió al público: faltan 2"*, o
-  *"Tu equipo llenó los cupos"*).
+  *"Tu equipo llenó los cupos"*). Si el partido ya está lleno contando solo
+  aprobados, no se envía: ya se celebró con `match_filled`.
+- **Push de la aprobación automática** (al organizador): `team_member_joined` y
+  `match_filled`. Nunca salen las dos por el mismo "Voy".
 
 ### 3. Shared
 
@@ -280,6 +291,21 @@ libres_total     = Σ max(0, libres(posición))
 Paridad completa con el punto 4 (`/paridad` al cerrar Android). Mismas claves en
 `Localizable.xcstrings`.
 
+**Pendiente de la aprobación automática (30 nov 2026), va con la fase iOS de
+`feat/gamificacion`:**
+
+- `NotificationHelperIOS.swift` / `PushNotificationDelegate`: `team_member_joined`
+  y `match_filled` refrescan Organizo y la lista de postulantes y abren la lista
+  de postulantes de `convocatoryId` (Organizo como respaldo), igual que
+  `new_postulation`. Hasta portarlo, en iPhone llegan como push general sin
+  deep link.
+- `TeamPriorityViewModel.swift`: `responded` → `reply` (`joined` / `declined`).
+  Con `joined`, sonido de aprobado y `team_priority_joined_snackbar`.
+- `TeamPriorityCard.swift`: `team_priority_position_hint` bajo el título del
+  selector de posición.
+- `Localizable.xcstrings`: `team_priority_joined_snackbar` y
+  `team_priority_position_hint`.
+
 ### 6. Tests (backend; los de shared/VM según la skill `tests`)
 
 - `TeamServiceTest`: crear con topes; invitar por id y por correo
@@ -292,7 +318,7 @@ Paridad completa con el punto 4 (`/paridad` al cerrar Android). Mismas claves en
 - `TeamPriorityServiceTest`:
   - crear con equipo → `team_only`, sin aviso a cercanos, invitaciones solo a `active`;
   - ventana que no cierra 1 h antes → `400`; equipo sin `active` → `400`;
-  - "Voy" crea una postulación `pending` en `team_only`; "Voy" sin cupo libre en
+  - "Voy" crea una postulación **aprobada** en `team_only` y avisa al organizador sin pedir revisión; "Voy" sin cupo libre en
     esa posición → conflict;
   - todos responden → se abre antes de la ventana; vence la ventana → abre y
     pone `expired` a las pendientes;
@@ -313,7 +339,6 @@ Paridad completa con el punto 4 (`/paridad` al cerrar Android). Mismas claves en
 - **Control general de capacidad** (bloquear aprobaciones por encima de los
   cupos, asignar el estado `full`). Es deuda que este spec deja a la vista; se
   recomienda tratarla aparte.
-- Aprobación automática de miembros del equipo (se decidió `pending`).
 
 ## Riesgos y notas
 

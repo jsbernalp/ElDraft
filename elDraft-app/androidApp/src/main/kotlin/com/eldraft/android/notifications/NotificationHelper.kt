@@ -80,6 +80,10 @@ object NotificationHelper {
         "convocatory_cancelled" -> Category.CONVOCATORIES to "❌ "
         "new_postulation", "postulation_withdrawn" -> Category.POSTULATIONS to "🙋 "
         "postulation_approved" -> Category.POSTULATIONS to "✅ "
+        // Un "Voy" del equipo entra aprobado y sustituye a new_postulation: va en
+        // Postulaciones para que quien silenció Equipos no pierda los cambios de su nómina.
+        "team_member_joined" -> Category.POSTULATIONS to "🙋 "
+        "match_filled" -> Category.POSTULATIONS to "🎉 "
         "postulation_rejected" -> Category.POSTULATIONS to "📋 "
         // Se le cayó una postulación por choque de horario: es de las suyas, no general.
         "postulation_cancelled" -> Category.POSTULATIONS to "📋 "
@@ -126,7 +130,7 @@ object NotificationHelper {
      * El intent-filter en AndroidManifest.xml acepta el esquema "eldraft://".
      */
     private fun deepLinkUri(type: String?, extraId: String?): android.net.Uri? = when (type) {
-        "new_postulation" ->
+        "new_postulation", "team_member_joined", "match_filled" ->
             extraId?.let { android.net.Uri.parse("eldraft://applicants/$it") }
                 ?: android.net.Uri.parse("eldraft://tab/organizo")
         "postulation_approved", "postulation_rejected", "postulation_cancelled", "convocatory_cancelled" ->

@@ -102,7 +102,7 @@ class TeamPriorityViewModelTest {
         assertEquals(Triple("c1", true, "Delantero"), repo.responses.single())
         assertEquals(listOf("c2"), vm.state.value.invites.map { it.convocatory.id })
         assertNull(vm.state.value.respondingId)
-        assertTrue(vm.state.value.responded)
+        assertEquals(TeamPriorityReply.JOINED, vm.state.value.reply)
         assertTrue(RefreshEvent.MY_POSTULATIONS in events)
         job.cancel()
     }
@@ -117,6 +117,7 @@ class TeamPriorityViewModelTest {
         advanceUntilIdle()
 
         assertNull(repo.responses.single().third)
+        assertEquals(TeamPriorityReply.DECLINED, vm.state.value.reply)
     }
 
     @Test
@@ -153,7 +154,7 @@ class TeamPriorityViewModelTest {
         assertEquals("Ya no quedan cupos para esa posición", vm.state.value.error)
         assertTrue(vm.state.value.invites.isEmpty())
         assertNull(vm.state.value.respondingId)
-        assertFalse(vm.state.value.responded)
+        assertNull(vm.state.value.reply)
     }
 
     @Test

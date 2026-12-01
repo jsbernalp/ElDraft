@@ -17,6 +17,7 @@ class PushCopyTest {
     private val longFormat = "Fútbol 11"
     private val longWhen = "mié. 31 a las 12:59 p. m."
     private val longHour = "12:59 p. m."
+    private val position = "Mediocampista"
 
     private val all: Map<String, PushText> = mapOf(
         "new_postulation" to PushCopy.newPostulation(longName, longFormat),
@@ -35,6 +36,8 @@ class PushCopyTest {
         "team_priority/no_deadline" to PushCopy.teamPriority(longTeam, longFormat, longWhen, null),
         "team_window_opened/published" to PushCopy.teamWindowOpened(published = true, free = 21),
         "team_window_opened/filled" to PushCopy.teamWindowOpened(published = false, free = 0),
+        "team_member_joined" to PushCopy.teamMemberJoined(longName, position, longFormat),
+        "match_filled" to PushCopy.matchFilled(longName, position, longFormat),
         "streak_at_risk" to PushCopy.streakAtRisk(weeks = 999, hasFreeze = false),
         "streak_at_risk/comodin" to PushCopy.streakAtRisk(weeks = 999, hasFreeze = true),
     )
@@ -68,6 +71,10 @@ class PushCopyTest {
         assertTrue(longName in invite && longTeam in invite)
         val priority = all.getValue("team_priority").body
         assertTrue(longTeam in priority && longWhen in priority && longHour in priority)
+        listOf("team_member_joined", "match_filled").forEach { type ->
+            val body = all.getValue(type).body
+            assertTrue(longName in body && position in body && longFormat in body, "$type sin nombre, posición o formato")
+        }
     }
 
     @Test

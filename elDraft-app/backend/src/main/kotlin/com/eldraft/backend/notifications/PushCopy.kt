@@ -128,6 +128,23 @@ object PushCopy {
             )
         }
 
+    /**
+     * `team_member_joined` → al organizador: un miembro dijo "Voy" durante la
+     * prioridad y entró aprobado sin pasar por él.
+     */
+    fun teamMemberJoined(playerName: String, position: String, format: String) = PushText(
+        title = "¡Uno de tu equipo ya está dentro!",
+        body = "$playerName se apuntó como $position a tu partido de $format. Es de tu equipo, " +
+            "así que entró directo: no tienes que aprobar nada.",
+    )
+
+    /** `match_filled` → al organizador: el "Voy" de un miembro cerró el último cupo. */
+    fun matchFilled(playerName: String, position: String, format: String) = PushText(
+        title = "¡Partido completo!",
+        body = "$playerName se apuntó como $position y cerró la nómina de tu partido de $format. " +
+            "Ya no falta nadie: a calentar.",
+    )
+
     // ── Gamificación ─────────────────────────────────────────────────────────
 
     /**

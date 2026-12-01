@@ -59,6 +59,22 @@ class TeamPriorityServiceTest {
 
     private class MemConvocatories : ConvocatoryRepository() {
         val rows = mutableMapOf<UUID, ConvocatoryRecord>()
+
+        /** Foto de los repos en memoria; devuelve cómo restaurarla (el rollback). */
+        var snapshot: () -> (() -> Unit) = { {} }
+        var locks = 0
+
+        /** Finge la transacción del SQL real: si el bloque lanza, se deshace todo. */
+        override fun <T> withRowLock(id: UUID, block: () -> T): T {
+            locks++
+            val restore = snapshot()
+            return try {
+                block()
+            } catch (e: Throwable) {
+                restore()
+                throw e
+            }
+        }
         override fun create(data: ConvocatoryCreate): ConvocatoryRecord {
             val c = ConvocatoryRecord(
                 id = UUID.randomUUID(), organizerId = data.organizerId, lat = 6.2, lng = -75.5,
@@ -101,7 +117,7 @@ class TeamPriorityServiceTest {
             rows.values.filter { it.status == "active" && (it.teamId == null || it.publishedAt != null) }
     }
 
-    private class MemPostulations : PostulationRepository() {
+    private class MemPostulations(private val convs: MemConvocatories) : PostulationRepository() {
         val rows = mutableMapOf<UUID, PostulationRecord>()
         override fun create(convocatoryId: UUID, playerId: UUID, position: String): PostulationRecord? {
             if (rows.values.any { it.convocatoryId == convocatoryId && it.playerId == playerId }) return null
@@ -112,12 +128,19 @@ class TeamPriorityServiceTest {
         override fun findById(id: UUID) = rows[id]
         override fun findByConvocatory(convocatoryId: UUID) =
             rows.values.filter { it.convocatoryId == convocatoryId && it.status != "cancelled" }
-        override fun findByPlayer(playerId: UUID): List<MyPostulationRecord> = emptyList()
+        override fun findByPlayer(playerId: UUID): List<MyPostulationRecord> =
+            rows.values.filter { it.playerId == playerId }.mapNotNull { p ->
+                convs.findById(p.convocatoryId)?.let { MyPostulationRecord(p.id, p.status, it) }
+            }
         override fun updateStatus(id: UUID, status: String): Boolean {
+            failUpdateStatus?.let { throw it }
             val p = rows[id] ?: return false
             rows[id] = p.copy(status = status)
             return true
         }
+
+        /** Para simular que aprobar falla a mitad de camino. */
+        var failUpdateStatus: RuntimeException? = null
     }
 
     private class MemInvites : TeamPriorityInviteRepository() {
@@ -135,7 +158,13 @@ class TeamPriorityServiceTest {
             rows.count { it.convocatoryId == convocatoryId && it.response == PriorityResponse.PENDING }
         override fun pendingFor(playerId: UUID) =
             rows.filter { it.playerId == playerId && it.response == PriorityResponse.PENDING }
+        /** Simula que la invitación venció (openDue / onMemberRemoved) justo antes de responder. */
+        var expireBeforeRespond = false
+
         override fun respond(convocatoryId: UUID, playerId: UUID, response: String, now: LocalDateTime, postulationId: UUID?): Boolean {
+            if (expireBeforeRespond) {
+                find(convocatoryId, playerId)?.let { replace(it, it.copy(response = PriorityResponse.EXPIRED)) }
+            }
             val i = find(convocatoryId, playerId)?.takeIf { it.response == PriorityResponse.PENDING } ?: return false
             replace(i, i.copy(response = response, respondedAt = now, postulationId = postulationId))
             return true
@@ -170,9 +199,14 @@ class TeamPriorityServiceTest {
     }
 
     private class Users : UserRepository() {
+        /** Simula que leer el token falla (BD caída) después del commit. */
+        var failToken = false
         override fun findById(userId: UUID) =
             UserRecord(userId, "uid", "Jugador", null, null, null)
-        override fun getFcmToken(userId: UUID): String? = "tok-$userId"
+        override fun getFcmToken(userId: UUID): String? {
+            if (failToken) throw IllegalStateException("BD caída")
+            return "tok-$userId"
+        }
         override fun findNearbyPlayersToNotify(lat: Double, lng: Double, radiusMeters: Double, excludeUserId: UUID) =
             listOf(NearbyPlayer(UUID.randomUUID(), "near"))
     }
@@ -185,7 +219,7 @@ class TeamPriorityServiceTest {
     }
 
     private val convocatories = MemConvocatories()
-    private val postulations = MemPostulations()
+    private val postulations = MemPostulations(convocatories)
     private val invites = MemInvites()
     private val fcm = Pushes()
     private val users = Users()
@@ -194,6 +228,20 @@ class TeamPriorityServiceTest {
     private val notifier = object : NearbyNotifier(users, fcm, 50.0) {
         var calls = 0
         override fun notify(c: ConvocatoryRecord, text: PushText, type: String) { calls++ }
+    }
+
+    init {
+        convocatories.snapshot = {
+            val c = HashMap(convocatories.rows)
+            val p = HashMap(postulations.rows)
+            val i = ArrayList(invites.rows)
+            val restore: () -> Unit = {
+                convocatories.rows.clear(); convocatories.rows.putAll(c)
+                postulations.rows.clear(); postulations.rows.putAll(p)
+                invites.rows.clear(); invites.rows.addAll(i)
+            }
+            restore
+        }
     }
 
     private val priority = TeamPriorityService(
@@ -284,16 +332,148 @@ class TeamPriorityServiceTest {
     // ── Responder ────────────────────────────────────────────────────────────
 
     @Test
-    fun voy_crea_una_postulacion_pending_en_team_only() {
+    fun voy_entra_aprobado_en_team_only() {
         val c = create()
         priority.respond(c.id, members[0], accept = true, position = "Delantero")
 
         val p = postulations.rows.values.single()
-        assertEquals("pending", p.status)
+        assertEquals("approved", p.status)
         assertEquals(members[0], p.playerId)
         assertEquals(PriorityResponse.ACCEPTED, invites.find(c.id, members[0])?.response)
         assertEquals(p.id, invites.find(c.id, members[0])?.postulationId)
         assertEquals("team_only", convocatories.findById(c.id)?.status, "Aún faltan respuestas")
+    }
+
+    @Test
+    fun voy_avisa_al_organizador_que_se_apunto_y_no_pide_revisar() {
+        val c = create()
+        priority.respond(c.id, members[0], accept = true, position = "Delantero")
+
+        assertEquals(1, fcm.count("team_member_joined"))
+        assertEquals(0, fcm.count("new_postulation"), "No hay nada que revisar")
+        assertEquals(0, fcm.count("postulation_approved"), "El jugador ya ve que entró: sin push")
+        val push = fcm.sent.single { it.second["type"] == "team_member_joined" }
+        val p = postulations.rows.values.single()
+        assertEquals("tok-$organizerId", push.first)
+        assertEquals(
+            mapOf("type" to "team_member_joined", "convocatoryId" to c.id.toString(), "postulationId" to p.id.toString()),
+            push.second,
+        )
+    }
+
+    @Test
+    fun voy_que_llena_el_partido_avisa_partido_completo_por_push() {
+        val c = create(slots = listOf(PositionSlot("Delantero", 2)))
+        priority.respond(c.id, members[0], accept = true, position = "Delantero")
+        assertEquals(1, fcm.count("team_member_joined"))
+        assertEquals(0, fcm.count("match_filled"))
+
+        priority.respond(c.id, members[1], accept = true, position = "Delantero")
+
+        assertEquals(1, fcm.count("team_member_joined"))
+        assertEquals(1, fcm.count("match_filled"))
+        val toOrganizer = fcm.sent.filter { it.first == "tok-$organizerId" }.map { it.second["type"] }
+        assertEquals(listOf("team_member_joined", "match_filled"), toOrganizer, "Nada más al organizador")
+    }
+
+    @Test
+    fun voy_cancela_las_postulaciones_pendientes_que_chocan() {
+        val other = create(teamId = null, window = null, organizer = UUID.randomUUID())
+        val publicPending = postulationService.apply(other.id, members[0], "Delantero")
+        val c = create()
+
+        priority.respond(c.id, members[0], accept = true, position = "Delantero")
+
+        assertEquals("cancelled", postulations.rows[publicPending.id]?.status)
+        assertEquals(1, fcm.count("postulation_cancelled"))
+        val push = fcm.sent.single { it.second["type"] == "postulation_cancelled" }
+        assertEquals("tok-${members[0]}", push.first)
+        assertEquals(other.id.toString(), push.second["convocatoryId"])
+    }
+
+    @Test
+    fun voy_con_un_aprobado_a_esa_hora_es_conflicto_y_la_invitacion_sigue_pendiente() {
+        val c1 = create()
+        // El servicio no deja al organizador crear dos a la misma hora: la segunda
+        // se arma directo en el repo, como si la hubiera creado otro dueño del equipo.
+        val c2 = convocatories.create(
+            ConvocatoryCreate(
+                organizerId = organizerId, lat = 6.2, lng = -75.5, addressText = null,
+                positionSlots = listOf(PositionSlot("Delantero", 2)), fee = 0.0, format = "Fútbol 5",
+                ambiente = "Recocha", scheduledAt = c1.scheduledAt, teamId = teamId, teamWindowMinutes = 60,
+                teamWindowEndsAt = now0.plusMinutes(60),
+            )
+        )
+        priority.startPriority(c2)
+        priority.respond(c1.id, members[0], accept = true, position = "Delantero")
+
+        assertFailsWith<PostulationConflict> {
+            priority.respond(c2.id, members[0], accept = true, position = "Delantero")
+        }
+        assertEquals(PriorityResponse.PENDING, invites.find(c2.id, members[0])?.response)
+        assertTrue(postulations.rows.values.none { it.convocatoryId == c2.id })
+    }
+
+    @Test
+    fun el_segundo_voy_por_el_ultimo_cupo_es_conflicto_y_su_invitacion_sigue_pendiente() {
+        val c = create() // Defensa tiene 1 cupo
+        priority.respond(c.id, members[0], accept = true, position = "Defensa")
+
+        val e = assertFailsWith<PostulationConflict> {
+            priority.respond(c.id, members[1], accept = true, position = "Defensa")
+        }
+        assertEquals("Ya no quedan cupos para esa posición", e.message)
+        assertEquals(PriorityResponse.PENDING, invites.find(c.id, members[1])?.response)
+        assertEquals(1, postulations.rows.values.count { it.convocatoryId == c.id }, "Un solo aprobado en el cupo")
+    }
+
+    @Test
+    fun si_la_invitacion_vence_a_mitad_del_voy_no_queda_postulacion_creada() {
+        val c = create()
+        invites.expireBeforeRespond = true
+
+        assertFailsWith<PostulationConflict> {
+            priority.respond(c.id, members[0], accept = true, position = "Delantero")
+        }
+        assertTrue(postulations.rows.isEmpty(), "Se deshizo la postulación")
+        assertEquals(0, fcm.count("team_member_joined") + fcm.count("new_postulation"))
+    }
+
+    @Test
+    fun si_aprobar_falla_no_queda_ni_postulacion_ni_invitacion_aceptada_ni_push() {
+        val c = create()
+        postulations.failUpdateStatus = IllegalStateException("BD caída")
+
+        assertFailsWith<IllegalStateException> {
+            priority.respond(c.id, members[0], accept = true, position = "Delantero")
+        }
+        assertTrue(postulations.rows.isEmpty())
+        assertEquals(PriorityResponse.PENDING, invites.find(c.id, members[0])?.response)
+        assertNull(invites.find(c.id, members[0])?.postulationId)
+        assertEquals(0, fcm.count("team_member_joined") + fcm.count("match_filled") + fcm.count("postulation_cancelled"))
+    }
+
+    @Test
+    fun si_falla_leer_el_token_del_organizador_el_voy_queda_aprobado_y_abre_igual() {
+        val c = create()
+        priority.respond(c.id, members[0], false, null)
+        priority.respond(c.id, members[1], false, null)
+        users.failToken = true
+
+        priority.respond(c.id, members[2], accept = true, position = "Delantero") // no lanza
+
+        assertEquals("approved", postulations.rows.values.single().status)
+        assertEquals(PriorityResponse.ACCEPTED, invites.find(c.id, members[2])?.response)
+        assertEquals("active", convocatories.findById(c.id)?.status, "Era la última respuesta: maybeOpen abrió")
+        assertEquals(listOf(2), pins.opened, "Y publicó con los cupos libres")
+    }
+
+    @Test
+    fun la_apertura_toma_el_mismo_bloqueo_que_el_voy() {
+        val c = create()
+        val before = convocatories.locks
+        priority.openNow(c.id, organizerId)
+        assertEquals(before + 1, convocatories.locks)
     }
 
     @Test
@@ -343,7 +523,7 @@ class TeamPriorityServiceTest {
         val opened = convocatories.findById(c.id)!!
         assertEquals("active", opened.status)
         assertNotNull(opened.publishedAt)
-        assertEquals(listOf(2), pins.opened, "Publica con los cupos libres: 3 − 1 pendiente del equipo")
+        assertEquals(listOf(2), pins.opened, "Publica con los cupos libres: 3 − 1 aprobado del equipo")
         assertEquals(1, notifier.calls)
         assertEquals(1, fcm.count("team_window_opened"))
     }
@@ -382,8 +562,27 @@ class TeamPriorityServiceTest {
         assertNull(opened.publishedAt)
         assertTrue(pins.opened.isEmpty())
         assertEquals(0, notifier.calls)
-        assertEquals(1, fcm.count("team_window_opened"), "Avisa al organizador: el equipo llenó los cupos")
+        assertEquals(1, fcm.count("match_filled"), "La celebración llegó con el Voy que llenó el partido")
+        assertEquals(0, fcm.count("team_window_opened"), "No se celebra dos veces al abrir")
         assertTrue(convocatoryService.getNearby(6.2, -75.5, 1000.0).none { it.id == c.id }, "No debe salir en el mapa")
+    }
+
+    @Test
+    fun si_quedan_cupos_ocupados_solo_por_pendientes_antiguos_del_equipo_si_avisa_al_abrir() {
+        val c = create(slots = listOf(PositionSlot("Delantero", 2)))
+        priority.respond(c.id, members[0], true, "Delantero")
+        // Fila de antes del auto-aprobado: pendiente de un miembro con su invitación aceptada.
+        val old = postulations.create(c.id, members[1], "Delantero")!!
+        invites.respond(c.id, members[1], PriorityResponse.ACCEPTED, now, old.id)
+        assertEquals("pending", postulations.rows[old.id]?.status)
+
+        priority.respond(c.id, members[2], false, null)
+
+        val opened = convocatories.findById(c.id)!!
+        assertEquals("active", opened.status)
+        assertNull(opened.publishedAt, "El pendiente del equipo ocupa el último cupo")
+        assertEquals(0, fcm.count("match_filled"))
+        assertEquals(1, fcm.count("team_window_opened"), "Avisa que el equipo llenó la cancha")
     }
 
     @Test
@@ -486,7 +685,7 @@ class TeamPriorityServiceTest {
         priority.onMemberRemoved(teamId, members[2])
 
         assertEquals(PriorityResponse.EXPIRED, invites.find(c.id, members[2])?.response)
-        assertEquals("pending", postulations.rows.values.single().status)
+        assertEquals("approved", postulations.rows.values.single().status)
         assertEquals("active", convocatories.findById(c.id)?.status, "Era la última pendiente: se abre")
     }
 
