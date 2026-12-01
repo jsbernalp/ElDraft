@@ -122,7 +122,10 @@ curl -s localhost:8080/api/v1/rules                        # profile: "testing",
   `local.properties` a propósito: no debe quedar pegado.
 - **Salvaguardas:** con el perfil, el backend **se niega a arrancar** si
   `ktor.development` es false, si existe cualquier variable `RAILWAY_*`, o si el
-  host de `database.url` no es `localhost`/`127.0.0.1`/`::1`. El error dice cuál.
+  host de `database.url` no es `localhost`/`127.0.0.1`/`::1`, si la base no se
+  llama `eldraft` o si hay `DATABASE_URL` definida (un túnel a producción en
+  localhost no se cuela). El error dice cuál.
+- Para probar a mano con guiones y un jugador bot, usa la skill `/probar`.
 - Valores: QR de −2 a +5 min; partido terminado a +5; liquidación a +5:30;
   no-show de +1 a +30; compañerismo a +15; choque de horario 5 min; ventanas de
   equipo 1/2/5/10 min (cierran 2 min antes); 1 asistente basta, sin tope diario,
