@@ -31,6 +31,7 @@ class PostulationDecider(
     private val users: UserRepository,
     private val fcm: FcmService,
     private val teamPriority: TeamPriorityHooks,
+    private val rules: GameRules = GameRules.PRODUCTION,
 ) {
 
     /**
@@ -152,7 +153,7 @@ class PostulationDecider(
         val approvedStart = parseSchedule(approvedSchedule) ?: return
         postulations.findByPlayer(playerId)
             .filter { it.id != exclude && it.status == "pending" }
-            .filter { parseSchedule(it.convocatory.scheduledAt)?.let { s -> overlaps(s, approvedStart) } == true }
+            .filter { parseSchedule(it.convocatory.scheduledAt)?.let { s -> rules.overlaps(s, approvedStart) } == true }
             .forEach { conflicting ->
                 postulations.updateStatus(conflicting.id, "cancelled")
                 effects += {

@@ -171,4 +171,28 @@ class StreakServiceTest {
         assertTrue(fcm.sent.isEmpty())
         assertTrue(streaks.pushes.isEmpty())
     }
+
+    // --- perfil de pruebas (GameRules.TESTING) ---
+
+    private fun testing(at: LocalDateTime): StreakService {
+        val clock = clockAt(at)
+        val notifier = GamificationNotifier(streaks, FakeUsers(streaks.tokens), fcm, clock, GameRules.TESTING)
+        return StreakService(streaks, points, notifier, clock, GameRules.TESTING)
+    }
+
+    @Test
+    fun con_el_perfil_de_pruebas_el_aviso_de_racha_sale_un_martes_a_las_10_y_no_repite_ese_dia() {
+        streaks.profiles[a] = StreakState(2, 2, 1)
+        streaks.tokens[a] = "token-a"
+        val tuesday = LocalDateTime.of(2026, 12, 1, 10, 0)
+        assertEquals(1, testing(tuesday).sendStreakAtRiskReminders())
+        assertEquals(0, testing(tuesday.plusHours(5)).sendStreakAtRiskReminders())
+        assertEquals(1, fcm.sent.size)
+        // Al día siguiente vuelve a salir.
+        assertEquals(1, testing(tuesday.plusDays(1)).sendStreakAtRiskReminders())
+        // En producción, ese martes no sale nada.
+        streaks.profiles[b] = StreakState(1, 1, 1)
+        streaks.tokens[b] = "token-b"
+        assertEquals(0, service(tuesday).sendStreakAtRiskReminders())
+    }
 }

@@ -1,5 +1,7 @@
 package com.eldraft.domain.convocatory
 
+import com.eldraft.domain.rules.ActiveGameRules
+import com.eldraft.domain.rules.GameRules
 import kotlinx.datetime.LocalDateTime
 
 /** Máximo de cupos que acepta una convocatoria. */
@@ -23,7 +25,11 @@ enum class DraftStep {
     }
 }
 
-/** Lo mínimo del formulario que decide si un paso es válido. */
+/**
+ * Lo mínimo del formulario que decide si un paso es válido. [rules] decide la
+ * anticipación mínima; por defecto, las vigentes al construirlo (Android pasa
+ * las de `LocalGameRules` para recomponer cuando cambian).
+ */
 data class DraftInput(
     val slotCount: Int = 0,
     val hasPositions: Boolean = false,
@@ -34,8 +40,9 @@ data class DraftInput(
     val teamEnabled: Boolean = false,
     val selectedTeamId: String? = null,
     val teamWindow: Int? = null,
+    val rules: GameRules = ActiveGameRules.current,
 ) {
-    val scheduledAtValid: Boolean get() = isSchedulable(scheduledAt, now)
+    val scheduledAtValid: Boolean get() = isSchedulable(scheduledAt, now, rules)
     val ambienteReady: Boolean get() = ambiente.isNotBlank()
     val teamReady: Boolean get() = !teamEnabled || (selectedTeamId != null && teamWindow != null)
 }

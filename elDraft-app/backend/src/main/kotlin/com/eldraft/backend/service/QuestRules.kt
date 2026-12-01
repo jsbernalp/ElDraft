@@ -3,6 +3,7 @@ package com.eldraft.backend.service
 import java.time.LocalDate
 import java.util.UUID
 import java.util.zip.CRC32
+import kotlin.random.Random
 
 /** Nivel de un reto; [key] es el `slot` que se guarda y viaja al cliente. */
 enum class QuestTier(val key: String, val points: Int) {
@@ -92,6 +93,34 @@ object QuestRules {
         h *= 0xc2b2ae35.toInt()
         h = h xor (h ushr 16)
         return h.toLong() and 0xffffffffL
+    }
+
+    /**
+     * True si [keys] es un juego de retos que [assign] podría dar: tres, uno por
+     * nivel, de familias distintas. El orden no importa.
+     */
+    fun validSet(keys: List<QuestKey>): Boolean =
+        keys.size == QuestTier.entries.size &&
+            keys.map { it.tier }.toSet() == QuestTier.entries.toSet() &&
+            keys.map { it.family }.toSet().size == keys.size
+
+    /** Todos los juegos válidos ([validSet]), cada uno en orden fácil, media, difícil. */
+    fun allValidSets(): List<List<QuestKey>> {
+        val byTier = QuestTier.entries.map { tier -> QuestKey.entries.filter { it.tier == tier } }
+        return byTier.fold(listOf(emptyList<QuestKey>())) { acc, options ->
+            acc.flatMap { partial -> options.map { partial + it } }
+        }.filter(::validSet)
+    }
+
+    /**
+     * Un juego válido al azar distinto de [exclude] (comparado sin orden). Solo
+     * para el perfil de pruebas ("Cambiar mis retos"): la asignación de verdad es
+     * la determinista de [assign].
+     */
+    fun randomValidSet(exclude: List<QuestKey>, random: Random): List<QuestKey> {
+        val current = exclude.toSet()
+        val options = allValidSets().filter { it.toSet() != current }
+        return options[random.nextInt(options.size)]
     }
 
     /**

@@ -161,6 +161,45 @@ class BadgeRulesTest {
         assertEquals(listOf(BadgeKey.COMPANERO_DE_ORO), BadgeKey.entries.filter { it.stage == EvaluationStage.SPORTSMANSHIP })
     }
 
+    // --- perfil de pruebas (GameRules.TESTING) ---
+
+    @Test
+    fun con_el_perfil_de_pruebas_salvavidas_es_a_menos_de_2_minutos() {
+        val t = GameRules.TESTING
+        assertTrue(BadgeRules.isLastMinute(match(postulatedAt = start.minusMinutes(1).minusSeconds(59)), t))
+        assertFalse(BadgeRules.isLastMinute(match(postulatedAt = start.minusMinutes(2)), t))
+        // Lo que en producción es última hora, en pruebas ya no.
+        assertTrue(BadgeRules.isLastMinute(match(postulatedAt = start.minusMinutes(10))))
+        assertFalse(BadgeRules.isLastMinute(match(postulatedAt = start.minusMinutes(10)), t))
+    }
+
+    @Test
+    fun con_el_perfil_de_pruebas_madrugador_cuenta_a_cualquier_hora() {
+        val afternoon = match(at = start.toLocalDate().atTime(15, 0))
+        assertTrue(BadgeRules.isEarlyBird(afternoon, GameRules.TESTING))
+        assertFalse(BadgeRules.isEarlyBird(afternoon))
+    }
+
+    @Test
+    fun con_el_perfil_de_pruebas_las_metas_bajan_a_2() {
+        val t = GameRules.TESTING
+        val two = many(2) { match(at = it, ambiente = "Recocha", position = "Arquero", score = 4.9) }
+        val earned = BadgeRules.earned(two, t)
+        // Recochero, Muro, Compañero de oro y Madrugador (a cualquier hora) se ganan con 2.
+        assertTrue(
+            earned.containsAll(
+                setOf(BadgeKey.DEBUT, BadgeKey.RECOCHERO, BadgeKey.MURO, BadgeKey.COMPANERO_DE_ORO, BadgeKey.MADRUGADOR),
+            ),
+            "ganadas: $earned",
+        )
+        // Con uno solo, solo las de meta 1.
+        assertEquals(setOf(BadgeKey.DEBUT), BadgeRules.earned(two.take(1), t))
+        // En producción, esas mismas 2 no alcanzan para ninguna de meta 10.
+        assertEquals(setOf(BadgeKey.DEBUT), BadgeRules.earned(two))
+        // unlockedBy con el perfil: el 2.º partido desbloquea las de meta 2.
+        assertTrue(BadgeKey.RECOCHERO in BadgeRules.unlockedBy(two.take(1), two[1], t))
+    }
+
     private companion object {
         const val BASE_LAT = 4.65
         const val BASE_LNG = -74.05

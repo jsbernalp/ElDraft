@@ -7,16 +7,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.eldraft.android.ui.rules.AppRulesViewModel
+import com.eldraft.android.ui.rules.LocalGameRules
 import com.eldraft.android.ui.screens.*
+import org.koin.androidx.compose.koinViewModel
 
 sealed class Screen(val route: String) {
     object Splash : Screen("splash")
@@ -111,6 +118,18 @@ private fun resolveDeepLink(uri: Uri?): DeepLinkTarget? {
 
 @Composable
 fun ElDraftApp(deepLinkUri: Uri? = null) {
+    // Reglas de juego del backend (producción o perfil de pruebas): se piden cada vez
+    // que la app vuelve al frente y se reparten a todas las pantallas por LocalGameRules.
+    val rulesViewModel: AppRulesViewModel = koinViewModel()
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { rulesViewModel.onStart() }
+    val rules by rulesViewModel.rules.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalGameRules provides rules) {
+        ElDraftNavigation(deepLinkUri)
+    }
+}
+
+@Composable
+private fun ElDraftNavigation(deepLinkUri: Uri?) {
     val navController = rememberNavController()
     var initialTab: String? = null
 

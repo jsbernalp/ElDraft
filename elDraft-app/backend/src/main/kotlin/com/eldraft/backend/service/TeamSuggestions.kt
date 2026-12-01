@@ -19,7 +19,7 @@ data class CoPlayCount(
  * [com.eldraft.backend.repository.TeamRepository.coPlayRows].
  *
  * - Participante de un partido = postulación `approved` u organizador.
- * - Partido válido = no cancelado y terminado ([MatchWindows.isOver]).
+ * - Partido válido = no cancelado y terminado ([GameRules.isOver]).
  * - Si [me] quedó marcado no-show (o era el organizador y hubo
  *   `organizer_no_show`), ese partido no cuenta para nadie: no estuve.
  * - Si el otro quedó marcado no-show, él no cuenta en ese partido.
@@ -36,6 +36,7 @@ fun coPlayCounts(
     me: UUID,
     now: LocalDateTime,
     limit: Int = TEAM_SUGGESTIONS_LIMIT,
+    rules: GameRules = GameRules.PRODUCTION,
 ): List<CoPlayCount> {
     val matches = mutableMapOf<UUID, Int>()
     val last = mutableMapOf<UUID, LocalDateTime>()
@@ -43,7 +44,7 @@ fun coPlayCounts(
     rows.groupBy { it.convocatoryId }.values.forEach { convRows ->
         val conv = convRows.first()
         if (conv.convocatoryStatus == "cancelled") return@forEach
-        if (!MatchWindows.isOver(conv.scheduledAt, now)) return@forEach
+        if (!rules.isOver(conv.scheduledAt, now)) return@forEach
 
         // Participantes con su bandera de ausencia: aprobados + organizador.
         val present = mutableMapOf<UUID, Boolean>()

@@ -41,21 +41,21 @@ class SeasonCalendarTest {
 
     @Test
     fun horario_silencioso_21_a_8() {
-        assertFalse(SeasonCalendar.isQuietHour(LocalDateTime.of(2026, 12, 4, 20, 59)))
-        assertTrue(SeasonCalendar.isQuietHour(LocalDateTime.of(2026, 12, 4, 21, 0)))
-        assertTrue(SeasonCalendar.isQuietHour(LocalDateTime.of(2026, 12, 5, 7, 59)))
-        assertFalse(SeasonCalendar.isQuietHour(LocalDateTime.of(2026, 12, 5, 8, 0)))
+        assertFalse(GameRules.PRODUCTION.isQuietHour(LocalDateTime.of(2026, 12, 4, 20, 59)))
+        assertTrue(GameRules.PRODUCTION.isQuietHour(LocalDateTime.of(2026, 12, 4, 21, 0)))
+        assertTrue(GameRules.PRODUCTION.isQuietHour(LocalDateTime.of(2026, 12, 5, 7, 59)))
+        assertFalse(GameRules.PRODUCTION.isQuietHour(LocalDateTime.of(2026, 12, 5, 8, 0)))
     }
 
     @Test
     fun aviso_de_racha_solo_viernes_de_18_a_21() {
         // 2026-12-04 es viernes.
-        assertFalse(SeasonCalendar.isStreakReminderWindow(LocalDateTime.of(2026, 12, 4, 17, 59)))
-        assertTrue(SeasonCalendar.isStreakReminderWindow(LocalDateTime.of(2026, 12, 4, 18, 0)))
-        assertTrue(SeasonCalendar.isStreakReminderWindow(LocalDateTime.of(2026, 12, 4, 20, 59)))
-        assertFalse(SeasonCalendar.isStreakReminderWindow(LocalDateTime.of(2026, 12, 4, 21, 0)))
-        assertFalse(SeasonCalendar.isStreakReminderWindow(LocalDateTime.of(2026, 12, 3, 18, 30)))
-        assertFalse(SeasonCalendar.isStreakReminderWindow(LocalDateTime.of(2026, 12, 5, 18, 30)))
+        assertFalse(GameRules.PRODUCTION.isStreakReminderWindow(LocalDateTime.of(2026, 12, 4, 17, 59)))
+        assertTrue(GameRules.PRODUCTION.isStreakReminderWindow(LocalDateTime.of(2026, 12, 4, 18, 0)))
+        assertTrue(GameRules.PRODUCTION.isStreakReminderWindow(LocalDateTime.of(2026, 12, 4, 20, 59)))
+        assertFalse(GameRules.PRODUCTION.isStreakReminderWindow(LocalDateTime.of(2026, 12, 4, 21, 0)))
+        assertFalse(GameRules.PRODUCTION.isStreakReminderWindow(LocalDateTime.of(2026, 12, 3, 18, 30)))
+        assertFalse(GameRules.PRODUCTION.isStreakReminderWindow(LocalDateTime.of(2026, 12, 5, 18, 30)))
     }
 
     @Test
@@ -63,7 +63,7 @@ class SeasonCalendarTest {
         assertEquals(49, SeasonCalendar.isoWeek(monday))
         val start = LocalDateTime.of(2026, 12, 2, 19, 0)
         // Cierre del QR (+45) más el minuto de gracia para escaneos en vuelo.
-        assertEquals(LocalDateTime.of(2026, 12, 2, 19, 46), SeasonCalendar.settleDueAt(start))
-        assertEquals(LocalDateTime.of(2026, 12, 3, 19, 0), SeasonCalendar.sportsmanshipDueAt(start))
+        assertEquals(LocalDateTime.of(2026, 12, 2, 19, 46), GameRules.PRODUCTION.settleDueAt(start))
+        assertEquals(LocalDateTime.of(2026, 12, 3, 19, 0), GameRules.PRODUCTION.sportsmanshipDueAt(start))
     }
 }

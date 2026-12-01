@@ -356,6 +356,8 @@
     <string name="qr_scanner_step2">Apunta la cámara al código</string>
     <string name="qr_scanner_validating">Validando…</string>
     <string name="qr_scanner_retry">Reintentar</string>
+    <!-- Solo con el perfil de pruebas del backend: el emulador no tiene cámara que lea el QR. -->
+    <string name="qr_scanner_without_qr">Registrar llegada sin QR (pruebas)</string>
     <string name="qr_scanner_role_player">un jugador convocado</string>
     <string name="qr_scanner_role_organizer">el organizador</string>
 
@@ -466,6 +468,11 @@
     <string name="team_window_60">1 h</string>
     <string name="team_window_120">2 h</string>
     <string name="team_window_360">6 h</string>
+    <!-- Ventanas fuera de 30/60/120/360 (perfil de pruebas: 1, 2, 5, 10). -->
+    <plurals name="team_window_minutes">
+        <item quantity="one">%d min</item>
+        <item quantity="other">%d min</item>
+    </plurals>
     <string name="team_priority_summary">Tu equipo tendrá %1$s para responder; luego se abre al público si faltan cupos</string>
     <string name="team_priority_card_title">Tu equipo «%1$s» juega</string>
     <plurals name="team_priority_closes_in">
@@ -775,4 +782,23 @@
     <string name="cromo_badges_title">Insignias</string>
     <string name="cromo_badges_cd">Insignias ganadas: %1$s</string>
     <string name="cromo_badges_open">Ver insignias</string>
+
+    <!-- Perfil de pruebas del backend (solo backend local con -PtestProfile) -->
+    <string name="testing_profile_banner">Perfil de pruebas: plazos de minutos. No usar con datos reales.</string>
+    <string name="devtools_title">Herramientas de prueba</string>
+    <string name="devtools_subtitle">Solo aparecen con el backend local en perfil de pruebas.</string>
+    <string name="devtools_run_cycle">Correr el ciclo ahora</string>
+    <string name="devtools_advance_week">Pasar una semana</string>
+    <string name="devtools_reroll_quests">Sortear otros retos</string>
+    <string name="devtools_pick_quests">Elegir mis retos</string>
+    <string name="devtools_pick_quests_hide">Ocultar</string>
+    <string name="devtools_pick_quests_hint">Uno de cada nivel y de familias distintas.</string>
+    <string name="devtools_apply_quests">Usar estos retos</string>
+    <string name="devtools_week_confirm_title">¿Pasar una semana?</string>
+    <string name="devtools_week_confirm_message">Mueve 7 días al pasado los partidos, puntos, rachas, insignias y retos de la base local, y corre el ciclo. Un partido futuro o en curso se da por jugado. No se puede deshacer.</string>
+    <string name="devtools_week_confirm_action">Pasar semana</string>
+    <string name="devtools_result_cycle">Ciclo: %1$d liquidados, %2$d con insignias, %3$d con compañerismo, %4$d con insignias de compañerismo, %5$d semanas cerradas, %6$d avisos de racha.</string>
+    <string name="devtools_result_failures">Fallaron: %1$s</string>
+    <string name="devtools_result_week">Pasó una semana (%1$d filas movidas). Semana actual desde el %2$s.</string>
+    <string name="devtools_result_quests">Retos nuevos: %1$s</string>
 </resources>

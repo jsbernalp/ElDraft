@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.eldraft.domain.usecase.attendance.GenerateAttendanceQrUseCase
 import com.eldraft.domain.usecase.attendance.ScanAttendanceUseCase
+import com.eldraft.domain.usecase.devtools.RegisterArrivalWithoutQrUseCase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +34,7 @@ sealed interface ScanUiState {
 class AttendanceViewModel(
     private val generateQr: GenerateAttendanceQrUseCase,
     private val scanAttendance: ScanAttendanceUseCase,
+    private val registerArrivalWithoutQr: RegisterArrivalWithoutQrUseCase,
 ) : ViewModel() {
 
     private val _qrState = MutableStateFlow(QrGenUiState())
@@ -80,6 +82,25 @@ class AttendanceViewModel(
                 _scanState.value = ScanUiState.Success(result.convocatoryId)
             } catch (e: Exception) {
                 _scanState.value = ScanUiState.Error(e.userMessage("No se pudo validar el código"))
+            }
+        }
+    }
+
+    /**
+     * Solo con el perfil de pruebas del backend: registra la llegada de quien usa la
+     * app a [convocatoryId] sin leer ningún QR (el emulador no tiene cámara que lo
+     * lea). Mismas validaciones y mismo desenlace que un escaneo: al validar abre el
+     * resumen del partido.
+     */
+    fun registerWithoutQr(convocatoryId: String) {
+        if (_scanState.value is ScanUiState.Sending || _scanState.value is ScanUiState.Success) return
+        _scanState.value = ScanUiState.Sending
+        viewModelScope.launch {
+            try {
+                val result = registerArrivalWithoutQr(convocatoryId)
+                _scanState.value = ScanUiState.Success(result.convocatoryId)
+            } catch (e: Exception) {
+                _scanState.value = ScanUiState.Error(e.userMessage("No se pudo registrar la llegada"))
             }
         }
     }

@@ -7,10 +7,37 @@ import io.ktor.server.application.*
 import com.eldraft.backend.repository.TrustPointsRepository
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SchemaUtils
+import org.jetbrains.exposed.sql.Table
 import org.jetbrains.exposed.sql.Transaction
 import org.jetbrains.exposed.sql.insertIgnore
 import org.jetbrains.exposed.sql.transactions.transaction
 import java.time.LocalDateTime
+
+/**
+ * Todas las tablas del esquema, en orden de dependencias (FK). Una tabla nueva
+ * va aquí; si tiene columnas de fecha, ShiftTablesTest obliga además a decidir si
+ * "pasar semana" (perfil de pruebas) la mueve o no ([com.eldraft.backend.repository.WeekShift]).
+ */
+val ALL_TABLES: List<Table> = listOf(
+    UsersTable,
+    PlayerProfilesTable,
+    ConvocatoriesTable,
+    PostulationsTable,
+    AttendanceRecordsTable,
+    RatingsTable,
+    OrganizerNoShowReportsTable,
+    PlayerNoShowMarksTable,
+    TeamsTable,
+    TeamMembersTable,
+    TeamPriorityInvitesTable,
+    TrustPointsTable,
+    StreakWeeksTable,
+    WeeklyClosuresTable,
+    GamificationPushesTable,
+    GamificationMetaTable,
+    PlayerBadgesTable,
+    WeeklyQuestsTable,
+)
 
 fun Application.configureDatabases() {
     // La URL puede llegar en formato JDBC (dev, application.conf) o como URI de
@@ -111,26 +138,7 @@ fun Application.configureDatabases() {
         // Habilitar extensión PostGIS
         exec("CREATE EXTENSION IF NOT EXISTS postgis;")
         // Crear tablas
-        SchemaUtils.createMissingTablesAndColumns(
-            UsersTable,
-            PlayerProfilesTable,
-            ConvocatoriesTable,
-            PostulationsTable,
-            AttendanceRecordsTable,
-            RatingsTable,
-            OrganizerNoShowReportsTable,
-            PlayerNoShowMarksTable,
-            TeamsTable,
-            TeamMembersTable,
-            TeamPriorityInvitesTable,
-            TrustPointsTable,
-            StreakWeeksTable,
-            WeeklyClosuresTable,
-            GamificationPushesTable,
-            GamificationMetaTable,
-            PlayerBadgesTable,
-            WeeklyQuestsTable,
-        )
+        SchemaUtils.createMissingTablesAndColumns(*ALL_TABLES.toTypedArray())
 
         // Lanzamiento de la temporada (capa 3a): se escribe UNA vez y nunca se
         // pisa. Nada anterior da puntos ni racha (sin retroactividad).
