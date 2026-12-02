@@ -48,9 +48,11 @@ class PostulationService(
     private val fcm: FcmService,
     private val lifecycle: MatchLifecycle,
     private val teamPriority: TeamPriorityHooks = NoTeamPriorityHooks,
+    private val rules: GameRules = GameRules.PRODUCTION,
+    private val cards: CardHooks = NoCardHooks,
 ) {
-    private val creator = PostulationCreator(postulations, convocatories, users, fcm)
-    private val decider = PostulationDecider(postulations, convocatories, users, fcm, teamPriority)
+    private val creator = PostulationCreator(postulations, convocatories, users, fcm, rules)
+    private val decider = PostulationDecider(postulations, convocatories, users, fcm, teamPriority, rules)
 
     /**
      * Un jugador se postula a una convocatoria.
@@ -115,7 +117,8 @@ class PostulationService(
     /**
      * El jugador retira su propia postulación. Solo se puede si aún está
      * pendiente o aprobada, y antes de que comience el partido.
-     * Penalización si retira con menos de 1 hora de anticipación y estaba aprobado.
+     * Penalización si retira con menos de [GameRules.withdrawPenaltyMinutes]
+     * minutos de anticipación (1 hora en producción) y estaba aprobado.
      */
     fun withdraw(postulationId: UUID, callerId: UUID) {
         val postulation = postulations.findById(postulationId)
@@ -145,15 +148,17 @@ class PostulationService(
             throw PostulationWithdrawForbidden("Ya registraste tu asistencia a este partido")
         }
 
-        // Penalización si se retira con menos de 1 hora y estaba aprobado.
+        // Penalización si se retira con poca anticipación y estaba aprobado.
         if (postulation.status == "approved") {
             val minutesLeft = Duration.between(now, scheduledAt).toMinutes()
-            if (minutesLeft < 60) {
+            if (minutesLeft < rules.withdrawPenaltyMinutes) {
                 try {
                     users.incrementCancelPenalty(callerId)
                 } catch (e: Exception) {
                     // best-effort
                 }
+                // Amarilla con la misma regla que la penalización. El hook no lanza.
+                cards.onLateWithdraw(callerId, postulation.convocatoryId)
             }
         }
 

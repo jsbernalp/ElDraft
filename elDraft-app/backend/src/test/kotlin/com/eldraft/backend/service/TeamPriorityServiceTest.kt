@@ -720,4 +720,55 @@ class TeamPriorityServiceTest {
         assertEquals(listOf(PositionSlot("Delantero", 2)), view.freePositions, "Defensa ya tiene su cupo ocupado")
         assertTrue(priority.pendingFor(members[0]).isEmpty(), "Ya respondió")
     }
+
+    // ── Perfil de pruebas (GameRules.TESTING) ────────────────────────────────
+
+    private fun createTesting(window: Int?, scheduledAt: LocalDateTime = now0.plusMinutes(5)): ConvocatoryRecord {
+        val testingPriority = TeamPriorityService(
+            convocatories = convocatories, invites = invites, postulations = postulations,
+            teams = teamsRepo, users = users, fcm = fcm, notifier = notifier, broadcaster = pins,
+            creator = PostulationCreator(postulations, convocatories, users, fcm, GameRules.TESTING),
+            clock = clock, rules = GameRules.TESTING,
+        )
+        val testingConvocatories = ConvocatoryService(
+            repository = convocatories, postulations = postulations, users = users, fcm = fcm,
+            nearbyRadiusKm = 50.0, lifecycle = inertMatchLifecycle(), notifier = notifier,
+            broadcaster = pins, teamPriority = testingPriority, rules = GameRules.TESTING,
+        )
+        return testingConvocatories.create(
+            ConvocatoryCreate(
+                organizerId = organizerId, lat = 6.2, lng = -75.5, addressText = null,
+                positionSlots = listOf(PositionSlot("Delantero", 2)), fee = 0.0, format = "Fútbol 5",
+                ambiente = "Recocha", scheduledAt = scheduledAt.toString(), teamId = teamId, teamWindowMinutes = window,
+            ),
+        )
+    }
+
+    @Test
+    fun con_el_perfil_de_pruebas_un_partido_a_mas_5_acepta_ventana_de_1_min() {
+        val c = createTesting(window = 1)
+        assertEquals("team_only", c.status)
+        assertEquals(now0.plusMinutes(1).toString(), c.teamWindowEndsAt)
+    }
+
+    @Test
+    fun con_el_perfil_de_pruebas_un_partido_a_mas_5_acepta_ventana_de_2_min() {
+        assertEquals("team_only", createTesting(window = 2).status)
+    }
+
+    @Test
+    fun con_el_perfil_de_pruebas_las_opciones_son_1_2_5_10_y_cierran_2_min_antes() {
+        val notAnOption = assertFailsWith<IllegalArgumentException> { createTesting(window = 30) }
+        assertEquals("La ventana debe ser de 1 min, 2 min, 5 min o 10 min", notAnOption.message)
+        val tooLate = assertFailsWith<IllegalArgumentException> { createTesting(window = 5) }
+        assertEquals("La ventana debe cerrar al menos 2 min antes del partido", tooLate.message)
+    }
+
+    @Test
+    fun en_produccion_los_mensajes_de_la_ventana_son_los_de_siempre() {
+        val notAnOption = assertFailsWith<IllegalArgumentException> { create(window = 45) }
+        assertEquals("La ventana debe ser de 30 min, 1 h, 2 h o 6 h", notAnOption.message)
+        val tooLate = assertFailsWith<IllegalArgumentException> { create(scheduledAt = now0.plusMinutes(90), window = 60) }
+        assertEquals("La ventana debe cerrar al menos 1 h antes del partido", tooLate.message)
+    }
 }

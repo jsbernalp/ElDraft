@@ -71,6 +71,12 @@ data class ElDraftColors(
     /** Medallón de una insignia bloqueada: disco gris y su ícono apagado. */
     val badgeLocked: Color,
     val onBadgeLocked: Color,
+    /**
+     * Tarjetas de árbitro (capa 3c): el pictograma amarillo y el rojo, en el
+     * Cromo, en postulantes y en la Disciplina de "Tu temporada".
+     */
+    val cardYellow: Color,
+    val cardRed: Color,
 )
 
 /** Paleta clara de la app (modo claro siempre). */
@@ -110,6 +116,8 @@ fun defaultElDraftColors() = ElDraftColors(
     onBadgeEarned = Color(0xFF5C3B00),
     badgeLocked = Color(0xFFE8E6E1),
     onBadgeLocked = Color(0xFFA3A19B),
+    cardYellow = Color(0xFFFFC21A),
+    cardRed = Color(0xFFD32F2F),
 )
 
 val LocalElDraftColors = staticCompositionLocalOf { defaultElDraftColors() }

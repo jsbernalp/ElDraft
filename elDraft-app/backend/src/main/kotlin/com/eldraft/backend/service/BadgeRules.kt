@@ -2,7 +2,6 @@ package com.eldraft.backend.service
 
 import java.time.Duration
 import java.time.LocalDateTime
-import java.time.LocalTime
 import java.util.UUID
 import kotlin.math.asin
 import kotlin.math.cos
@@ -22,23 +21,23 @@ enum class EvaluationStage {
 
 /**
  * Catálogo de insignias (capa 3b), en el orden fijo en que se muestran. [key] es
- * lo que se guarda y viaja al cliente; [pushName], el nombre en el aviso.
+ * lo que se guarda y viaja al cliente; [pushName], el nombre en el aviso. La
+ * meta de cada una depende del perfil: [GameRules.badgeGoal].
  */
 enum class BadgeKey(
     val key: String,
-    val goal: Int,
     val pushName: String,
     val stage: EvaluationStage = EvaluationStage.BASE,
 ) {
-    DEBUT("debut", 1, "Debut"),
-    SALVAVIDAS("salvavidas", 1, "Salvavidas"),
-    TROTAMUNDOS("trotamundos", 5, "Trotamundos"),
-    RECOCHERO("recochero", 10, "Recochero"),
-    PUNTUAL("puntual", 5, "Puntual"),
-    MURO("muro", 10, "Muro"),
-    ORGANIZADOR_DE_HIERRO("organizador_de_hierro", 10, "Organizador de hierro"),
-    COMPANERO_DE_ORO("companero_de_oro", 10, "Compañero de oro", EvaluationStage.SPORTSMANSHIP),
-    MADRUGADOR("madrugador", 3, "Madrugador");
+    DEBUT("debut", "Debut"),
+    SALVAVIDAS("salvavidas", "Salvavidas"),
+    TROTAMUNDOS("trotamundos", "Trotamundos"),
+    RECOCHERO("recochero", "Recochero"),
+    PUNTUAL("puntual", "Puntual"),
+    MURO("muro", "Muro"),
+    ORGANIZADOR_DE_HIERRO("organizador_de_hierro", "Organizador de hierro"),
+    COMPANERO_DE_ORO("companero_de_oro", "Compañero de oro", EvaluationStage.SPORTSMANSHIP),
+    MADRUGADOR("madrugador", "Madrugador");
 
     companion object {
         fun fromKey(key: String): BadgeKey? = entries.firstOrNull { it.key == key }
@@ -112,17 +111,13 @@ object Venues {
 
 /**
  * Las reglas de las insignias (capa 3b), puras: sin base de datos ni reloj.
- * Todas cuentan sobre partidos verificados ([VerifiedMatch]).
+ * Todas cuentan sobre partidos verificados ([VerifiedMatch]). Las metas, la
+ * "última hora" del Salvavidas y la hora del Madrugador dependen del perfil
+ * ([GameRules]): el default PRODUCTION es solo para los tests.
  */
 object BadgeRules {
-    /** Salvavidas: postulación aprobada creada a menos de esto del inicio. */
-    val LAST_MINUTE: Duration = Duration.ofMinutes(60)
-
     /** Compañero de oro: Deportividad recibida en un partido, desde esto. */
     const val GOLD_SPORTSMANSHIP = 4.8
-
-    /** Madrugador: partidos que empiezan antes de esta hora (Bogotá, la de `scheduled_at`). */
-    val EARLY_BIRD_BEFORE: LocalTime = LocalTime.of(8, 0)
 
     /**
      * Las notas son enteras y el promedio se guarda como Double: 24/5 no es
@@ -140,38 +135,43 @@ object BadgeRules {
         compareBy<VerifiedMatch>({ it.scheduledAt }, { it.convocatoryId.toString() })
 
     /** Avance de [key] con [history] (sin tope: puede pasar de la meta). */
-    fun progress(key: BadgeKey, history: List<VerifiedMatch>): Int = when (key) {
+    fun progress(key: BadgeKey, history: List<VerifiedMatch>, rules: GameRules = GameRules.PRODUCTION): Int = when (key) {
         BadgeKey.DEBUT -> history.size
-        BadgeKey.SALVAVIDAS -> history.count { isLastMinute(it) }
+        BadgeKey.SALVAVIDAS -> history.count { isLastMinute(it, rules) }
         BadgeKey.TROTAMUNDOS -> Venues.newVenues(history).size
         BadgeKey.RECOCHERO -> history.count { isRecocha(it) }
         BadgeKey.PUNTUAL -> history.count { isEarly(it) }
         BadgeKey.MURO -> history.count { isGoalkeeper(it) }
         BadgeKey.ORGANIZADOR_DE_HIERRO -> history.count { it.isOrganizer }
         BadgeKey.COMPANERO_DE_ORO -> history.count { atLeast(it.sportsmanshipScore, GOLD_SPORTSMANSHIP) }
-        BadgeKey.MADRUGADOR -> history.count { isEarlyBird(it) }
+        BadgeKey.MADRUGADOR -> history.count { isEarlyBird(it, rules) }
     }
 
-    /** Las insignias cuya meta alcanza [history]. */
-    fun earned(history: List<VerifiedMatch>): Set<BadgeKey> =
-        BadgeKey.entries.filter { progress(it, history) >= it.goal }.toSet()
+    /** Las insignias cuya meta ([GameRules.badgeGoal]) alcanza [history]. */
+    fun earned(history: List<VerifiedMatch>, rules: GameRules = GameRules.PRODUCTION): Set<BadgeKey> =
+        BadgeKey.entries.filter { progress(it, history, rules) >= rules.badgeGoal(it) }.toSet()
 
     /**
      * Las que [candidate] desbloquearía sobre [history]: alcanzadas con él y no
      * sin él. Si [candidate] ya estaba en [history], no se cuenta dos veces.
      */
-    fun unlockedBy(history: List<VerifiedMatch>, candidate: VerifiedMatch): Set<BadgeKey> {
+    fun unlockedBy(
+        history: List<VerifiedMatch>,
+        candidate: VerifiedMatch,
+        rules: GameRules = GameRules.PRODUCTION,
+    ): Set<BadgeKey> {
         val before = history.filter { it.convocatoryId != candidate.convocatoryId }
-        return earned(before + candidate) - earned(before)
+        return earned(before + candidate, rules) - earned(before, rules)
     }
 
     /**
-     * Salvavidas: se postuló a menos de 60 min del inicio (o ya empezado) y lo
-     * aprobaron. Incluye el "Voy" del equipo. El organizador no se postula.
+     * Salvavidas: se postuló a menos de [GameRules.lastMinutePostulation] del
+     * inicio (60 min en producción; o ya empezado) y lo aprobaron. Incluye el
+     * "Voy" del equipo. El organizador no se postula.
      */
-    fun isLastMinute(m: VerifiedMatch): Boolean {
+    fun isLastMinute(m: VerifiedMatch, rules: GameRules = GameRules.PRODUCTION): Boolean {
         val postulatedAt = m.postulatedAt ?: return false
-        return !m.isOrganizer && Duration.between(postulatedAt, m.scheduledAt) < LAST_MINUTE
+        return !m.isOrganizer && Duration.between(postulatedAt, m.scheduledAt) < rules.lastMinutePostulation
     }
 
     /** Escaneó ANTES de la hora (misma regla que los +10): a la hora exacta no. */
@@ -183,7 +183,15 @@ object BadgeRules {
     fun isGoalkeeper(m: VerifiedMatch): Boolean =
         !m.isOrganizer && m.position?.trim()?.equals(GOALKEEPER, ignoreCase = true) == true
 
-    fun isEarlyBird(m: VerifiedMatch): Boolean = m.scheduledAt.toLocalTime().isBefore(EARLY_BIRD_BEFORE)
+    /**
+     * Madrugador: el partido empieza antes de [GameRules.earlyBirdBefore] (las
+     * 08:00 de Bogotá, la de `scheduled_at`, en producción). Sin hora (perfil de
+     * pruebas), cuenta a cualquier hora.
+     */
+    fun isEarlyBird(m: VerifiedMatch, rules: GameRules = GameRules.PRODUCTION): Boolean {
+        val before = rules.earlyBirdBefore ?: return true
+        return m.scheduledAt.toLocalTime().isBefore(before)
+    }
 
     /** [score] ≥ [threshold] con margen; sin nota no cuenta. */
     fun atLeast(score: Double?, threshold: Double): Boolean =

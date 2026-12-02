@@ -121,6 +121,12 @@ enum class MascotMoment(val gesture: MascotGesture, val pushType: String?) {
 
     /** Hoja de detalle de una insignia que aún no se gana ("cómo se gana"). */
     BADGE_LOCKED(MascotGesture.ESPERANDO, null),
+
+    /**
+     * Le sacaron una tarjeta (capa 3c): el aviso que sale una vez al entrar a la
+     * app. No hay push propio.
+     */
+    CARD_RECEIVED(MascotGesture.BRAVO, null),
 }
 
 /** Momento de la mascota para un push según su `type`, o null si el tipo no se conoce. */

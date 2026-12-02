@@ -27,6 +27,7 @@ class SeasonServiceTest {
     private val streaks = FakeStreakRepo()
     private val badgeRepo = FakeBadgeRepo(points)
     private val questRepo = FakeQuestRepo(points)
+    private val cardRepo = FakeCardRepository()
 
     init {
         // Un miércoles, las semanas anteriores ya están cerradas.
@@ -39,7 +40,8 @@ class SeasonServiceTest {
         val quests = QuestService(questRepo, badgeRepo, points, clock)
         val notifier = GamificationNotifier(streaks, FakeUsers(emptyMap()), FakeFcm(), clock)
         val badges = BadgeService(badgeRepo, points, quests, notifier, clock)
-        return SeasonService(points, streaks, TrustPointsService(points, clock), quests, badges, clock)
+        val cards = CardService(cardRepo, badgeRepo, points, GameRules.PRODUCTION, clock)
+        return SeasonService(points, streaks, TrustPointsService(points, clock), quests, badges, cards, clock)
     }
 
     private fun closeWeeks(at: LocalDateTime): Int {
@@ -242,5 +244,43 @@ class SeasonServiceTest {
         assertEquals(8, season.weeks.size)
         assertTrue(season.quests.isEmpty())
         assertEquals(SeasonBadges(earned = 0, total = 9, unseen = emptyList()), season.badges)
+    }
+
+    // --- Disciplina (capa 3c) ---
+
+    @Test
+    fun la_temporada_trae_las_tarjetas_activas_con_su_avance_la_mas_antigua_primero() {
+        val d0 = launch.plusDays(1)
+        val red = cardRepo.seed(user, CardReason.NO_SHOW, countsFrom = d0)
+        val yellow = cardRepo.seed(user, CardReason.LATE_WITHDRAW, countsFrom = d0.plusDays(1), seenAt = d0.plusDays(1))
+        cardRepo.seed(user, CardReason.LATE_CANCEL, countsFrom = d0, revokedAt = d0.plusHours(1))
+        cardRepo.seed(other, CardReason.NO_SHOW, countsFrom = d0)
+        val id = points.addMatch(organizerId = other, scheduledAt = d0.plusDays(2))
+        points.scan(id, user, d0.plusDays(2))
+        points.rows += id to PointRow(user, PointReason.ATTENDANCE, 20, d0.plusDays(2).toLocalDate(), d0.plusDays(2).toLocalDate(), d0.plusDays(2))
+
+        val cards = assertNotNull(service().season(user).discipline).cards
+
+        assertEquals(listOf(red.id, yellow.id), cards.map { it.card.id })
+        assertEquals(1, cards[0].progress)
+        assertEquals(4, cards[0].goal)
+        assertEquals(0, cards[1].progress)
+        assertEquals(2, cards[1].goal)
+        assertNull(cards[0].card.seenAt)
+        assertNotNull(cards[1].card.seenAt)
+    }
+
+    @Test
+    fun sin_tarjetas_la_disciplina_viaja_con_la_lista_vacia() {
+        val discipline = assertNotNull(service().season(user).discipline)
+        assertTrue(discipline.cards.isEmpty())
+    }
+
+    @Test
+    fun si_fallan_las_tarjetas_la_temporada_sale_con_disciplina_null() {
+        cardRepo.broken = true
+        val season = service().season(user)
+        assertNull(season.discipline)
+        assertEquals(SeasonService.WEEKS_SHOWN, season.weeks.size)
     }
 }

@@ -164,6 +164,17 @@ class MatchLifecycleTest {
         )
         assertTrue(l.playerHasPending(convocatoryId, playerId, start.plusHours(49)))
     }
+
+    // --- perfil de pruebas (GameRules.TESTING) ---
+
+    @Test
+    fun con_el_perfil_de_pruebas_el_partido_termina_a_mas_5_y_el_no_show_cierra_a_mas_30() {
+        val l = MatchLifecycle(FakeRatings(), FakeDeclarations(), FakeNoShow(context(confirmed = false)), GameRules.TESTING)
+        assertFalse(l.isOver(start, start.plusMinutes(4).plusSeconds(59)))
+        assertTrue(l.isOver(start, start.plusMinutes(5)))
+        assertTrue(l.playerHasPending(convocatoryId, playerId, start.plusMinutes(29)))
+        assertFalse(l.playerHasPending(convocatoryId, playerId, start.plusMinutes(31)))
+    }
 }
 
 /**
@@ -175,10 +186,14 @@ internal fun inertMatchLifecycle() = MatchLifecycle(
     ratings = object : RatingRepository() {
         override fun attended(convocatoryId: UUID, userId: UUID) = false
     },
-    declarations = object : AttendanceDeclarationRepository() {
-        override fun approvedPlayers(convocatoryId: UUID) = emptyList<PlayerAttendanceRow>()
-    },
-    noShow = object : NoShowRepository() {
-        override fun context(convocatoryId: UUID): NoShowContext? = null
-    },
+    declarations = inertDeclarations(),
+    noShow = inertNoShow(),
 )
+
+internal fun inertDeclarations() = object : AttendanceDeclarationRepository() {
+    override fun approvedPlayers(convocatoryId: UUID) = emptyList<PlayerAttendanceRow>()
+}
+
+internal fun inertNoShow() = object : NoShowRepository() {
+    override fun context(convocatoryId: UUID): NoShowContext? = null
+}

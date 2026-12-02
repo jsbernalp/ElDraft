@@ -9,4 +9,6 @@ class SeasonRepositoryImpl(
 ) : SeasonRepository {
 
     override suspend fun mySeason(): Season = seasonApi.mySeason()
+
+    override suspend fun markCardsSeen(ids: List<String>) = seasonApi.markCardsSeen(ids)
 }

@@ -102,11 +102,12 @@ class TeamPriorityService(
     private val broadcaster: PinBroadcaster,
     private val creator: PostulationCreator,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val rules: GameRules = GameRules.PRODUCTION,
 ) : TeamPriorityHooks {
     private val log = LoggerFactory.getLogger(TeamPriorityService::class.java)
 
     /** Aprueba el "Voy" con las mismas reglas que una aprobación manual. */
-    private val decider = PostulationDecider(postulations, convocatories, users, fcm, teamPriority = this)
+    private val decider = PostulationDecider(postulations, convocatories, users, fcm, teamPriority = this, rules = rules)
 
     private fun now(): LocalDateTime = LocalDateTime.now(clock)
 
@@ -119,14 +120,14 @@ class TeamPriorityService(
             throw TeamForbidden("Solo puedes avisar a un equipo tuyo")
         }
         val minutes = data.teamWindowMinutes
-        require(minutes != null && minutes in WINDOW_OPTIONS) {
-            "La ventana debe ser de 30 min, 1 h, 2 h o 6 h"
+        require(minutes != null && minutes in rules.teamWindowOptionsMinutes) {
+            rules.teamWindowOptionsMessage()
         }
         val scheduled = parseSchedule(data.scheduledAt)
             ?: throw IllegalArgumentException("Fecha de la convocatoria inválida")
         val endsAt = now().plusMinutes(minutes.toLong())
-        require(!endsAt.isAfter(scheduled.minusMinutes(MIN_LEAD_MINUTES))) {
-            "La ventana debe cerrar al menos 1 h antes del partido"
+        require(!endsAt.isAfter(scheduled.minus(rules.teamWindowMinLead))) {
+            rules.teamWindowLeadMessage()
         }
         require(activeInvitees(teamId, data.organizerId).isNotEmpty()) {
             "Ese equipo no tiene miembros activos a quienes avisar"
@@ -453,10 +454,8 @@ class TeamPriorityService(
         parseSchedule(scheduledAt)?.let { WHEN.format(it) } ?: scheduledAt
 
     companion object {
-        val WINDOW_OPTIONS = listOf(30, 60, 120, 360)
-
-        /** La ventana debe cerrar al menos esto antes del partido. */
-        const val MIN_LEAD_MINUTES = 60L
+        // Las opciones de ventana y su anticipación mínima viven en GameRules
+        // (teamWindowOptionsMinutes, teamWindowMinLead).
 
         private val ES = Locale.forLanguageTag("es-CO")
         private val WHEN = DateTimeFormatter.ofPattern("EEE d 'a las' h:mm a", ES)

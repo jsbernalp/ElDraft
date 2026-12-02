@@ -60,6 +60,12 @@ data class ElDraftSizes(
     val badge: Dp = 64.dp,
     /** Medallón de insignia grande (hoja de detalle). */
     val badgeLg: Dp = 96.dp,
+    /** Alto del pictograma de tarjeta en el conteo (Cromo, postulantes). El ancho sale de su proporción. */
+    val cardPictogramSm: Dp = 16.dp,
+    /** Alto del pictograma de tarjeta en la fila de la Disciplina. */
+    val cardPictogram: Dp = 28.dp,
+    /** Grosor de las barras de progreso (cromo, retos, insignias, tarjetas). */
+    val progressBar: Dp = 7.dp,
 )
 
 val LocalElDraftSizes = staticCompositionLocalOf { ElDraftSizes() }

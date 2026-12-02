@@ -19,6 +19,8 @@ data class ElDraftShapes(
     val field: Shape = RoundedCornerShape(14.dp),
     val md: Shape = RoundedCornerShape(16.dp),
     val lg: Shape = RoundedCornerShape(20.dp),
+    /** Esquina del pictograma de tarjeta de árbitro: en porcentaje, para que escale con su tamaño. */
+    val cardPictogram: Shape = RoundedCornerShape(percent = 15),
 )
 
 val LocalElDraftShapes = staticCompositionLocalOf { ElDraftShapes() }

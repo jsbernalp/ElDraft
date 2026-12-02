@@ -3,6 +3,8 @@ package com.eldraft.backend.service
 import com.eldraft.backend.notifications.FcmService
 import com.eldraft.backend.repository.BadgeMatchRecord
 import com.eldraft.backend.repository.BadgeRepository
+import com.eldraft.backend.repository.CardRecord
+import com.eldraft.backend.repository.CardRepository
 import com.eldraft.backend.repository.EarnedBadgeRecord
 import com.eldraft.backend.repository.QuestAssignment
 import com.eldraft.backend.repository.QuestRecord
@@ -302,6 +304,9 @@ internal class FakeBadgeRepo(private val points: FakePointsRepo) : BadgeReposito
     /** True para que toda lectura lance (simula la tabla caída). */
     var broken = false
 
+    /** Jugadores por los que se pidió verifiedMatches, en orden (para contar consultas). */
+    val verifiedQueries = mutableListOf<UUID>()
+
     fun postulate(convocatoryId: UUID, playerId: UUID, position: String, at: LocalDateTime) {
         postulations[convocatoryId to playerId] = FakePostulation(position, at)
     }
@@ -345,6 +350,7 @@ internal class FakeBadgeRepo(private val points: FakePointsRepo) : BadgeReposito
 
     override fun verifiedMatches(playerId: UUID, since: LocalDateTime): List<VerifiedMatch> {
         check()
+        verifiedQueries += playerId
         return points.rows
             .filter { it.second.playerId == playerId && it.second.reason in PointReason.BASE }
             .map { it.first }
@@ -465,5 +471,129 @@ internal class FakeQuestRepo(private val points: FakePointsRepo) : QuestReposito
         rows[i] = rows[i].copy(completedAt = now, completedConvocatoryId = convocatoryId)
         points.insertIgnore(convocatoryId, listOf(row))
         return true
+    }
+}
+
+// ── Capa 3c: tarjetas ────────────────────────────────────────────────────────
+
+/**
+ * `player_cards` en memoria, con el mismo contrato que la tabla real: único
+ * jugador+partido+motivo, `active`/`activeFor` sin revocadas y con formato y
+ * hora del partido (de [matchInfo]), en orden counts_from, issued_at.
+ */
+internal class FakeCardRepository : CardRepository() {
+    val rows = mutableListOf<CardRecord>()
+
+    /** Partido → (formato, hora), lo que trae el join con convocatories. */
+    val matchInfo = mutableMapOf<UUID, Pair<String, LocalDateTime>>()
+
+    /** Cada llamada a activeFor con los jugadores pedidos. */
+    val activeForCalls = mutableListOf<Set<UUID>>()
+
+    /** True para que toda operación lance (simula la tabla caída). */
+    var broken = false
+
+    private fun check() {
+        if (broken) error("tabla de tarjetas caída")
+    }
+
+    /** Siembra una tarjeta tal cual, sin pasar por el servicio. */
+    fun seed(
+        playerId: UUID,
+        reason: CardReason,
+        countsFrom: LocalDateTime,
+        issuedAt: LocalDateTime = countsFrom,
+        convocatoryId: UUID = UUID.randomUUID(),
+        revokedAt: LocalDateTime? = null,
+        seenAt: LocalDateTime? = null,
+    ): CardRecord {
+        val card = CardRecord(UUID.randomUUID(), playerId, reason, convocatoryId, issuedAt, countsFrom, revokedAt, seenAt)
+        rows += card
+        return card
+    }
+
+    fun of(playerId: UUID) = rows.filter { it.playerId == playerId }
+
+    override fun insertIgnore(
+        playerId: UUID,
+        convocatoryId: UUID,
+        reason: CardReason,
+        issuedAt: LocalDateTime,
+        countsFrom: LocalDateTime,
+    ): Boolean {
+        check()
+        if (rows.any { it.playerId == playerId && it.convocatoryId == convocatoryId && it.reason == reason }) return false
+        rows += CardRecord(UUID.randomUUID(), playerId, reason, convocatoryId, issuedAt, countsFrom)
+        return true
+    }
+
+    override fun byOrigin(convocatoryId: UUID, reason: CardReason): List<CardRecord> {
+        check()
+        return rows.filter { it.convocatoryId == convocatoryId && it.reason == reason }.sortedBy { it.issuedAt }
+    }
+
+    override fun setRevoked(ids: Collection<UUID>, at: LocalDateTime?): Int {
+        check()
+        var count = 0
+        rows.replaceAll { if (it.id in ids) it.copy(revokedAt = at).also { count++ } else it }
+        return count
+    }
+
+    override fun active(playerId: UUID): List<CardRecord> {
+        check()
+        return notRevoked { it.playerId == playerId }
+    }
+
+    override fun activeFor(playerIds: Collection<UUID>): List<CardRecord> {
+        check()
+        activeForCalls += playerIds.toSet()
+        return notRevoked { it.playerId in playerIds }
+    }
+
+    override fun markSeen(playerId: UUID, ids: Collection<UUID>, now: LocalDateTime): Int {
+        check()
+        var count = 0
+        rows.replaceAll {
+            if (it.playerId == playerId && it.id in ids && it.seenAt == null) it.copy(seenAt = now).also { count++ } else it
+        }
+        return count
+    }
+
+    private fun notRevoked(filter: (CardRecord) -> Boolean): List<CardRecord> =
+        rows.filter { it.revokedAt == null && filter(it) }
+            .sortedWith(compareBy({ it.countsFrom }, { it.issuedAt }))
+            .map { c ->
+                val info = matchInfo[c.convocatoryId]
+                c.copy(matchFormat = info?.first, matchScheduledAt = info?.second)
+            }
+}
+
+/**
+ * Anota cada aviso a las tarjetas, en orden, para comprobar que los services del
+ * ciclo del partido llaman al hook justo donde detectan la falta.
+ */
+internal class RecordingCardHooks : CardHooks {
+    data class AbsencesCall(val convocatoryId: UUID, val scheduledAt: LocalDateTime, val absentIds: Set<UUID>)
+    data class NoShowCall(val convocatoryId: UUID, val organizerId: UUID, val scheduledAt: LocalDateTime)
+
+    val lateCancels = mutableListOf<Pair<UUID, UUID>>()
+    val lateWithdraws = mutableListOf<Pair<UUID, UUID>>()
+    val absences = mutableListOf<AbsencesCall>()
+    val noShows = mutableListOf<NoShowCall>()
+
+    override fun onLateCancel(organizerId: UUID, convocatoryId: UUID) {
+        lateCancels += organizerId to convocatoryId
+    }
+
+    override fun onLateWithdraw(playerId: UUID, convocatoryId: UUID) {
+        lateWithdraws += playerId to convocatoryId
+    }
+
+    override fun onAbsencesDeclared(convocatoryId: UUID, scheduledAt: LocalDateTime, absentIds: Set<UUID>) {
+        absences += AbsencesCall(convocatoryId, scheduledAt, absentIds.toSet())
+    }
+
+    override fun onOrganizerNoShow(convocatoryId: UUID, organizerId: UUID, scheduledAt: LocalDateTime) {
+        noShows += NoShowCall(convocatoryId, organizerId, scheduledAt)
     }
 }

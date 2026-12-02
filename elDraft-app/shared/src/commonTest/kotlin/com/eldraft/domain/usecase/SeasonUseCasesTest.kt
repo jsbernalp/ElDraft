@@ -7,6 +7,7 @@ import com.eldraft.domain.repository.SeasonRepository
 import com.eldraft.domain.season.PointReason
 import com.eldraft.domain.season.WeekMark
 import com.eldraft.domain.usecase.season.GetSeasonUseCase
+import com.eldraft.domain.usecase.season.MarkCardsSeenUseCase
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,9 +21,28 @@ private class FakeSeasonRepository(private val season: Season) : SeasonRepositor
         calls++
         return season
     }
+
+    val seen = mutableListOf<List<String>>()
+    override suspend fun markCardsSeen(ids: List<String>) {
+        seen += ids
+    }
 }
 
 class SeasonUseCasesTest {
+
+    @Test
+    fun marcar_tarjetas_vistas_llama_al_repo_con_los_ids() = runTest {
+        val repo = FakeSeasonRepository(Season())
+        MarkCardsSeenUseCase(repo)(listOf("a", "b"))
+        assertEquals(listOf(listOf("a", "b")), repo.seen)
+    }
+
+    @Test
+    fun marcar_tarjetas_vistas_con_lista_vacia_no_llama_al_repo() = runTest {
+        val repo = FakeSeasonRepository(Season())
+        MarkCardsSeenUseCase(repo)(emptyList())
+        assertTrue(repo.seen.isEmpty())
+    }
 
     @Test
     fun delega_al_repo() = runTest {

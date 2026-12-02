@@ -25,6 +25,7 @@ class PostulationCreator(
     private val convocatories: ConvocatoryRepository,
     private val users: UserRepository,
     private val fcm: FcmService,
+    private val rules: GameRules = GameRules.PRODUCTION,
 ) {
     fun create(
         convocatoryId: UUID,
@@ -54,7 +55,7 @@ class PostulationCreator(
         if (newStart != null) {
             val clash = postulations.findByPlayer(playerId).any { mine ->
                 mine.status == "approved" &&
-                    parseSchedule(mine.convocatory.scheduledAt)?.let { overlaps(it, newStart) } == true
+                    parseSchedule(mine.convocatory.scheduledAt)?.let { rules.overlaps(it, newStart) } == true
             }
             if (clash) {
                 throw PostulationConflict("Ya tienes un partido aprobado a esa hora")

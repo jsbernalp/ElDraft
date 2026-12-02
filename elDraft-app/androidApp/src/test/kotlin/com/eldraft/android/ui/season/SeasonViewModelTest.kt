@@ -3,17 +3,22 @@ package com.eldraft.android.ui.season
 import com.eldraft.android.MainDispatcherRule
 import com.eldraft.core.network.ApiException
 import com.eldraft.data.models.Badge
+import com.eldraft.data.models.PlayerCard
 import com.eldraft.data.models.Quest
 import com.eldraft.data.models.Season
+import com.eldraft.data.models.SeasonDiscipline
 import com.eldraft.data.models.SeasonStreak
 import com.eldraft.domain.repository.SeasonRepository
 import com.eldraft.domain.season.BadgeCelebrations
 import com.eldraft.domain.season.BadgeKey
+import com.eldraft.domain.season.CardColor
+import com.eldraft.domain.season.CardReason
 import com.eldraft.domain.season.QuestKey
 import com.eldraft.domain.season.QuestTier
 import com.eldraft.domain.season.StreakStatus
 import com.eldraft.domain.usecase.season.GetBadgesUseCase
 import com.eldraft.domain.usecase.season.GetSeasonUseCase
+import com.eldraft.domain.usecase.season.MarkCardsSeenUseCase
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -28,10 +33,18 @@ import kotlin.test.assertTrue
 private class FakeSeasonRepository(
     var season: Season? = null,
     var failWith: Exception? = null,
+    var markCardsSeenFailWith: Exception? = null,
 ) : SeasonRepository {
+    val markCardsSeenCalls = mutableListOf<List<String>>()
+
     override suspend fun mySeason(): Season {
         failWith?.let { throw it }
         return season ?: error("sin temporada")
+    }
+
+    override suspend fun markCardsSeen(ids: List<String>) {
+        markCardsSeenCalls += ids
+        markCardsSeenFailWith?.let { throw it }
     }
 }
 
@@ -45,13 +58,14 @@ class SeasonViewModelTest {
     private fun TestScope.seasonVm(
         repo: FakeSeasonRepository,
         celebrations: BadgeCelebrations = celebrationsOver(FakeBadgeRepository()),
-    ) = SeasonViewModel(GetSeasonUseCase(repo), celebrations)
+    ) = SeasonViewModel(GetSeasonUseCase(repo), celebrations, MarkCardsSeenUseCase(repo))
 
     private fun temporada(
         quests: List<Quest> = emptyList(),
         badgesEarned: Int = 0,
         badgesTotal: Int = 9,
         unseen: List<String> = emptyList(),
+        discipline: SeasonDiscipline? = null,
     ) = Season(
         totalPoints = 120,
         weekPoints = 30,
@@ -65,6 +79,7 @@ class SeasonViewModelTest {
         badgesEarned = badgesEarned,
         badgesTotal = badgesTotal,
         unseenBadges = unseen,
+        discipline = discipline,
     )
 
     @Test
@@ -287,5 +302,173 @@ class SeasonViewModelTest {
         assertNull(vm.state.value.error)
         assertTrue(vm.state.value.celebration.isEmpty())
         assertEquals(1, badges.markSeenCalls.size)
+    }
+
+    // -----------------------------------------------------------------------
+    // Disciplina: tarjetas (capa 3c)
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun load_publica_la_disciplina_desde_shared() = runTest {
+        val discipline = SeasonDiscipline(
+            cards = listOf(
+                PlayerCard(id = "k1", color = "yellow", reason = "late_withdraw", format = "Fútbol 5",
+                    matchScheduledAt = "2026-12-12T19:00:00", progress = 1, goal = 3, seen = true),
+                PlayerCard(id = "k2", color = "red", reason = "no_show", progress = 0, goal = 5, seen = false),
+            ),
+        )
+        val vm = seasonVm(FakeSeasonRepository(season = temporada(discipline = discipline)))
+
+        vm.load()
+        advanceUntilIdle()
+
+        val d = vm.state.value.discipline
+        assertEquals(listOf("k1", "k2"), d?.cards?.map { it.id })
+        assertEquals(CardColor.YELLOW, d?.cards?.first()?.color)
+        assertEquals(CardReason.LATE_WITHDRAW, d?.cards?.first()?.reason)
+        assertEquals("2026-12-12", d?.cards?.first()?.matchDate)
+        assertEquals(2, d?.cards?.first()?.remaining)
+        assertFalse(d!!.isEmpty)
+    }
+
+    @Test
+    fun sin_tarjetas_la_disciplina_queda_vacia_pero_visible() = runTest {
+        val vm = seasonVm(FakeSeasonRepository(season = temporada(discipline = SeasonDiscipline())))
+
+        vm.load()
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.discipline?.isEmpty == true)
+    }
+
+    @Test
+    fun backend_viejo_sin_disciplina_no_hay_seccion() = runTest {
+        val vm = seasonVm(FakeSeasonRepository(season = temporada(discipline = null)))
+
+        vm.load()
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.discipline)
+        assertNull(vm.state.value.error)
+        assertTrue(vm.state.value.season != null)
+    }
+
+    // -----------------------------------------------------------------------
+    // Aviso de tarjeta nueva (la mascota brava del Perfil)
+    // -----------------------------------------------------------------------
+
+    private fun tarjetas(vararg cards: PlayerCard) = temporada(discipline = SeasonDiscipline(cards = cards.toList()))
+
+    private fun amarilla(id: String, seen: Boolean = false) =
+        PlayerCard(id = id, color = "yellow", reason = "late_withdraw", progress = 0, goal = 3, seen = seen)
+
+    private fun roja(id: String, seen: Boolean = false) =
+        PlayerCard(id = id, color = "red", reason = "no_show", progress = 0, goal = 5, seen = seen)
+
+    @Test
+    fun tarjetas_sin_ver_publican_un_solo_aviso_con_todas() = runTest {
+        val vm = seasonVm(FakeSeasonRepository(season = tarjetas(amarilla("k1"), roja("k2"), amarilla("k3", seen = true))))
+
+        vm.load()
+        advanceUntilIdle()
+
+        val notice = vm.state.value.cardNotice
+        // Gana la roja; el aviso cubre las dos sin ver, no la que ya se vio.
+        assertEquals(CardColor.RED, notice?.color)
+        assertEquals(CardReason.NO_SHOW, notice?.reason)
+        assertEquals(listOf("k1", "k2"), notice?.ids)
+    }
+
+    @Test
+    fun tarjetas_ya_vistas_no_avisan() = runTest {
+        val vm = seasonVm(FakeSeasonRepository(season = tarjetas(amarilla("k1", seen = true), roja("k2", seen = true))))
+
+        vm.load()
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.cardNotice)
+        assertEquals(2, vm.state.value.discipline?.cards?.size)
+    }
+
+    @Test
+    fun cerrar_el_aviso_marca_vistas_todas_una_sola_vez() = runTest {
+        val repo = FakeSeasonRepository(season = tarjetas(amarilla("k1"), roja("k2")))
+        val vm = seasonVm(repo)
+
+        vm.load()
+        advanceUntilIdle()
+        vm.dismissCardNotice()
+        vm.dismissCardNotice()
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.cardNotice)
+        assertEquals(listOf(listOf("k1", "k2")), repo.markCardsSeenCalls)
+    }
+
+    @Test
+    fun recargar_antes_de_que_el_backend_registre_el_visto_no_repite_el_aviso() = runTest {
+        // El backend sigue reportándolas sin ver (el visto aún no llega).
+        val repo = FakeSeasonRepository(season = tarjetas(amarilla("k1")))
+        val vm = seasonVm(repo)
+
+        vm.load()
+        advanceUntilIdle()
+        vm.dismissCardNotice()
+        vm.load()
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.cardNotice)
+        assertEquals(1, repo.markCardsSeenCalls.size)
+    }
+
+    @Test
+    fun una_tarjeta_nueva_despues_de_cerrar_si_avisa() = runTest {
+        val repo = FakeSeasonRepository(season = tarjetas(amarilla("k1")))
+        val vm = seasonVm(repo)
+
+        vm.load()
+        advanceUntilIdle()
+        vm.dismissCardNotice()
+        advanceUntilIdle()
+        repo.season = tarjetas(amarilla("k1"), roja("k2"))
+        vm.load()
+        advanceUntilIdle()
+
+        assertEquals(CardColor.RED, vm.state.value.cardNotice?.color)
+    }
+
+    @Test
+    fun si_falla_el_visto_de_tarjetas_no_hay_error_en_pantalla() = runTest {
+        val repo = FakeSeasonRepository(
+            season = tarjetas(amarilla("k1")),
+            markCardsSeenFailWith = ApiException(status = 500, body = """{"code":"INTERNAL","message":"No se pudo"}"""),
+        )
+        val vm = seasonVm(repo)
+
+        vm.load()
+        advanceUntilIdle()
+        vm.dismissCardNotice()
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.error)
+        assertNull(vm.state.value.cardNotice)
+        assertEquals(1, repo.markCardsSeenCalls.size)
+        // Tampoco reaparece al recargar en la misma sesión.
+        vm.load()
+        advanceUntilIdle()
+        assertNull(vm.state.value.cardNotice)
+    }
+
+    @Test
+    fun sin_tarjetas_sin_ver_cerrar_no_llama_al_backend() = runTest {
+        val repo = FakeSeasonRepository(season = tarjetas(amarilla("k1", seen = true)))
+        val vm = seasonVm(repo)
+
+        vm.load()
+        advanceUntilIdle()
+        vm.dismissCardNotice()
+        advanceUntilIdle()
+
+        assertTrue(repo.markCardsSeenCalls.isEmpty())
     }
 }

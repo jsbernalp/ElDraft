@@ -2,7 +2,7 @@ package com.eldraft.backend.notifications
 
 import com.eldraft.backend.repository.StreakRepository
 import com.eldraft.backend.repository.UserRepository
-import com.eldraft.backend.service.SeasonCalendar
+import com.eldraft.backend.service.GameRules
 import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.LocalDateTime
@@ -16,12 +16,17 @@ import java.util.UUID
  *
  * El día se reserva ANTES de enviar (fila única usuario+día): si FCM falla, ese
  * día ya no se reintenta. Mejor un aviso perdido que dos seguidos.
+ *
+ * Las dos reglas vienen de [GameRules]: el perfil de pruebas no tiene horario
+ * silencioso ni tope diario (la reserva se sigue registrando, pero su resultado
+ * no frena el envío).
  */
 class GamificationNotifier(
     private val streaks: StreakRepository,
     private val users: UserRepository,
     private val fcm: FcmService,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val rules: GameRules = GameRules.PRODUCTION,
 ) {
     private val log = LoggerFactory.getLogger(GamificationNotifier::class.java)
 
@@ -34,8 +39,8 @@ class GamificationNotifier(
         try {
             val now = LocalDateTime.now(clock)
             when {
-                SeasonCalendar.isQuietHour(now) -> false
-                !streaks.tryReservePush(userId, now.toLocalDate(), kind, now) -> false
+                rules.isQuietHour(now) -> false
+                !streaks.tryReservePush(userId, now.toLocalDate(), kind, now) && rules.pushDailyCap -> false
                 else -> {
                     val token = users.getFcmToken(userId)
                     if (token.isNullOrBlank()) {

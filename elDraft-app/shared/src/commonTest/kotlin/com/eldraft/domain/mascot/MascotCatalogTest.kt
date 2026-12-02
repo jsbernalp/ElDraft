@@ -114,6 +114,12 @@ class MascotCatalogTest {
     }
 
     @Test
+    fun tarjeta_recibida_pone_cara_de_bravo_y_no_viene_de_push() {
+        assertEquals(MascotGesture.BRAVO, MascotMoment.CARD_RECEIVED.gesture)
+        assertNull(MascotMoment.CARD_RECEIVED.pushType)
+    }
+
+    @Test
     fun la_clave_devuelve_su_gesto() {
         for (g in MascotGesture.entries) assertEquals(g, MascotGesture.fromKey(g.key))
         assertNull(MascotGesture.fromKey("nada"))

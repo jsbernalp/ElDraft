@@ -7,8 +7,10 @@ import com.eldraft.backend.repository.ConvocatoryRepository
 import com.eldraft.backend.repository.MyPostulationRecord
 import com.eldraft.backend.repository.NearbyPlayer
 import com.eldraft.backend.repository.PositionSlot
+import com.eldraft.backend.repository.PostulationRecord
 import com.eldraft.backend.repository.PostulationRepository
 import com.eldraft.backend.repository.UserRepository
+import java.time.LocalDateTime
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -240,5 +242,103 @@ class ConvocatoryServiceTest {
         val created = service.create(nueva)
         assertEquals(true, repo.createCalled)
         assertEquals(convocatoryId, created.id)
+    }
+
+    // --- perfil de pruebas (GameRules.TESTING) ---
+
+    /** Convocatoria propia que empieza en [startsAt], con un aprobado. */
+    private inner class CancelRepo(startsAt: LocalDateTime) : ConvocatoryRepository() {
+        val c = record().copy(scheduledAt = startsAt.withNano(0).toString())
+        override fun findById(id: UUID) = c
+        override fun cancel(id: UUID, reason: String) = true
+    }
+
+    private class OneApproved : PostulationRepository() {
+        override fun findByConvocatory(convocatoryId: UUID) = listOf(
+            PostulationRecord(UUID.randomUUID(), convocatoryId, UUID.randomUUID(), "Delantero", "approved", "2026-01-01T00:00:00", null),
+        )
+        override fun updateStatus(id: UUID, status: String) = true
+    }
+
+    private class PenaltyUsers : UserRepository() {
+        var penalties = 0
+        override fun incrementCancelPenalty(userId: UUID) { penalties++ }
+        override fun getFcmToken(userId: UUID): String? = null
+    }
+
+    /** Penalizaciones al cancelar un partido que empieza en [secondsAhead] segundos. */
+    private fun penaltiesCancelling(secondsAhead: Long, rules: GameRules): Int {
+        val users = PenaltyUsers()
+        ConvocatoryService(
+            repository = CancelRepo(LocalDateTime.now().plusSeconds(secondsAhead)), postulations = OneApproved(),
+            users = users, fcm = fcmDisabled, nearbyRadiusKm = 50.0, lifecycle = inertMatchLifecycle(), rules = rules,
+        ).cancel(convocatoryId, organizerId, "Lluvia")
+        return users.penalties
+    }
+
+    @Test
+    fun con_el_perfil_de_pruebas_cancelar_a_1_min_penaliza_y_a_2_min_no() {
+        // Minutos enteros por delante: 90 s → 1 (≤ 1, penaliza); 150 s → 2 (no).
+        assertEquals(1, penaltiesCancelling(90, GameRules.TESTING))
+        assertEquals(0, penaltiesCancelling(150, GameRules.TESTING))
+        // En producción, a 2 min sí penaliza (≤ 20).
+        assertEquals(1, penaltiesCancelling(150, GameRules.PRODUCTION))
+    }
+
+    // --- tarjetas (capa 3c): amarilla por cancelación tardía ---
+
+    private class NoApproved : PostulationRepository() {
+        override fun findByConvocatory(convocatoryId: UUID) = listOf(
+            PostulationRecord(UUID.randomUUID(), convocatoryId, UUID.randomUUID(), "Delantero", "pending", "2026-01-01T00:00:00", null),
+        )
+        override fun updateStatus(id: UUID, status: String) = true
+    }
+
+    /** Avisos de amarilla al cancelar un partido que empieza en [secondsAhead] segundos (producción). */
+    private fun lateCancelsWhenCancelling(
+        secondsAhead: Long,
+        postulations: PostulationRepository = OneApproved(),
+    ): List<Pair<UUID, UUID>> {
+        val cards = RecordingCardHooks()
+        ConvocatoryService(
+            repository = CancelRepo(LocalDateTime.now().plusSeconds(secondsAhead)), postulations = postulations,
+            users = PenaltyUsers(), fcm = fcmDisabled, nearbyRadiusKm = 50.0, lifecycle = inertMatchLifecycle(),
+            cards = cards,
+        ).cancel(convocatoryId, organizerId, "Lluvia")
+        return cards.lateCancels
+    }
+
+    @Test
+    fun cancelar_con_aprobados_a_20_min_o_menos_avisa_una_amarilla_al_organizador() {
+        // 20 min y 30 s por delante → 20 minutos enteros (≤ 20).
+        assertEquals(listOf(organizerId to convocatoryId), lateCancelsWhenCancelling(20 * 60 + 30))
+        assertEquals(listOf(organizerId to convocatoryId), lateCancelsWhenCancelling(5 * 60))
+    }
+
+    @Test
+    fun cancelar_a_21_min_no_avisa_amarilla() {
+        assertEquals(emptyList(), lateCancelsWhenCancelling(21 * 60 + 30))
+    }
+
+    @Test
+    fun cancelar_tarde_sin_aprobados_no_avisa_amarilla() {
+        assertEquals(emptyList(), lateCancelsWhenCancelling(5 * 60, postulations = NoApproved()))
+    }
+
+    @Test
+    fun con_el_perfil_de_pruebas_el_choque_de_horario_es_de_5_min() {
+        val choca = FakeConvocatoryRepo(organizing = listOf(convAt(futureAt)))
+        val testing = ConvocatoryService(
+            repository = choca, postulations = FakePostulationRepo(), users = CapturingUserRepo(emptyList()),
+            fcm = fcmDisabled, nearbyRadiusKm = 50.0, lifecycle = inertMatchLifecycle(), rules = GameRules.TESTING,
+        )
+        assertFailsWith<ConvocatoryConflict> { testing.create(create().copy(scheduledAt = "2099-01-01T19:04:00")) }
+
+        val libre = FakeConvocatoryRepo(organizing = listOf(convAt(futureAt)))
+        ConvocatoryService(
+            repository = libre, postulations = FakePostulationRepo(), users = CapturingUserRepo(emptyList()),
+            fcm = fcmDisabled, nearbyRadiusKm = 50.0, lifecycle = inertMatchLifecycle(), rules = GameRules.TESTING,
+        ).create(create().copy(scheduledAt = "2099-01-01T19:05:00"))
+        assertEquals(true, libre.createCalled)
     }
 }

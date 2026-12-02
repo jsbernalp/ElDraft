@@ -10,6 +10,18 @@ import com.eldraft.data.remote.PostulationApi
 import com.eldraft.data.remote.RatingApi
 import com.eldraft.data.remote.SeasonApi
 import com.eldraft.data.remote.TeamApi
+import com.eldraft.data.remote.DevToolsApi
+import com.eldraft.data.remote.RulesApi
+import com.eldraft.data.repository.DevToolsRepositoryImpl
+import com.eldraft.data.repository.RulesRepositoryImpl
+import com.eldraft.domain.repository.DevToolsRepository
+import com.eldraft.domain.repository.RulesRepository
+import com.eldraft.domain.usecase.devtools.AdvanceWeekUseCase
+import com.eldraft.domain.usecase.devtools.RegisterArrivalWithoutQrUseCase
+import com.eldraft.domain.usecase.devtools.RerollQuestsUseCase
+import com.eldraft.domain.usecase.devtools.RunGamificationCycleUseCase
+import com.eldraft.domain.usecase.rules.ObserveGameRulesUseCase
+import com.eldraft.domain.usecase.rules.SyncGameRulesUseCase
 import com.eldraft.data.repository.TeamPriorityRepositoryImpl
 import com.eldraft.data.repository.TeamRepositoryImpl
 import com.eldraft.domain.repository.TeamPriorityRepository
@@ -77,6 +89,7 @@ import com.eldraft.domain.usecase.season.GetBadgesUseCase
 import com.eldraft.domain.usecase.season.GetMatchCelebrationUseCase
 import com.eldraft.domain.usecase.season.GetSeasonUseCase
 import com.eldraft.domain.usecase.season.MarkBadgesSeenUseCase
+import com.eldraft.domain.usecase.season.MarkCardsSeenUseCase
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
@@ -103,6 +116,8 @@ val sharedModule = module {
     singleOf(::TeamApi)
     singleOf(::SeasonApi)
     singleOf(::BadgeApi)
+    singleOf(::RulesApi)
+    singleOf(::DevToolsApi)
 
     // Repositorios (interfaz de dominio ← implementación de data)
     singleOf(::AuthRepositoryImpl) { bind<AuthRepository>() }
@@ -115,6 +130,8 @@ val sharedModule = module {
     singleOf(::TeamPriorityRepositoryImpl) { bind<TeamPriorityRepository>() }
     singleOf(::SeasonRepositoryImpl) { bind<SeasonRepository>() }
     singleOf(::BadgeRepositoryImpl) { bind<BadgeRepository>() }
+    singleOf(::RulesRepositoryImpl) { bind<RulesRepository>() }
+    singleOf(::DevToolsRepositoryImpl) { bind<DevToolsRepository>() }
 
     // Casos de uso (orquestación de negocio). Requiere GoogleSignInProvider /
     // EmailAuthProvider provistos por la plataforma.
@@ -163,7 +180,19 @@ val sharedModule = module {
     factoryOf(::GetSeasonUseCase)
     factoryOf(::GetBadgesUseCase)
     factoryOf(::MarkBadgesSeenUseCase)
+    factoryOf(::MarkCardsSeenUseCase)
     factoryOf(::GetMatchCelebrationUseCase)
+
+    // Reglas de tiempo del backend (perfil de producción o de pruebas). El estado
+    // vive en ActiveGameRules (en memoria); estos casos de uso lo leen y escriben.
+    factoryOf(::SyncGameRulesUseCase)
+    factoryOf(::ObserveGameRulesUseCase)
+
+    // Herramientas del perfil de pruebas (/api/v1/dev/…, solo backend local).
+    factoryOf(::RunGamificationCycleUseCase)
+    factoryOf(::AdvanceWeekUseCase)
+    factoryOf(::RerollQuestsUseCase)
+    factoryOf(::RegisterArrivalWithoutQrUseCase)
 
     // Cola de celebración de insignias: una por proceso, compartida por todas las
     // pantallas que celebran (la vacían LogoutUseCase y DeleteAccountUseCase). El

@@ -7,6 +7,7 @@ import com.eldraft.backend.repository.MyPostulationRecord
 import com.eldraft.backend.repository.PositionSlot
 import com.eldraft.backend.repository.PostulationRecord
 import com.eldraft.backend.repository.PostulationRepository
+import com.eldraft.backend.repository.RatingRepository
 import com.eldraft.backend.repository.UserRecord
 import com.eldraft.backend.repository.UserRepository
 import java.util.UUID
@@ -363,5 +364,94 @@ class PostulationServiceTest {
         val repo = StatefulPostulationRepo(listOf(target))
         assertFailsWith<PostulationForbidden> { approvalService(repo).approve(target.id, playerId) }
         assertEquals("pending", repo.byId[target.id]?.status)
+    }
+
+    // --- perfil de pruebas (GameRules.TESTING) ---
+
+    private class PenaltyUserRepo : UserRepository() {
+        var penalties = 0
+        override fun incrementCancelPenalty(userId: UUID) { penalties++ }
+        override fun findById(userId: UUID): UserRecord? =
+            UserRecord(id = userId, firebaseUid = "uid", name = "Test", email = null, phone = null, avatarUrl = null)
+        override fun getFcmToken(userId: UUID): String? = null
+    }
+
+    /** Penalizaciones al retirarse, aprobado, de un partido que empieza en [secondsAhead] segundos. */
+    private fun penaltiesWithdrawing(secondsAhead: Long, rules: GameRules): Int {
+        val users = PenaltyUserRepo()
+        val conv = convocatory().copy(
+            scheduledAt = java.time.LocalDateTime.now().plusSeconds(secondsAhead).withNano(0).toString(),
+        )
+        PostulationService(
+            FakePostulationRepo(byId = postulation(status = "approved")), FakeConvocatoryRepo(conv),
+            users, fcmDisabled, inertMatchLifecycle(), rules = rules,
+        ).withdraw(postulationId, playerId)
+        return users.penalties
+    }
+
+    @Test
+    fun con_el_perfil_de_pruebas_retirarse_con_menos_de_2_min_penaliza_y_con_2_no() {
+        // Minutos enteros por delante: 100 s → 1 (< 2, penaliza); 130 s → 2 (no).
+        assertEquals(1, penaltiesWithdrawing(100, GameRules.TESTING))
+        assertEquals(0, penaltiesWithdrawing(130, GameRules.TESTING))
+        // En producción, a 2 min sí penaliza (< 60).
+        assertEquals(1, penaltiesWithdrawing(130, GameRules.PRODUCTION))
+    }
+
+    // --- tarjetas (capa 3c): amarilla por retiro tardío ---
+
+    /** Avisos de amarilla al retirarse de un partido que empieza en [secondsAhead] segundos (producción). */
+    private fun lateWithdrawsWhen(
+        secondsAhead: Long,
+        status: String = "approved",
+        lifecycle: MatchLifecycle = inertMatchLifecycle(),
+    ): List<Pair<UUID, UUID>> {
+        val cards = RecordingCardHooks()
+        val conv = convocatory().copy(
+            scheduledAt = java.time.LocalDateTime.now().plusSeconds(secondsAhead).withNano(0).toString(),
+        )
+        PostulationService(
+            FakePostulationRepo(byId = postulation(status = status)), FakeConvocatoryRepo(conv),
+            PenaltyUserRepo(), fcmDisabled, lifecycle, cards = cards,
+        ).withdraw(postulationId, playerId)
+        return cards.lateWithdraws
+    }
+
+    @Test
+    fun aprobado_que_se_retira_a_59_min_avisa_una_amarilla() {
+        // 59 min y 30 s por delante → 59 minutos enteros (< 60).
+        assertEquals(listOf(playerId to convocatoryId), lateWithdrawsWhen(59 * 60 + 30))
+    }
+
+    @Test
+    fun aprobado_que_se_retira_a_60_min_no_avisa_amarilla() {
+        assertEquals(emptyList(), lateWithdrawsWhen(60 * 60 + 30))
+    }
+
+    @Test
+    fun pendiente_que_se_retira_tarde_no_avisa_amarilla() {
+        assertEquals(emptyList(), lateWithdrawsWhen(5 * 60, status = "pending"))
+    }
+
+    @Test
+    fun quien_ya_escaneo_no_puede_retirarse_ni_recibe_amarilla() {
+        val cards = RecordingCardHooks()
+        val scanned = MatchLifecycle(
+            ratings = object : RatingRepository() {
+                override fun attended(convocatoryId: UUID, userId: UUID) = true
+            },
+            declarations = inertDeclarations(),
+            noShow = inertNoShow(),
+        )
+        val conv = convocatory().copy(
+            scheduledAt = java.time.LocalDateTime.now().plusMinutes(5).withNano(0).toString(),
+        )
+        assertFailsWith<PostulationWithdrawForbidden> {
+            PostulationService(
+                FakePostulationRepo(byId = postulation(status = "approved")), FakeConvocatoryRepo(conv),
+                PenaltyUserRepo(), fcmDisabled, scanned, cards = cards,
+            ).withdraw(postulationId, playerId)
+        }
+        assertEquals(emptyList(), cards.lateWithdraws)
     }
 }

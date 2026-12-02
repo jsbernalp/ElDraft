@@ -4,6 +4,7 @@ import com.eldraft.backend.plugins.currentUserId
 import com.eldraft.backend.repository.MyPostulationRecord
 import com.eldraft.backend.repository.PostulationRecord
 import com.eldraft.backend.service.ApprovalResult
+import com.eldraft.backend.service.CardService
 import com.eldraft.backend.service.PostulationService
 import com.eldraft.backend.service.PostulationWithdrawForbidden
 import io.ktor.http.*
@@ -14,12 +15,17 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.serialization.Serializable
 import org.koin.ktor.ext.get
+import org.slf4j.LoggerFactory
 import java.util.UUID
 
 /** Cuerpo de la postulación: posición a la que aspira el jugador. */
 @Serializable
 data class ApplyRequest(val position: String)
 
+/**
+ * `cards` (capa 3c): colores (yellow | red) de las tarjetas activas del
+ * postulante, la más antigua primero; vacía si no tiene o si falló la consulta.
+ */
 @Serializable
 data class PostulantSummaryDto(
     val userId: String,
@@ -32,6 +38,7 @@ data class PostulantSummaryDto(
     val responsibilityScore: Double? = null,
     val attendancePct: Double? = null,
     val totalMatches: Int? = null,
+    val cards: List<String> = emptyList(),
 )
 
 @Serializable
@@ -73,8 +80,19 @@ data class MyPostulationDto(
     val attended: Boolean = false,
 )
 
+private val log = LoggerFactory.getLogger("PostulationRoutes")
+
 fun Route.postulationRoutes() {
     val service = application.get<PostulationService>()
+    val cardService = application.get<CardService>()
+
+    // Las tarjetas son un añadido de la lista: una consulta para todos, y si falla, ninguna.
+    fun cardsOf(playerIds: Collection<UUID>): Map<UUID, List<String>> = try {
+        cardService.activeColors(playerIds).mapValues { (_, colors) -> colors.map { it.key } }
+    } catch (e: Exception) {
+        log.warn("Postulantes sin tarjetas: ${e.message}")
+        emptyMap()
+    }
 
     authenticate("firebase-auth") {
 
@@ -93,7 +111,9 @@ fun Route.postulationRoutes() {
             get("/applicants") {
                 val convocatoryId = parseUuid(call.parameters["convocatoryId"], "convocatoryId")
                 val requesterId = call.currentUserId()
-                val applicants = service.getApplicants(convocatoryId, requesterId).map { it.toDto() }
+                val records = service.getApplicants(convocatoryId, requesterId)
+                val cards = cardsOf(records.map { it.playerId })
+                val applicants = records.map { it.toDto(cards[it.playerId].orEmpty()) }
                 call.respond(HttpStatusCode.OK, applicants)
             }
         }
@@ -138,7 +158,7 @@ private fun parseUuid(raw: String?, field: String): UUID {
     }
 }
 
-private fun PostulationRecord.toDto() = PostulationDto(
+private fun PostulationRecord.toDto(cards: List<String> = emptyList()) = PostulationDto(
     id = id.toString(),
     convocatoryId = convocatoryId.toString(),
     playerId = playerId.toString(),
@@ -157,6 +177,7 @@ private fun PostulationRecord.toDto() = PostulationDto(
             responsibilityScore = it.responsibilityScore,
             attendancePct = it.attendancePct,
             totalMatches = it.totalMatches,
+            cards = cards,
         )
     },
 )

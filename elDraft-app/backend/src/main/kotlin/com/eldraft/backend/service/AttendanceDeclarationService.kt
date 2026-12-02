@@ -19,7 +19,7 @@ class DeclarationWindowClosed(message: String) : RuntimeException(message)
  * presente (modelo explícito). Reglas:
  *  - Solo el organizador puede declarar.
  *  - Si el consenso lo marcó a ÉL como no-show, no puede declarar (no estuvo).
- *  - Solo tras el cierre del partido (scheduled_at + [MATCH_END_MINUTES]).
+ *  - Solo tras el cierre del partido (scheduled_at + [GameRules.matchEnd]).
  *  - El QR es prueba firme: a quien escaneó no se le puede marcar ausente.
  *  - Solo se puede marcar a jugadores aprobados de esa convocatoria.
  *
@@ -29,6 +29,8 @@ class DeclarationWindowClosed(message: String) : RuntimeException(message)
 class AttendanceDeclarationService(
     private val repository: AttendanceDeclarationRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val rules: GameRules = GameRules.PRODUCTION,
+    private val cards: CardHooks = NoCardHooks,
 ) {
     /** Lista de aprobados con su estado, para pintar la pantalla (solo organizador). */
     fun attendanceList(convocatoryId: UUID, requesterId: UUID): List<PlayerAttendanceRow> {
@@ -60,7 +62,7 @@ class AttendanceDeclarationService(
         }
 
         val now = LocalDateTime.now(clock)
-        if (now.isBefore(ctx.scheduledAt.plusMinutes(MATCH_END_MINUTES))) {
+        if (!rules.isOver(ctx.scheduledAt, now)) {
             throw DeclarationWindowClosed(
                 "Aún no puedes declarar la asistencia: disponible al terminar el partido"
             )
@@ -84,17 +86,14 @@ class AttendanceDeclarationService(
             repository.recomputeAttendance(pid)
             repository.recomputeResponsibility(pid)
         }
+        // Rojas: el conjunto completo (aunque sea vacío) para que se revoquen las
+        // de quien dejó de estar marcado. El hook no lanza.
+        cards.onAbsencesDeclared(convocatoryId, ctx.scheduledAt, absentPlayerIds)
 
         // Declarar (aunque la lista sea vacía) confirma que el organizador estuvo:
         // bloquea reportes de "no llegó" en su contra.
         repository.markOrganizerConfirmed(convocatoryId)
 
         return repository.approvedPlayers(convocatoryId)
-    }
-
-    private companion object {
-        // Minutos tras el inicio en que el partido se considera terminado.
-        // Vive en MatchWindows: también decide qué se ve en las listas.
-        const val MATCH_END_MINUTES = MatchWindows.MATCH_END_MINUTES
     }
 }

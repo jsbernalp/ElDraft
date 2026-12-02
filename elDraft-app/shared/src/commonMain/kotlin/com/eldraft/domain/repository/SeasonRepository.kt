@@ -8,4 +8,8 @@ interface SeasonRepository {
     /** Temporada del usuario autenticado. */
     @Throws(Exception::class)
     suspend fun mySeason(): Season
+
+    /** Marca como vistas las tarjetas con estos ids. */
+    @Throws(Exception::class)
+    suspend fun markCardsSeen(ids: List<String>)
 }

@@ -55,7 +55,12 @@ data class SeasonView(
     /** Retos de la semana en curso (capa 3b): fácil, media, difícil. */
     val quests: List<QuestView>,
     val badges: SeasonBadges,
+    /** Tarjetas activas (capa 3c); null si falló la consulta. */
+    val discipline: DisciplineView? = null,
 )
+
+/** Las tarjetas activas (sin limpiar ni revocar) de quien llama, la más antigua primero. */
+data class DisciplineView(val cards: List<CardStanding>)
 
 /**
  * Lo que el resumen del partido añade de la temporada. [badges] (capa 3b) es
@@ -78,6 +83,7 @@ class SeasonService(
     private val trustPoints: TrustPointsService,
     private val quests: QuestService,
     private val badges: BadgeService,
+    private val cards: CardService,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) {
     private val log = LoggerFactory.getLogger(SeasonService::class.java)
@@ -113,6 +119,7 @@ class SeasonService(
             recentPoints = points.recentLines(userId, RECENT_POINTS),
             quests = seasonQuests(userId, week),
             badges = seasonBadges(userId),
+            discipline = seasonDiscipline(userId),
         )
     }
 
@@ -133,6 +140,14 @@ class SeasonService(
     } catch (e: Exception) {
         log.warn("Temporada sin insignias para $userId: ${e.message}")
         SeasonBadges(earned = 0, total = BadgeKey.entries.size, unseen = emptyList())
+    }
+
+    /** Las tarjetas tampoco tumban la temporada: si fallan, `discipline` sale null. */
+    private fun seasonDiscipline(userId: UUID): DisciplineView? = try {
+        DisciplineView(cards.active(userId))
+    } catch (e: Exception) {
+        log.warn("Temporada sin tarjetas para $userId: ${e.message}")
+        null
     }
 
     /**

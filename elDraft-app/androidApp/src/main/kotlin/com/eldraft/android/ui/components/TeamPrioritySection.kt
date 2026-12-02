@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.eldraft.android.R
@@ -23,14 +24,17 @@ import com.eldraft.android.ui.theme.ElDraftTheme
 import com.eldraft.data.models.Team
 import com.eldraft.domain.team.TeamWindowOption
 
-/** Etiqueta corta de una ventana: 30 min / 1 h / 2 h / 6 h. */
+/**
+ * Etiqueta corta de una ventana: 30 min / 1 h / 2 h / 6 h. Cualquier otra duración
+ * (las del perfil de pruebas: 1/2/5/10) se escribe en minutos.
+ */
 @Composable
 fun teamWindowLabel(minutes: Int): String = when (minutes) {
     30 -> stringResource(R.string.team_window_30)
     60 -> stringResource(R.string.team_window_60)
     120 -> stringResource(R.string.team_window_120)
     360 -> stringResource(R.string.team_window_360)
-    else -> stringResource(R.string.team_window_30)
+    else -> pluralStringResource(R.plurals.team_window_minutes, minutes, minutes)
 }
 
 /**

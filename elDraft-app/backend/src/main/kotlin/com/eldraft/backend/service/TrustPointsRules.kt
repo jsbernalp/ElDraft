@@ -35,9 +35,9 @@ enum class MatchPointsStatus(val key: String) {
     /** Aún no cierra la ventana del QR: los puntos están "en juego". */
     PENDING("pending"),
     AWARDED("awarded"),
-    /** Menos de [TrustPointsRules.MIN_ATTENDEES] asistencias validadas. */
+    /** Menos de [GameRules.minAttendees] asistencias validadas. */
     NOT_ENOUGH_PLAYERS("not_enough_players"),
-    /** El jugador ya tenía [TrustPointsRules.MAX_MATCHES_PER_DAY] partidos con puntos ese día. */
+    /** El jugador ya tenía [GameRules.maxMatchesPerDay] partidos con puntos ese día. */
     DAILY_CAP("daily_cap"),
     CANCELLED("cancelled"),
 }
@@ -81,14 +81,8 @@ object TrustPointsRules {
     const val SPORTSMANSHIP_HIGH_FROM = 4.5
     const val SPORTSMANSHIP_MID_FROM = 4.0
 
-    /** Asistencias validadas (jugadores distintos, organizador incluido) para que un partido dé puntos. */
-    const val MIN_ATTENDEES = 4
-
-    /** Partidos con puntos por jugador y día (fecha local de `scheduled_at`). */
-    const val MAX_MATCHES_PER_DAY = 2
-
-    /** Calificaciones recibidas en el partido para sumar compañerismo. */
-    const val MIN_RATINGS = 2
+    // El mínimo de asistentes, el tope diario y el mínimo de calificaciones
+    // viven en GameRules (minAttendees, maxMatchesPerDay, minRatings).
 
     /**
      * Las líneas base de un asistente. El organizador gana las de organizar
@@ -119,6 +113,7 @@ object TrustPointsRules {
         match: MatchFacts,
         attendees: List<Attendee>,
         matchesWithPointsThatDay: Map<UUID, Int>,
+        rules: GameRules = GameRules.PRODUCTION,
     ): MatchAwards {
         val distinct = attendees
             .groupBy { it.playerId }
@@ -129,13 +124,14 @@ object TrustPointsRules {
         if (match.status == CANCELLED_STATUS) {
             return MatchAwards(MatchPointsStatus.CANCELLED, emptyList(), count, emptySet())
         }
-        if (count < MIN_ATTENDEES) {
+        if (count < rules.minAttendees) {
             return MatchAwards(MatchPointsStatus.NOT_ENOUGH_PLAYERS, emptyList(), count, emptySet())
         }
 
+        val cap = rules.maxMatchesPerDay
         val capped = mutableSetOf<UUID>()
         val awards = distinct.flatMap { a ->
-            if ((matchesWithPointsThatDay[a.playerId] ?: 0) >= MAX_MATCHES_PER_DAY) {
+            if (cap != null && (matchesWithPointsThatDay[a.playerId] ?: 0) >= cap) {
                 capped += a.playerId
                 return@flatMap emptyList()
             }
@@ -147,10 +143,10 @@ object TrustPointsRules {
 
     /**
      * Compañerismo: promedio de Deportividad recibido en el partido. ≥ 4,5 da
-     * +10, ≥ 4 da +5; con menos de [MIN_RATINGS] calificaciones no suma.
+     * +10, ≥ 4 da +5; con menos de [GameRules.minRatings] calificaciones no suma.
      */
-    fun sportsmanshipPoints(average: Double, count: Int): Int = when {
-        count < MIN_RATINGS -> 0
+    fun sportsmanshipPoints(average: Double, count: Int, rules: GameRules = GameRules.PRODUCTION): Int = when {
+        count < rules.minRatings -> 0
         average >= SPORTSMANSHIP_HIGH_FROM -> SPORTSMANSHIP_HIGH_POINTS
         average >= SPORTSMANSHIP_MID_FROM -> SPORTSMANSHIP_MID_POINTS
         else -> 0

@@ -56,6 +56,7 @@ class AttendanceService(
     private val attendance: AttendanceRepository,
     private val qrTokens: QrTokenService,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val rules: GameRules = GameRules.PRODUCTION,
 ) {
     /**
      * Genera el QR de la convocatoria. Lo puede hacer cualquier participante:
@@ -76,12 +77,7 @@ class AttendanceService(
 
     /**
      * Valida el QR escaneado por un participante y registra su asistencia.
-     * Reglas: token válido y vigente, participante (aprobado u organizador) en la
-     * convocatoria, convocatoria no cancelada, dentro de la ventana del partido
-     * (de [MatchWindows.SCAN_OPENS_BEFORE] antes a [MatchWindows.SCAN_CLOSES_AFTER]
-     * después del inicio) y
-     * sin asistencia previa. Todo se valida antes de registrar nada: el escaneo
-     * alimenta total_matches y los niveles del Cromo.
+     * Reglas: token válido y vigente, y luego las de [register].
      */
     fun scan(token: String, playerId: UUID): ScanResult {
         val convocatoryId = when (val v = qrTokens.validate(token)) {
@@ -90,7 +86,27 @@ class AttendanceService(
             QrTokenService.Validation.BadSignature,
             QrTokenService.Validation.Malformed -> throw AttendanceInvalidQr("Código QR inválido")
         }
+        return register(convocatoryId, playerId, qrCode = "$token#$playerId")
+    }
 
+    /**
+     * Registra la llegada de [playerId] SIN QR, con las mismas reglas que [scan]
+     * menos el token. Solo la usa el perfil de pruebas (`/dev/attendance/scan`),
+     * para probar con un solo emulador, que no tiene cámara que lea el QR.
+     */
+    fun registerWithoutQr(convocatoryId: UUID, playerId: UUID): ScanResult =
+        register(convocatoryId, playerId, qrCode = "dev:$convocatoryId#$playerId")
+
+    /**
+     * Reglas de la llegada, ya con el partido identificado: participante
+     * (aprobado u organizador) en la convocatoria, convocatoria no cancelada,
+     * dentro de la ventana del partido ([GameRules.scanOpensBefore] antes a
+     * [GameRules.scanClosesAfter] después del inicio) y sin asistencia previa.
+     * Todo se valida antes de registrar nada: el escaneo alimenta total_matches
+     * y los niveles del Cromo. [qrCode] es único por jugador (respeta el índice
+     * único de la columna).
+     */
+    private fun register(convocatoryId: UUID, playerId: UUID, qrCode: String): ScanResult {
         val c = convocatories.findById(convocatoryId)
             ?: throw AttendanceNotFound("Convocatoria no encontrada")
 
@@ -102,12 +118,11 @@ class AttendanceService(
             throw AttendanceConflict("Ya registraste tu asistencia a este partido")
         }
 
-        // qrCode único por jugador (respeta el índice único de la columna).
         val now = LocalDateTime.now(clock)
         attendance.recordAttendance(
             convocatoryId = convocatoryId,
             playerId = playerId,
-            qrCode = "$token#$playerId",
+            qrCode = qrCode,
             expiresAt = now.plusSeconds(QR_TTL_SECONDS),
             scannedAt = now,
         )
@@ -159,19 +174,16 @@ class AttendanceService(
             throw AttendanceConvocatoryCancelled("Este partido fue cancelado")
         }
         val start = parseSchedule(c.scheduledAt)
-            ?: throw AttendanceWindowClosed(WINDOW_MESSAGE)
+            ?: throw AttendanceWindowClosed(rules.scanWindowMessage())
         val now = LocalDateTime.now(clock)
-        if (now.isBefore(start.minus(MatchWindows.SCAN_OPENS_BEFORE)) ||
-            now.isAfter(start.plus(MatchWindows.SCAN_CLOSES_AFTER))
+        if (now.isBefore(start.minus(rules.scanOpensBefore)) ||
+            now.isAfter(start.plus(rules.scanClosesAfter))
         ) {
-            throw AttendanceWindowClosed(WINDOW_MESSAGE)
+            throw AttendanceWindowClosed(rules.scanWindowMessage())
         }
     }
 
     private companion object {
-        const val WINDOW_MESSAGE =
-            "El QR solo se puede leer desde una hora antes hasta 45 minutos después del inicio del partido"
-
         val ISO: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME
 
         const val QR_TTL_SECONDS = 600L // 10 minutos

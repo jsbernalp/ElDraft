@@ -30,16 +30,23 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -54,6 +61,9 @@ import com.eldraft.android.R
 import com.eldraft.android.ui.components.BackTopBar
 import com.eldraft.android.ui.components.BadgeMedallion
 import com.eldraft.android.ui.components.CelebrationOverlay
+import com.eldraft.android.ui.components.DevToolsCard
+import com.eldraft.android.ui.components.DisciplineCard
+import com.eldraft.android.ui.components.devResultMessage
 import com.eldraft.android.ui.components.QuestRow
 import com.eldraft.android.ui.components.badgeCelebrationMessage
 import com.eldraft.android.ui.components.badgeCelebrationTitle
@@ -67,16 +77,21 @@ import com.eldraft.android.ui.components.ScreenHeader
 import com.eldraft.android.ui.components.StreakFlame
 import com.eldraft.android.ui.components.streakMessage
 import com.eldraft.android.ui.feedback.Sfx
+import com.eldraft.android.ui.rules.LocalGameRules
+import com.eldraft.android.ui.season.DevToolsViewModel
 import com.eldraft.android.ui.season.SeasonUiState
 import com.eldraft.android.ui.season.SeasonViewModel
 import com.eldraft.android.ui.theme.ElDraftTheme
+import com.eldraft.data.models.PlayerCard
 import com.eldraft.data.models.PointLine
 import com.eldraft.data.models.Quest
 import com.eldraft.data.models.Season
+import com.eldraft.data.models.SeasonDiscipline
 import com.eldraft.data.models.SeasonStreak
 import com.eldraft.data.models.SeasonWeek
 import com.eldraft.domain.mascot.MascotMoment
 import com.eldraft.domain.mascot.momentForStreak
+import com.eldraft.domain.season.DisciplineView
 import com.eldraft.domain.season.PointReason
 import com.eldraft.domain.season.SeasonBadgesView
 import com.eldraft.domain.season.SeasonQuestsView
@@ -100,9 +115,29 @@ fun SeasonScreen(
     onBack: () -> Unit,
     onOpenBadges: () -> Unit,
     viewModel: SeasonViewModel = koinViewModel(),
+    devToolsViewModel: DevToolsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val devState by devToolsViewModel.state.collectAsStateWithLifecycle()
+    val isTesting = LocalGameRules.current.isTesting
+    val snackbarHostState = remember { SnackbarHostState() }
+    val resources = LocalContext.current.resources
     LaunchedEffect(Unit) { viewModel.load() }
+
+    // Al terminar una herramienta de prueba: si salió bien se recarga la temporada
+    // (racha, retos, puntos) y se cuenta qué hizo; si falló, el motivo. Va por
+    // snackbar porque si el backend ya no está en pruebas la tarjeta desaparece.
+    // Lo ya contado sobrevive a rotar: no se repite el aviso ni la recarga.
+    var seenFinished by rememberSaveable { mutableIntStateOf(devState.finished) }
+    LaunchedEffect(devState.finished) {
+        if (devState.finished == seenFinished) return@LaunchedEffect
+        seenFinished = devState.finished
+        val error = devState.error
+        val result = devState.result
+        if (error == null) viewModel.load()
+        val message = error ?: result?.let { devResultMessage(resources, it) } ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+    }
 
     if (state.celebration.isNotEmpty()) {
         CelebrationOverlay(
@@ -123,15 +158,37 @@ fun SeasonScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0),
         topBar = { BackTopBar(onBack = onBack) },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            SeasonContent(state = state, onRetry = viewModel::load, onOpenBadges = onOpenBadges)
+            SeasonContent(
+                state = state,
+                onRetry = viewModel::load,
+                onOpenBadges = onOpenBadges,
+                devTools = {
+                    // Solo con el perfil de pruebas del backend.
+                    if (isTesting) {
+                        Spacer(Modifier.height(ElDraftTheme.spacing.xl))
+                        DevToolsCard(
+                            state = devState,
+                            onRunCycle = devToolsViewModel::runCycle,
+                            onAdvanceWeek = devToolsViewModel::advanceWeek,
+                            onRerollQuests = devToolsViewModel::rerollQuests,
+                        )
+                    }
+                },
+            )
         }
     }
 }
 
 @Composable
-private fun SeasonContent(state: SeasonUiState, onRetry: () -> Unit, onOpenBadges: () -> Unit) {
+private fun SeasonContent(
+    state: SeasonUiState,
+    onRetry: () -> Unit,
+    onOpenBadges: () -> Unit,
+    devTools: @Composable () -> Unit = {},
+) {
     val season = state.season
     val streak = state.streak
     when {
@@ -154,7 +211,7 @@ private fun SeasonContent(state: SeasonUiState, onRetry: () -> Unit, onOpenBadge
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        else -> SeasonBody(season, streak, state.quests, state.badges, onOpenBadges)
+        else -> SeasonBody(season, streak, state.quests, state.badges, state.discipline, onOpenBadges, devTools)
     }
 }
 
@@ -164,7 +221,9 @@ private fun SeasonBody(
     streak: StreakView,
     quests: SeasonQuestsView?,
     badges: SeasonBadgesView?,
+    discipline: DisciplineView?,
     onOpenBadges: () -> Unit,
+    devTools: @Composable () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -186,6 +245,11 @@ private fun SeasonBody(
             Spacer(Modifier.height(ElDraftTheme.spacing.md))
             BadgesRow(it, onOpenBadges)
         }
+        // Null = backend anterior a las tarjetas: no hay sección.
+        discipline?.let {
+            SectionTitle(stringResource(R.string.discipline_title))
+            SeasonCard { DisciplineSection(it) }
+        }
 
         SectionTitle(stringResource(R.string.season_points_title))
         Row(horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md)) {
@@ -198,6 +262,7 @@ private fun SeasonBody(
 
         SectionTitle(stringResource(R.string.season_how_title))
         SeasonCard { HowToEarn() }
+        devTools()
         Spacer(Modifier.height(ElDraftTheme.spacing.xl))
     }
 }
@@ -529,6 +594,47 @@ private fun BadgesRow(badges: SeasonBadgesView, onOpenBadges: () -> Unit) {
 }
 
 // ---------------------------------------------------------------------------
+// Disciplina (tarjetas)
+// ---------------------------------------------------------------------------
+
+/**
+ * Tarjetas activas con su motivo y su avance; sin tarjetas, un mensaje positivo.
+ * Siempre cierra con la aclaración de que no bloquean y cómo se limpian.
+ */
+@Composable
+private fun ColumnScope.DisciplineSection(discipline: DisciplineView) {
+    if (discipline.isEmpty) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.sm),
+        ) {
+            Icon(
+                Icons.Filled.Check,
+                contentDescription = null,
+                tint = ElDraftTheme.colors.success,
+                modifier = Modifier.size(ElDraftTheme.size.iconMd),
+            )
+            Text(
+                stringResource(R.string.discipline_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.lg)) {
+            discipline.cards.forEach { DisciplineCard(it) }
+        }
+    }
+    Spacer(Modifier.height(ElDraftTheme.spacing.md))
+    Text(
+        stringResource(R.string.discipline_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textSecondary),
+    )
+}
+
+// ---------------------------------------------------------------------------
 // Puntos
 // ---------------------------------------------------------------------------
 
@@ -712,6 +818,9 @@ private fun SeasonPreview() {
         ),
         badgesEarned = 2,
         badgesTotal = 9,
+        discipline = SeasonDiscipline(
+            cards = listOf(PlayerCard(id = "k1", color = "yellow", reason = "late_withdraw", progress = 1, goal = 3, seen = true)),
+        ),
     )
     ElDraftTheme {
         SeasonContent(
@@ -721,6 +830,7 @@ private fun SeasonPreview() {
                 streak = StreakView.of(season),
                 quests = SeasonQuestsView.of(season),
                 badges = SeasonBadgesView.of(season),
+                discipline = DisciplineView.of(season),
             ),
             onRetry = {},
             onOpenBadges = {},

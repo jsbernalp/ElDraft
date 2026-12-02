@@ -55,6 +55,7 @@ class BadgeService(
     private val quests: QuestService,
     private val notifier: GamificationNotifier,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val rules: GameRules = GameRules.PRODUCTION,
 ) {
     private val log = LoggerFactory.getLogger(BadgeService::class.java)
 
@@ -115,7 +116,7 @@ class BadgeService(
             val history = historyUpTo(playerId, since, m.id) ?: continue
             val match = history.last()
             val already = earnedKeys(badges.earned(playerId))
-            val reached = BadgeRules.earned(history).filter { it.stage == stage && it !in already }
+            val reached = BadgeRules.earned(history, rules).filter { it.stage == stage && it !in already }
             if (reached.isNotEmpty()) {
                 val inserted = badges.award(playerId, reached, m.id, now)
                 if (inserted.isNotEmpty()) won.getOrPut(playerId) { linkedSetOf() } += inserted
@@ -136,17 +137,18 @@ class BadgeService(
         return if (index < 0) null else all.subList(0, index + 1)
     }
 
-    /** Las 9 insignias en el orden del catálogo, con avance. */
+    /** Las 9 insignias en el orden del catálogo, con avance y la meta efectiva del perfil. */
     fun badges(userId: UUID): List<BadgeView> {
         val since = points.pointsSince()
         val history = since?.let { s -> badges.verifiedMatches(userId, s).filter { !it.scheduledAt.isBefore(s) } }.orEmpty()
         val earned = badges.earned(userId).associateBy { it.key }
         return BadgeKey.entries.map { key ->
             val e = earned[key.key]
+            val goal = rules.badgeGoal(key)
             BadgeView(
                 key = key,
-                goal = key.goal,
-                progress = if (e != null) key.goal else BadgeRules.progress(key, history).coerceIn(0, key.goal),
+                goal = goal,
+                progress = if (e != null) goal else BadgeRules.progress(key, history, rules).coerceIn(0, goal),
                 earned = e != null,
                 earnedAt = e?.earnedAt,
                 convocatoryId = e?.convocatoryId,
@@ -199,7 +201,7 @@ class BadgeService(
         val candidate = badges.candidateMatch(convocatoryId, userId) ?: return null
         val history = badges.verifiedMatches(userId, since).filter { !it.scheduledAt.isBefore(since) }
         val already = earnedKeys(badges.earned(userId))
-        val inPlay = BadgeRules.unlockedBy(history, candidate) - already
+        val inPlay = BadgeRules.unlockedBy(history, candidate, rules) - already
         return MatchBadgesView(MatchBadgesStatus.PENDING, BadgeKey.entries.filter { it in inPlay })
     }
 

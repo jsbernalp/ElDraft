@@ -16,9 +16,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.eldraft.android.BuildConfig
 import com.eldraft.android.R
 import com.eldraft.android.ui.components.floatingTabBarInset
+import com.eldraft.android.ui.components.CardPictogram
 import com.eldraft.android.ui.components.CelebrationOverlay
 import com.eldraft.android.ui.components.CromoContent
 import com.eldraft.android.ui.components.labelRes
+import com.eldraft.android.ui.components.noticeMessageRes
+import com.eldraft.android.ui.components.noticeTitleRes
 import com.eldraft.android.ui.components.ElDraftButton
 import com.eldraft.android.ui.components.ElDraftButtonVariant
 import com.eldraft.android.ui.components.StreakChip
@@ -40,7 +43,8 @@ import org.koin.compose.koinInject
  * lectura) con acciones para editar el perfil y cerrar sesión. La edición vive
  * en [ProfileEditScreen], abierta encima de este tab. Reutiliza
  * [ProfileEditViewModel], que ya carga la cuenta + ficha técnica del usuario, y
- * [SeasonViewModel] para el chip de racha y la celebración de insignias nuevas.
+ * [SeasonViewModel] para el chip de racha, la celebración de insignias nuevas y el
+ * aviso de tarjeta.
  */
 @Composable
 fun ProfileTabScreen(
@@ -102,6 +106,23 @@ fun ProfileTabScreen(
             },
             onDismiss = seasonViewModel::dismissCelebration,
             openingSound = Sfx.BADGE,
+        )
+    }
+
+    // Tarjetas nuevas: la mascota brava, una sola hoja para todas. Va después de
+    // la subida de nivel y de las insignias, sin confeti ni fanfarria; al cerrarla
+    // quedan vistas.
+    val cardNotice = season.cardNotice
+    if (state.levelUp == null && newBadges.isEmpty() && cardNotice != null) {
+        CelebrationOverlay(
+            moment = MascotMoment.CARD_RECEIVED,
+            title = stringResource(cardNotice.color.noticeTitleRes()),
+            message = stringResource(cardNotice.reason.noticeMessageRes()),
+            actionLabel = stringResource(R.string.card_notice_action),
+            onDismiss = seasonViewModel::dismissCardNotice,
+            openingSound = Sfx.CANCELLED,
+            festive = false,
+            accessory = { CardPictogram(cardNotice.color, height = ElDraftTheme.size.cardPictogram) },
         )
     }
 
