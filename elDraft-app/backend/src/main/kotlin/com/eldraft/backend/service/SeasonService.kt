@@ -57,6 +57,8 @@ data class SeasonView(
     val badges: SeasonBadges,
     /** Tarjetas activas (capa 3c); null si falló la consulta. */
     val discipline: DisciplineView? = null,
+    /** Liga del barrio (capa 3d); null si falló la consulta. */
+    val league: SeasonLeague? = null,
 )
 
 /** Las tarjetas activas (sin limpiar ni revocar) de quien llama, la más antigua primero. */
@@ -84,6 +86,7 @@ class SeasonService(
     private val quests: QuestService,
     private val badges: BadgeService,
     private val cards: CardService,
+    private val league: LeagueService,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) {
     private val log = LoggerFactory.getLogger(SeasonService::class.java)
@@ -120,6 +123,7 @@ class SeasonService(
             quests = seasonQuests(userId, week),
             badges = seasonBadges(userId),
             discipline = seasonDiscipline(userId),
+            league = seasonLeague(userId),
         )
     }
 
@@ -147,6 +151,14 @@ class SeasonService(
         DisciplineView(cards.active(userId))
     } catch (e: Exception) {
         log.warn("Temporada sin tarjetas para $userId: ${e.message}")
+        null
+    }
+
+    /** La liga tampoco tumba la temporada: si falla, `league` sale null. */
+    private fun seasonLeague(userId: UUID): SeasonLeague? = try {
+        league.summary(userId)
+    } catch (e: Exception) {
+        log.warn("Temporada sin liga para $userId: ${e.message}")
         null
     }
 

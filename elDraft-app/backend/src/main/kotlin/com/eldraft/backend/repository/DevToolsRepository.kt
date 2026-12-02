@@ -4,6 +4,8 @@ import com.eldraft.backend.db.tables.AttendanceRecordsTable
 import com.eldraft.backend.db.tables.ConvocatoriesTable
 import com.eldraft.backend.db.tables.GamificationMetaTable
 import com.eldraft.backend.db.tables.GamificationPushesTable
+import com.eldraft.backend.db.tables.LeagueMembersTable
+import com.eldraft.backend.db.tables.LeaguesTable
 import com.eldraft.backend.db.tables.OrganizerNoShowReportsTable
 import com.eldraft.backend.db.tables.PlayerBadgesTable
 import com.eldraft.backend.db.tables.PlayerCardsTable
@@ -45,7 +47,7 @@ object WeekShift {
      * Se mueven N×7 días hacia el pasado, todas sus columnas de fecha: los
      * partidos y todo lo que marca su ciclo (postulaciones, escaneos, notas,
      * no-shows, invitaciones del equipo) y toda la gamificación (puntos, racha,
-     * cierres, avisos, insignias, retos, tarjetas). Lo marcado se mueve junto con
+     * cierres, avisos, insignias, retos, tarjetas, liga). Lo marcado se mueve junto con
      * lo que lo marca, así que nada se repite ni se pierde: una tarjeta conserva
      * su `counts_from` relativo a los partidos que la limpian.
      */
@@ -64,6 +66,8 @@ object WeekShift {
         PlayerBadgesTable,
         PlayerCardsTable,
         WeeklyQuestsTable,
+        LeaguesTable,
+        LeagueMembersTable,
     )
 
     /** No se mueven: sus fechas no deciden ninguna regla (alta, última ubicación, equipos). */
@@ -77,7 +81,7 @@ object WeekShift {
     /**
      * Desfase de la primera fase. Postgres revisa los índices únicos fila por fila
      * (`weekly_closures.week_start`, `streak_weeks`, `weekly_quests`,
-     * `gamification_pushes`), así que un `UPDATE … - 7 días` directo choca a mitad
+     * `gamification_pushes`, `leagues`, `league_members`), así que un `UPDATE … - 7 días` directo choca a mitad
      * de camino con la fila de la semana anterior. Primero todo se va ~100 años
      * atrás (donde no hay nada) y luego vuelve.
      */

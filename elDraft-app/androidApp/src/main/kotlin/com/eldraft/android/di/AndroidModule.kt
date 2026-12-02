@@ -27,6 +27,7 @@ import com.eldraft.android.ui.rating.RatingViewModel
 import com.eldraft.android.ui.rules.AppRulesViewModel
 import com.eldraft.android.ui.season.BadgesViewModel
 import com.eldraft.android.ui.season.DevToolsViewModel
+import com.eldraft.android.ui.season.LeagueViewModel
 import com.eldraft.android.ui.season.SeasonViewModel
 import com.eldraft.android.ui.postulation.ApplicantsViewModel
 import com.eldraft.android.ui.profile.ProfileEditViewModel
@@ -123,6 +124,7 @@ val androidModule = module {
     viewModelOf(::TeamPriorityViewModel)
     viewModelOf(::SeasonViewModel)
     viewModelOf(::BadgesViewModel)
+    viewModelOf(::LeagueViewModel)
     // Reglas de juego del backend (raíz de la app) y herramientas del perfil de pruebas.
     viewModelOf(::AppRulesViewModel)
     viewModelOf(::DevToolsViewModel)

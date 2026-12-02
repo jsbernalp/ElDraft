@@ -65,6 +65,8 @@ sealed class Screen(val route: String) {
     object Season : Screen("season")
     /** Insignias: rejilla de las 9 con su detalle (desde Tu temporada, el Cromo y el push). */
     object Badges : Screen("badges")
+    /** Liga del barrio: la tabla semanal (desde Tu temporada y los push `league_promoted` y `league_demoted`). */
+    object League : Screen("league")
 }
 
 /**
@@ -112,6 +114,8 @@ private fun resolveDeepLink(uri: Uri?): DeepLinkTarget? {
         "season" -> DeepLinkTarget(Screen.Season.route)
         // eldraft://badges (push badge_earned) → Insignias.
         "badges" -> DeepLinkTarget(Screen.Badges.route)
+        // eldraft://league (push de la liga) → Liga del barrio.
+        "league" -> DeepLinkTarget(Screen.League.route)
         else -> null
     }
 }
@@ -318,10 +322,14 @@ private fun ElDraftNavigation(deepLinkUri: Uri?) {
             SeasonScreen(
                 onBack = { navController.popBackStack() },
                 onOpenBadges = { navController.navigate(Screen.Badges.route) { launchSingleTop = true } },
+                onOpenLeague = { navController.navigate(Screen.League.route) { launchSingleTop = true } },
             )
         }
         composable(Screen.Badges.route) {
             BadgesScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Screen.League.route) {
+            LeagueScreen(onBack = { navController.popBackStack() })
         }
         composable(Screen.PostMatchRating.route) {
             PostMatchRatingScreen(

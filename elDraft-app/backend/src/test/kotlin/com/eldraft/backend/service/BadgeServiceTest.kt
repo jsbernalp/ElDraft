@@ -241,6 +241,7 @@ class BadgeServiceTest {
             quests,
             BadgeService(badgeRepo, points, quests, notifier, clock),
             CardService(FakeCardRepository(), badgeRepo, points, GameRules.PRODUCTION, clock),
+            LeagueService(FakeLeagueRepo(), notifier, clock),
             clock,
         )
         val extras = season.summaryExtras(id, players[0])

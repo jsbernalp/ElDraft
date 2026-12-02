@@ -4,6 +4,7 @@ import com.eldraft.core.network.createHttpClient
 import com.eldraft.data.remote.AttendanceApi
 import com.eldraft.data.remote.AuthApi
 import com.eldraft.data.remote.BadgeApi
+import com.eldraft.data.remote.LeagueApi
 import com.eldraft.data.remote.ConvocatoryApi
 import com.eldraft.data.remote.PlayerApi
 import com.eldraft.data.remote.PostulationApi
@@ -44,6 +45,7 @@ import com.eldraft.domain.usecase.team.RespondTeamPriorityUseCase
 import com.eldraft.data.repository.AttendanceRepositoryImpl
 import com.eldraft.data.repository.AuthRepositoryImpl
 import com.eldraft.data.repository.BadgeRepositoryImpl
+import com.eldraft.data.repository.LeagueRepositoryImpl
 import com.eldraft.data.repository.ConvocatoryRepositoryImpl
 import com.eldraft.data.repository.PostulationRepositoryImpl
 import com.eldraft.data.repository.ProfileRepositoryImpl
@@ -52,6 +54,7 @@ import com.eldraft.data.repository.SeasonRepositoryImpl
 import com.eldraft.domain.repository.AttendanceRepository
 import com.eldraft.domain.repository.AuthRepository
 import com.eldraft.domain.repository.BadgeRepository
+import com.eldraft.domain.repository.LeagueRepository
 import com.eldraft.domain.repository.ConvocatoryRepository
 import com.eldraft.domain.repository.PostulationRepository
 import com.eldraft.domain.repository.ProfileRepository
@@ -86,10 +89,12 @@ import com.eldraft.domain.usecase.postulation.WithdrawPostulationUseCase
 import com.eldraft.domain.usecase.profile.SaveProfileUseCase
 import com.eldraft.domain.season.BadgeCelebrations
 import com.eldraft.domain.usecase.season.GetBadgesUseCase
+import com.eldraft.domain.usecase.season.GetCurrentLeagueUseCase
 import com.eldraft.domain.usecase.season.GetMatchCelebrationUseCase
 import com.eldraft.domain.usecase.season.GetSeasonUseCase
 import com.eldraft.domain.usecase.season.MarkBadgesSeenUseCase
 import com.eldraft.domain.usecase.season.MarkCardsSeenUseCase
+import com.eldraft.domain.usecase.season.MarkLeagueResultSeenUseCase
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
@@ -116,6 +121,7 @@ val sharedModule = module {
     singleOf(::TeamApi)
     singleOf(::SeasonApi)
     singleOf(::BadgeApi)
+    singleOf(::LeagueApi)
     singleOf(::RulesApi)
     singleOf(::DevToolsApi)
 
@@ -130,6 +136,7 @@ val sharedModule = module {
     singleOf(::TeamPriorityRepositoryImpl) { bind<TeamPriorityRepository>() }
     singleOf(::SeasonRepositoryImpl) { bind<SeasonRepository>() }
     singleOf(::BadgeRepositoryImpl) { bind<BadgeRepository>() }
+    singleOf(::LeagueRepositoryImpl) { bind<LeagueRepository>() }
     singleOf(::RulesRepositoryImpl) { bind<RulesRepository>() }
     singleOf(::DevToolsRepositoryImpl) { bind<DevToolsRepository>() }
 
@@ -181,6 +188,8 @@ val sharedModule = module {
     factoryOf(::GetBadgesUseCase)
     factoryOf(::MarkBadgesSeenUseCase)
     factoryOf(::MarkCardsSeenUseCase)
+    factoryOf(::GetCurrentLeagueUseCase)
+    factoryOf(::MarkLeagueResultSeenUseCase)
     factoryOf(::GetMatchCelebrationUseCase)
 
     // Reglas de tiempo del backend (perfil de producción o de pruebas). El estado

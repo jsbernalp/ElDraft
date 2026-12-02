@@ -830,8 +830,52 @@
     <string name="devtools_week_confirm_title">¿Pasar una semana?</string>
     <string name="devtools_week_confirm_message">Mueve 7 días al pasado los partidos, puntos, rachas, insignias y retos de la base local, y corre el ciclo. Un partido futuro o en curso se da por jugado. No se puede deshacer.</string>
     <string name="devtools_week_confirm_action">Pasar semana</string>
-    <string name="devtools_result_cycle">Ciclo: %1$d liquidados, %2$d con insignias, %3$d con compañerismo, %4$d con insignias de compañerismo, %5$d semanas cerradas, %6$d avisos de racha.</string>
+    <string name="devtools_result_cycle">Ciclo: %1$d liquidados, %2$d con insignias, %3$d con compañerismo, %4$d con insignias de compañerismo, %5$d semanas cerradas, %6$d avisos de racha · liga: %7$d cerradas, %8$d asignados, %9$d avisos.</string>
     <string name="devtools_result_failures">Fallaron: %1$s</string>
     <string name="devtools_result_week">Pasó una semana (%1$d filas movidas). Semana actual desde el %2$s.</string>
     <string name="devtools_result_quests">Retos nuevos: %1$s</string>
+
+    <!-- Liga del barrio (capa 3d) -->
+    <string name="league_title">Liga del barrio</string>
+    <string name="league_division_bronze">Bronce</string>
+    <string name="league_division_silver">Plata</string>
+    <string name="league_division_gold">Oro</string>
+    <string name="league_division_platinum">Platino</string>
+    <string name="league_division_diamond">Diamante</string>
+    <string name="league_zone_fallback">Tu barrio</string>
+    <plurals name="league_days_left">
+        <item quantity="one">Queda %d día de la semana</item>
+        <item quantity="other">Quedan %d días de la semana</item>
+    </plurals>
+    <plurals name="league_points">
+        <item quantity="one">%d punto</item>
+        <item quantity="other">%d puntos</item>
+    </plurals>
+    <plurals name="league_missing_rivals">
+        <item quantity="one">Falta %d rival para que la tabla cuente. Mientras tanto, nadie sube ni baja.</item>
+        <item quantity="other">Faltan %d rivales para que la tabla cuente. Mientras tanto, nadie sube ni baja.</item>
+    </plurals>
+    <string name="league_you">Tú</string>
+    <string name="league_row_cd">%1$s, puesto %2$d, %3$s</string>
+    <string name="league_row_me_cd">%1$s, puesto %2$d, %3$s. Eres tú.</string>
+    <string name="league_zone_promotion">Zona de ascenso</string>
+    <string name="league_zone_demotion">Zona de descenso</string>
+    <string name="league_not_joined_title">Aún no estás en la liga</string>
+    <string name="league_not_joined_hint">Suma tu primer punto de la semana y te cuelas en la tabla.</string>
+    <string name="league_pending_title">Ya casi entras</string>
+    <string name="league_pending_hint">Entras en unos minutos. Aprovecha y calienta.</string>
+    <string name="league_outside_area_title">La liga aún no llega a tu zona</string>
+    <string name="league_outside_area_hint">Por ahora la liga se juega solo en Tunja. Pronto llega a más barrios.</string>
+    <string name="league_result_promoted_title">¡Subiste a %1$s!</string>
+    <string name="league_result_promoted_message">Le ganaste la semana a todo el barrio. Ahora toca defender el puesto.</string>
+    <string name="league_result_demoted_title">Bajaste a %1$s</string>
+    <string name="league_result_demoted_message">Semana dura, pasa hasta en las mejores canchas. Juega un poco más y vuelves a subir, que yo te espero.</string>
+    <string name="league_result_stayed">La semana pasada te quedaste en %1$s. Ni sube ni baja: a seguir dándole.</string>
+    <string name="league_result_void">La semana pasada el grupo no se completó, así que nadie subió ni bajó.</string>
+    <string name="league_error_title">No se pudo cargar la liga</string>
+    <string name="league_error_hint">Revisa tu conexión y vuelve a intentarlo.</string>
+    <string name="league_retry">Reintentar</string>
+    <string name="season_league_rank">%1$s · puesto %2$d de %3$d</string>
+    <string name="season_league_open_cd">%1$s, %2$s. Abrir la liga.</string>
+    <string name="season_league_unseen_cd">Resultado nuevo</string>
 </resources>

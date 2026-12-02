@@ -33,9 +33,11 @@ data class CycleFailureDto(val step: String, val message: String)
  * `badgesEvaluated`: partidos con insignias y retos evaluados;
  * `sportsmanshipSettled`: partidos con el compañerismo repartido;
  * `sportsmanshipBadgesEvaluated`: partidos con Compañero de oro y reto de
- * Deportividad evaluados; `weeksClosed`: semanas de racha cerradas;
- * `streakReminders`: avisos de "racha en peligro" enviados. Un paso que falló
- * cuenta 0 y aparece en `failures`.
+ * Deportividad evaluados; `leaguesClosed`: grupos de liga cerrados;
+ * `leagueMembersAssigned`: jugadores metidos en un grupo de la semana;
+ * `weeksClosed`: semanas de racha cerradas; `streakReminders`: avisos de
+ * "racha en peligro" enviados; `leaguePushes`: avisos de ascenso o descenso
+ * enviados. Un paso que falló cuenta 0 y aparece en `failures`.
  */
 @Serializable
 data class CycleReportDto(
@@ -43,8 +45,11 @@ data class CycleReportDto(
     val badgesEvaluated: Int,
     val sportsmanshipSettled: Int,
     val sportsmanshipBadgesEvaluated: Int,
+    val leaguesClosed: Int,
+    val leagueMembersAssigned: Int,
     val weeksClosed: Int,
     val streakReminders: Int,
+    val leaguePushes: Int,
     val failures: List<CycleFailureDto>,
 )
 
@@ -169,8 +174,11 @@ internal fun CycleReport.toDto() = CycleReportDto(
     badgesEvaluated = count(GamificationStep.BADGES),
     sportsmanshipSettled = count(GamificationStep.SPORTSMANSHIP),
     sportsmanshipBadgesEvaluated = count(GamificationStep.SPORTSMANSHIP_BADGES),
+    leaguesClosed = count(GamificationStep.LEAGUE_CLOSE),
+    leagueMembersAssigned = count(GamificationStep.LEAGUE_ASSIGN),
     weeksClosed = count(GamificationStep.WEEKS),
     streakReminders = count(GamificationStep.STREAK_REMINDERS),
+    leaguePushes = count(GamificationStep.LEAGUE_PUSHES),
     failures = failures.map { CycleFailureDto(step = it.step.key, message = it.message ?: "") },
 )
 

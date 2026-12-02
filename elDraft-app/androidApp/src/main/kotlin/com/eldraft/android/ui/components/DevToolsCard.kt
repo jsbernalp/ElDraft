@@ -201,6 +201,9 @@ private fun cycleMessage(resources: Resources, report: DevCycleReport): String {
         report.sportsmanshipBadgesEvaluated,
         report.weeksClosed,
         report.streakReminders,
+        report.leaguesClosed,
+        report.leagueMembersAssigned,
+        report.leaguePushes,
     )
     if (!report.hasFailures) return base
     val failed = report.failures.joinToString(", ") { "${it.step} (${it.message})" }

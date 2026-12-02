@@ -17,6 +17,7 @@ import com.eldraft.backend.repository.NoShowRepository
 import com.eldraft.backend.repository.PostulationRepository
 import com.eldraft.backend.repository.QuestRepository
 import com.eldraft.backend.repository.RatingRepository
+import com.eldraft.backend.repository.LeagueRepository
 import com.eldraft.backend.repository.StreakRepository
 import com.eldraft.backend.repository.TeamPriorityInviteRepository
 import com.eldraft.backend.repository.TeamRepository
@@ -32,6 +33,7 @@ import com.eldraft.backend.service.ConvocatoryService
 import com.eldraft.backend.service.DevToolsService
 import com.eldraft.backend.service.GameRules
 import com.eldraft.backend.service.GamificationCycle
+import com.eldraft.backend.service.LeagueService
 import com.eldraft.backend.service.MatchLifecycle
 import com.eldraft.backend.service.NoShowService
 import com.eldraft.backend.service.PlayerService
@@ -203,6 +205,7 @@ fun backendModule(config: ApplicationConfig, rules: GameRules = GameRules.PRODUC
     singleOf(::BadgeRepository)
     singleOf(::QuestRepository)
     singleOf(::CardRepository)
+    singleOf(::LeagueRepository)
     singleOf(::DevToolsRepository)
 
     // Servicios por feature (rutas delgadas delegan aquí)
@@ -277,9 +280,11 @@ fun backendModule(config: ApplicationConfig, rules: GameRules = GameRules.PRODUC
     // Insignias y retos (capa 3b). Explícitos por el mismo `clock`.
     single { QuestService(repo = get(), badges = get(), points = get()) }
     single { BadgeService(badges = get(), points = get(), quests = get(), notifier = get(), rules = get()) }
-    single { SeasonService(points = get(), streaks = get(), trustPoints = get(), quests = get(), badges = get(), cards = get()) }
+    single { SeasonService(points = get(), streaks = get(), trustPoints = get(), quests = get(), badges = get(), cards = get(), league = get()) }
+    // Liga del barrio (capa 3d). Explícito por el mismo `clock`.
+    single { LeagueService(leagues = get(), notifier = get(), rules = get()) }
     // Una vuelta del ciclo (Scheduler y /dev/gamification/run), con su mutex: singleton.
-    single { GamificationCycle(trustPoints = get(), badges = get(), streaks = get()) }
+    single { GamificationCycle(trustPoints = get(), badges = get(), streaks = get(), leagues = get()) }
     // Herramientas del perfil de pruebas. Se registra siempre (es inerte), pero
     // sus rutas solo se montan con GameRules.TESTING.
     single { DevToolsService(cycle = get(), repo = get(), quests = get(), attendance = get(), rules = get()) }

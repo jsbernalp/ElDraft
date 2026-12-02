@@ -8,8 +8,12 @@ import kotlinx.coroutines.sync.withLock
  * El orden importa: primero se liquidan los puntos de los partidos cuya ventana
  * del QR cerró y enseguida se evalúan sus insignias y retos; luego el
  * compañerismo y sus insignias y retos (Compañero de oro, reto de
- * Deportividad); después el cierre semanal de la racha y al final el aviso de
- * "racha en peligro" (que comparte con las insignias el tope de un aviso por día).
+ * Deportividad); luego el cierre semanal de la liga del barrio y enseguida la
+ * asignación a sus grupos (con los puntos de la semana ya liquidados; tras un
+ * cierre, la semana nueva se asigna en la misma vuelta); después el cierre
+ * semanal de la racha, el aviso de "racha en peligro" y al final los avisos de
+ * ascenso y descenso de la liga (los avisos comparten con las insignias el tope
+ * de uno por día).
  *
  * [key] viaja al cliente en `failures` de `/dev/gamification/run`; [label] es el
  * nombre que sale en los logs del Scheduler (el de siempre).
@@ -19,8 +23,11 @@ enum class GamificationStep(val key: String, val label: String) {
     BADGES("badges", "insignias y retos"),
     SPORTSMANSHIP("sportsmanship", "reparto de compañerismo"),
     SPORTSMANSHIP_BADGES("sportsmanship_badges", "insignias y retos de compañerismo"),
+    LEAGUE_CLOSE("league_close", "cierre semanal de liga"),
+    LEAGUE_ASSIGN("league_assign", "asignación a grupos de liga"),
     WEEKS("weeks", "cierre semanal de racha"),
     STREAK_REMINDERS("streak_reminders", "aviso de racha en peligro"),
+    LEAGUE_PUSHES("league_pushes", "avisos de ascenso y descenso de liga"),
 }
 
 /** Un paso que lanzó: cuál y con qué mensaje (el de la excepción, tal cual). */
@@ -38,7 +45,7 @@ data class CycleReport(
 }
 
 /**
- * Una vuelta completa del ciclo de gamificación (capas 3a y 3b). La corren el
+ * Una vuelta completa del ciclo de gamificación (capas 3a, 3b y 3d). La corren el
  * Scheduler (cada `gamification.tickSeconds`) y, con el perfil de pruebas,
  * `POST /dev/gamification/run`. Cada paso es idempotente y tiene su propio
  * try/catch: que uno falle no frena a los demás, y la próxima vuelta lo retoma.
@@ -52,14 +59,22 @@ data class CycleReport(
  */
 class GamificationCycle(private val runners: Map<GamificationStep, () -> Int>) {
 
-    constructor(trustPoints: TrustPointsService, badges: BadgeService, streaks: StreakService) : this(
+    constructor(
+        trustPoints: TrustPointsService,
+        badges: BadgeService,
+        streaks: StreakService,
+        leagues: LeagueService,
+    ) : this(
         mapOf(
             GamificationStep.POINTS to trustPoints::settleDueMatches,
             GamificationStep.BADGES to badges::evaluateDue,
             GamificationStep.SPORTSMANSHIP to trustPoints::settleDueSportsmanship,
             GamificationStep.SPORTSMANSHIP_BADGES to badges::evaluateDueSportsmanship,
+            GamificationStep.LEAGUE_CLOSE to leagues::closeDueWeeks,
+            GamificationStep.LEAGUE_ASSIGN to leagues::assignDue,
             GamificationStep.WEEKS to streaks::closeDueWeeks,
             GamificationStep.STREAK_REMINDERS to streaks::sendStreakAtRiskReminders,
+            GamificationStep.LEAGUE_PUSHES to leagues::sendResultPushes,
         ),
     )
 
