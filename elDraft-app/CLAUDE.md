@@ -88,3 +88,20 @@ Cromo, rating y postulantes).
 - Barrido de literales con tilde/ñ que se hayan colado (deben quedar solo
   ViewModels y constantes de dominio):
   `grep -rnE '"[^"]*[áéíóúñ¿¡]' androidApp/.../ui --include=*.kt | grep -v ViewModel`
+
+## Leer código sin inflar el contexto
+
+Cada turno vuelve a leer todo lo que ya está en el contexto, así que lo que entra
+temprano se paga en cada turno siguiente. Aplica a sesiones y subagentes:
+
+- **Ubica antes de leer**: `grep -n` o `git grep -n`, y después solo el rango
+  (`sed -n 'a,bp'`, o Read con `offset`/`limit`). No leas entero un archivo de
+  más de ~300 líneas: `TabScreens.kt` pasa de 1.500.
+- **No releas** lo que ya tienes. Tras editar, confirma solo el rango que tocaste.
+- **Diffs**: primero `git diff --stat`, luego archivo por archivo. Nunca el diff
+  de una capa entera de un golpe.
+- **Salidas largas**: acota el comando (`| tail -40`, `grep -m`). Si una salida
+  llega truncada y guardada en un archivo, repite el comando más acotado en vez
+  de leer ese archivo.
+- **Specs y prototipos** (documentos de la raíz, artifacts de claude.ai): lee
+  solo la sección que te toca, no el documento entero.

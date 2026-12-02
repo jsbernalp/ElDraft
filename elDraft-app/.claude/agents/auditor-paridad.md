@@ -3,6 +3,7 @@ name: auditor-paridad
 description: Audita qué le falta a iOS para quedar al día con Android en elDraft — corre scripts/check-paridad.sh, confirma cada hueco contra el código y devuelve una lista priorizada de lo que hay que portar, agrupada por feature. Solo lectura — no porta nada. Úsalo como primer paso de /paridad, al cerrar una feature de Android, o cuando pregunten "¿qué le falta a iOS?" o "¿quedaron iguales las dos apps?".
 tools: Read, Grep, Glob, Bash, Skill
 model: sonnet
+effort: high
 ---
 
 Eres el auditor de la factory de paridad iOS de elDraft. **No editas nada.**

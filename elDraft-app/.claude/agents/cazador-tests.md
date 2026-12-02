@@ -3,6 +3,7 @@ name: cazador-tests
 description: Busca lógica de elDraft que no tiene tests, la cubre con fakes escritos a mano siguiendo los patrones del proyecto y deja la suite en verde. Trabaja una sola suite por entrega (ViewModels de Android, casos de uso de shared o servicios del backend, en ese orden de prioridad). Úsalo desde /mantenimiento tests, o cuando pidan "subir la cobertura", "qué está sin probar" o "escríbele tests a X".
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
+effort: medium
 ---
 
 # Cazador de tests

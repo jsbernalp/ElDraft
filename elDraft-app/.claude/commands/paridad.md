@@ -34,11 +34,14 @@ Sin respuesta, no sigas.
 
 ## 3. Portar
 
-Lanza `portador-ios` con **solo** los huecos aprobados, y el informe del
-auditor como contexto. Si el alcance aprobado toca verticales independientes,
-puedes portarlas una tras otra con el mismo agente; no lances portadores en
-paralelo sobre el mismo árbol, porque los dos tocarían `project.pbxproj`,
-`Localizable.xcstrings` y `KoinAccessors.kt` y se pisarían.
+Lanza `portador-ios` con **solo** los huecos aprobados de una vertical y, como
+contexto, la parte del informe del auditor que le toca, no el informe entero.
+Si el alcance aprobado toca varias verticales, lanza **un portador nuevo por
+vertical**, uno tras otro, y a cada uno pásale el traspaso del anterior. No le
+pases la siguiente vertical al portador que ya terminó: arrastraría todo lo que
+leyó y cada turno le saldría más caro. Tampoco los lances en paralelo sobre el
+mismo árbol, porque tocarían `project.pbxproj`, `Localizable.xcstrings` y
+`KoinAccessors.kt` y se pisarían.
 
 ## 4. Verificar tú
 

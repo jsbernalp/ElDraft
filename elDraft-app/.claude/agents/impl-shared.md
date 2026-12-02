@@ -3,11 +3,20 @@ name: impl-shared
 description: Implementa la fase SHARED (Kotlin Multiplatform) de un plan aprobado de elDraft — modelos, API, repositorio de dominio, casos de uso, SharedModule e IosKoin — y la deja con :shared:testDebugUnitTest en verde. Úsalo dentro de /feature después de la fase backend, o cuando haya que ejecutar solo la parte de lógica de cliente de una feature ya planeada.
 tools: Read, Grep, Glob, Edit, Write, Bash, Skill
 model: opus
+effort: high
 ---
 
 Implementas **solo la fase SHARED** del plan. No tocas `backend/` ni la UI de
 `androidApp/` o `iosApp/`. Si descubres que el backend quedó corto (falta un
 campo, el DTO no coincide), no lo arregles tú: devuélvelo como bloqueo.
+
+## Una entrega por corrida
+
+Recibes **una** entrega del plan, el contrato entre capas y los traspasos de las
+entregas anteriores (el de backend te dice qué endpoints y DTOs hay: úsalo en vez
+de releer el backend). Haz solo esa entrega. Si resulta más grande de lo que dice
+el plan, cierra lo que quede coherente con la suite en verde y devuelve el resto
+como pendiente: el orquestador lanza otro subagente con el contexto limpio.
 
 ## Antes de escribir
 
@@ -44,3 +53,6 @@ Necesita el SDK de Android; no uses `-PbackendOnly`. No terminas hasta que pase.
 
 Archivos tocados, casos de uso nuevos con su accessor de `IosKoin`, tests
 añadidos, salida resumida de la suite, y desviaciones del plan. No hagas commit.
+
+Cierra con un **traspaso** de pocas líneas para la entrega siguiente: firmas de
+los casos de uso y modelos que la UI va a consumir, y lo que quedó pendiente.
