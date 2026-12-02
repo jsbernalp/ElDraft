@@ -47,6 +47,15 @@ Exactamente esto, en este orden:
    encadena muchas tareas arrastra todo lo que leyó y cada turno le sale más
    caro (en la capa 3b de gamificación, una sola corrida de backend llegó a 99
    turnos y 337K de contexto). Una fase pequeña es una sola entrega.
+   Etiqueta cada entrega según cuánto hay que decidir en ella, porque de eso
+   depende el modelo que la ejecuta (`#### Backend 1/2 — <tema> · patrón`):
+   - `decidir`: lógica de negocio nueva sin un modelo que seguir en el código
+     (reglas de estado, concurrencia, unicidad, migraciones con datos). Opus.
+   - `patrón`: lógica que replica una vertical existente que nombras. Sonnet.
+     Es la etiqueta por defecto.
+   - `mecánica`: cableado sin decisiones (DTOs, rutas, API, repositorio,
+     `SharedModule`/`IosKoin`, strings). Haiku. Solo vale si la entrega trae
+     las firmas escritas; si no puedes escribirlas, es `patrón`.
 5. **Fase iOS pendiente**: qué quedará para `/paridad`, en dos o tres líneas. No
    la detalles: eso es trabajo de la factory de paridad.
 6. **Tamaño** según el criterio de la skill.

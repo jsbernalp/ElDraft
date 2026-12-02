@@ -2,7 +2,7 @@
 name: impl-backend
 description: Implementa la fase BACKEND de un plan aprobado de elDraft (Ktor + Exposed + PostGIS) — tablas, repositorio, servicio, rutas, DI y StatusPages — y la deja con :backend:test en verde. Úsalo dentro de /feature después de que el plan esté aprobado, o cuando haya que ejecutar solo la parte de servidor de una feature ya planeada.
 tools: Read, Grep, Glob, Edit, Write, Bash, Skill
-model: opus
+model: sonnet
 effort: medium
 ---
 

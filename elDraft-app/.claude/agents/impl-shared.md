@@ -2,7 +2,7 @@
 name: impl-shared
 description: Implementa la fase SHARED (Kotlin Multiplatform) de un plan aprobado de elDraft — modelos, API, repositorio de dominio, casos de uso, SharedModule e IosKoin — y la deja con :shared:testDebugUnitTest en verde. Úsalo dentro de /feature después de la fase backend, o cuando haya que ejecutar solo la parte de lógica de cliente de una feature ya planeada.
 tools: Read, Grep, Glob, Edit, Write, Bash, Skill
-model: opus
+model: sonnet
 effort: high
 ---
 

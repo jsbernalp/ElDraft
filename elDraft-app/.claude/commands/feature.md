@@ -1,6 +1,7 @@
 ---
 description: Factory de features de elDraft — planifica, implementa backend → shared → android con un control por capa, revisa y propone el commit, con aprobación humana del plan y del commit.
 argument-hint: "<pedido en lenguaje de producto>"
+model: sonnet
 ---
 
 Pedido: $ARGUMENTS
@@ -29,6 +30,21 @@ por entrega** con:
 - el contrato entre capas;
 - los traspasos que devolvieron las entregas anteriores, no sus transcripts.
 
+**Modelo por entrega.** Cada entrega del plan trae una etiqueta (`decidir`,
+`patrón` o `mecánica`). Lanza el subagente con el `model` y el `effort` que le
+corresponden; si no la trae, usa `patrón`:
+
+| Etiqueta | `model` | `effort` |
+|---|---|---|
+| `decidir` | `opus` | `high` |
+| `patrón` | `sonnet` | `high` |
+| `mecánica` | `haiku` | `medium` |
+
+Si una entrega `mecánica` no deja el control en verde tras un reintento, no le
+des más vueltas con Haiku: lanza un subagente nuevo en `sonnet` con lo
+pendiente y el traspaso, y apúntalo en el cierre (sirve para calibrar las
+etiquetas).
+
 No le pases otra entrega a un subagente que ya terminó: seguiría cargando todo
 lo que leyó, y cada turno suyo cuesta más que empezar limpio. Lo mismo para los
 documentos grandes (specs de la raíz, prototipos): pásale al subagente la
@@ -56,8 +72,10 @@ Sáltate las fases que el plan no tenga. Entre entregas:
 
 Lanza el subagente `revisor` sobre el diff completo. Si hay hallazgos
 confirmados, lanza un subagente **nuevo** de la capa que corresponde con solo
-esos hallazgos (`archivo:línea` y la regla que rompen), vuelve a correr su
-control y pide una segunda revisión. Los dudosos me los muestras.
+esos hallazgos (`archivo:línea` y la regla que rompen) en `sonnet`, vuelve a
+correr su control y pide una segunda revisión **en `sonnet`**, limitada a esos
+hallazgos: la primera revisión ya cubrió el resto del diff. Los dudosos me los
+muestras.
 
 ## 4. Commit
 
@@ -67,5 +85,6 @@ explícito**, y nunca `git push`.
 ## 5. Cierre
 
 Resúmeme en pocas líneas: qué se hizo por capa, qué tests se añadieron, y **qué
-queda para iOS** según lo que devolvió `impl-android`. Termina sugiriendo
+queda para iOS** según lo que devolvió `impl-android`, y qué entregas tuvieron
+que escalar de modelo. Termina sugiriendo
 `/paridad` para portarlo.
