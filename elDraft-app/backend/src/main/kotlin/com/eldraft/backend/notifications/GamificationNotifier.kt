@@ -15,7 +15,8 @@ import java.util.UUID
  *  - máximo un aviso de gamificación por usuario y día.
  *
  * El día se reserva ANTES de enviar (fila única usuario+día): si FCM falla, ese
- * día ya no se reintenta. Mejor un aviso perdido que dos seguidos.
+ * día ya no se reintenta. Mejor un aviso perdido que dos seguidos. Lo que no
+ * gasta el día: el horario silencioso y no tener token FCM (nada que enviar).
  *
  * Las dos reglas vienen de [GameRules]: el perfil de pruebas no tiene horario
  * silencioso ni tope diario (la reserva se sigue registrando, pero su resultado
@@ -38,16 +39,17 @@ class GamificationNotifier(
     fun trySend(userId: UUID, kind: String, text: PushText, data: Map<String, String> = emptyMap()): Boolean =
         try {
             val now = LocalDateTime.now(clock)
-            when {
-                rules.isQuietHour(now) -> false
-                !streaks.tryReservePush(userId, now.toLocalDate(), kind, now) && rules.pushDailyCap -> false
-                else -> {
-                    val token = users.getFcmToken(userId)
-                    if (token.isNullOrBlank()) {
-                        false
-                    } else {
-                        fcm.sendToToken(token, text.title, text.body, data + ("type" to kind))
-                    }
+            if (rules.isQuietHour(now)) {
+                false
+            } else {
+                // El token se comprueba ANTES de reservar: sin token no hay aviso
+                // posible y no debe gastarse el del día (si lo registra esa tarde,
+                // el siguiente intento sí sale).
+                val token = users.getFcmToken(userId)
+                when {
+                    token.isNullOrBlank() -> false
+                    !streaks.tryReservePush(userId, now.toLocalDate(), kind, now) && rules.pushDailyCap -> false
+                    else -> fcm.sendToToken(token, text.title, text.body, data + ("type" to kind))
                 }
             }
         } catch (e: Exception) {

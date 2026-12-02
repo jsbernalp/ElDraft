@@ -117,8 +117,25 @@ class GamificationNotifierTest {
     }
 
     @Test
-    fun un_token_en_blanco_no_envia() {
-        assertFalse(notifier(LocalDateTime.of(2026, 12, 4, 18, 0), tokens = mapOf(user to "  ")).trySend(user, "streak_at_risk", text))
+    fun un_token_en_blanco_no_envia_ni_reserva_el_dia() {
+        val at = LocalDateTime.of(2026, 12, 4, 18, 0)
+        assertFalse(notifier(at, tokens = mapOf(user to "  ")).trySend(user, "streak_at_risk", text))
         assertTrue(fcm.sent.isEmpty())
+        assertTrue(streaks.pushes.isEmpty())
+        // Registra el token esa tarde: el aviso del día sigue disponible.
+        assertTrue(notifier(at.plusHours(1)).trySend(user, "badge_earned", text))
+        assertEquals(1, fcm.sent.size)
+    }
+
+    @Test
+    fun sin_token_no_reserva_el_dia_y_un_intento_posterior_con_token_sale() {
+        val at = LocalDateTime.of(2026, 12, 4, 18, 0)
+        assertFalse(notifier(at, tokens = emptyMap()).trySend(user, "badge_earned", text))
+        assertTrue(fcm.sent.isEmpty())
+        assertTrue(streaks.pushes.isEmpty())
+        // Mismo día, ya con token.
+        assertTrue(notifier(at.plusHours(2)).trySend(user, "league_result", text))
+        assertEquals(1, fcm.sent.size)
+        assertEquals(setOf(user to at.toLocalDate()), streaks.pushes)
     }
 }
