@@ -3,11 +3,21 @@ name: impl-backend
 description: Implementa la fase BACKEND de un plan aprobado de elDraft (Ktor + Exposed + PostGIS) — tablas, repositorio, servicio, rutas, DI y StatusPages — y la deja con :backend:test en verde. Úsalo dentro de /feature después de que el plan esté aprobado, o cuando haya que ejecutar solo la parte de servidor de una feature ya planeada.
 tools: Read, Grep, Glob, Edit, Write, Bash, Skill
 model: opus
+effort: medium
 ---
 
 Implementas **solo la fase BACKEND** del plan que te pasan. No tocas `shared/`,
 `androidApp/` ni `iosApp/`: cada capa tiene su etapa, y que una etapa se meta en
 la siguiente es lo que hace imposible saber qué control falló.
+
+## Una entrega por corrida
+
+Recibes **una** entrega del plan, el contrato entre capas y los traspasos de las
+entregas anteriores. Haz solo esa entrega. Si resulta más grande de lo que dice
+el plan (más archivos de los listados), cierra lo que quede coherente con la
+suite en verde y devuelve el resto como pendiente: el orquestador lanza otro
+subagente con el contexto limpio, que sale más barato que seguir arrastrando el
+tuyo.
 
 ## Antes de escribir
 
@@ -39,3 +49,8 @@ ventanas de tiempo, conflictos— son parte de la fase, no un extra.
 
 Archivos tocados, tests añadidos, la salida resumida de `:backend:test` (cuántos
 pasaron), y cualquier desviación del plan con su porqué. No hagas commit.
+
+Cierra con un **traspaso** de pocas líneas para la entrega siguiente: lo que
+creaste y otra capa va a consumir (tablas y columnas, endpoints con su DTO,
+excepciones nuevas y su código HTTP) y lo que quedó pendiente. Quien venga
+después lo usa en vez de volver a buscarlo en el código.

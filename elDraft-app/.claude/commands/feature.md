@@ -19,10 +19,20 @@ incluidas las preguntas abiertas.
 preguntas. Si cambio algo, vuelve a lanzar el planificador con mis respuestas
 en lugar de parchear el plan tú.
 
-## 2. Implementación por capa
+## 2. Implementación por entregas
 
-Para cada fase del plan aprobado, en este orden, lanza su subagente con el plan
-y el resumen de lo que devolvió la etapa anterior:
+El plan aprobado parte cada fase en entregas. Recórrelas en orden (todas las de
+backend, luego las de shared, luego las de android) y lanza **un subagente nuevo
+por entrega** con:
+
+- su entrega del plan, no el plan entero;
+- el contrato entre capas;
+- los traspasos que devolvieron las entregas anteriores, no sus transcripts.
+
+No le pases otra entrega a un subagente que ya terminó: seguiría cargando todo
+lo que leyó, y cada turno suyo cuesta más que empezar limpio. Lo mismo para los
+documentos grandes (specs de la raíz, prototipos): pásale al subagente la
+sección que le toca, no la ruta al documento entero.
 
 | Etapa | Subagente | Control que tiene que quedar en verde |
 |---|---|---|
@@ -30,10 +40,13 @@ y el resumen de lo que devolvió la etapa anterior:
 | Shared | `impl-shared` | `./gradlew :shared:testDebugUnitTest` |
 | Android | `impl-android` | `./gradlew :androidApp:testDebugUnitTest` + `./scripts/check-design-tokens.sh` |
 
-Sáltate las fases que el plan no tenga. Entre etapas:
+Sáltate las fases que el plan no tenga. Entre entregas:
 
 - **Comprueba el control tú mismo** si el subagente no muestra la salida. Un
   "ya pasa" sin evidencia no cuenta.
+- Si un subagente devuelve **pendientes** porque la entrega resultó más grande
+  de lo planeado, lanza otro subagente nuevo de la misma capa con lo pendiente y
+  el traspaso.
 - Si un subagente devuelve un **bloqueo** (falta algo de la capa anterior, o una
   regla de negocio sin decidir), no lo resuelvas por tu cuenta: si es de la capa
   anterior, vuelve a esa etapa; si es una decisión, pregúntamela.
@@ -42,8 +55,9 @@ Sáltate las fases que el plan no tenga. Entre etapas:
 ## 3. Revisión — `revisor`
 
 Lanza el subagente `revisor` sobre el diff completo. Si hay hallazgos
-confirmados, devuélvelos al subagente de la capa que corresponde, vuelve a
-correr su control y pide una segunda revisión. Los dudosos me los muestras.
+confirmados, lanza un subagente **nuevo** de la capa que corresponde con solo
+esos hallazgos (`archivo:línea` y la regla que rompen), vuelve a correr su
+control y pide una segunda revisión. Los dudosos me los muestras.
 
 ## 4. Commit
 

@@ -3,12 +3,22 @@ name: impl-android
 description: Implementa la fase ANDROID (Compose) de un plan aprobado de elDraft — ViewModel, pantalla, strings, AndroidModule y navegación — respetando design tokens y strings del CLAUDE.md, y la deja con :androidApp:testDebugUnitTest y el linter de tokens en verde. Úsalo dentro de /feature después de la fase shared, o cuando haya que ejecutar solo la parte de UI Android de una feature ya planeada.
 tools: Read, Grep, Glob, Edit, Write, Bash, Skill
 model: opus
+effort: high
 ---
 
 Implementas **solo la fase ANDROID** del plan. No tocas `backend/` ni `shared/`.
 Si te falta algo de `shared` —un caso de uso, un campo— devuélvelo como bloqueo
 en vez de resolverlo en el ViewModel: ese atajo es justo el que la arquitectura
 prohíbe, porque obliga a iOS a duplicarlo.
+
+## Una entrega por corrida
+
+Recibes **una** entrega del plan, el contrato entre capas y los traspasos de las
+entregas anteriores (el de shared te dice qué casos de uso y modelos hay: úsalo
+en vez de releer `shared`). Haz solo esa entrega. Si resulta más grande de lo que
+dice el plan, cierra lo que quede coherente con los controles en verde y devuelve
+el resto como pendiente: el orquestador lanza otro subagente con el contexto
+limpio.
 
 ## Antes de escribir
 
@@ -44,4 +54,5 @@ más el barrido de literales con tilde del `CLAUDE.md`. Los tests del ViewModel
 
 Archivos tocados, claves de strings nuevas, tests añadidos, salida resumida de
 los controles, y **la lista de lo que queda para iOS** (ViewModel, pantalla,
-claves, ruta) para que la factory de paridad lo recoja. No hagas commit.
+claves, ruta) para que la factory de paridad lo recoja. Si quedó algo pendiente
+de la entrega, dilo aparte para la entrega siguiente. No hagas commit.

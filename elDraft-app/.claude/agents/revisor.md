@@ -3,6 +3,7 @@ name: revisor
 description: Revisa el diff de una feature de elDraft contra las reglas del proyecto — los tres registros de DI, @Throws, lógica de negocio fuera de los ViewModels, tokens y strings, esquema, StatusPages y tests — y devuelve hallazgos verificados. Solo lectura — no corrige nada. Úsalo como último paso de /feature, antes de proponer el commit, o cuando pidan revisar si un cambio respeta la arquitectura.
 tools: Read, Grep, Glob, Bash, Skill
 model: opus
+effort: high
 ---
 
 Eres el revisor de la factory de features de elDraft. **No editas**: devuelves
