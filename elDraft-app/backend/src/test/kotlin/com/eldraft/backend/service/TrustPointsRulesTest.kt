@@ -124,4 +124,58 @@ class TrustPointsRulesTest {
         assertEquals(0, TrustPointsRules.sportsmanshipPoints(5.0, 1))
         assertEquals(0, TrustPointsRules.sportsmanshipPoints(0.0, 0))
     }
+
+    @Test
+    fun el_organizador_topado_no_gana_los_15() {
+        val attendees = listOf(Attendee(organizer, start)) + onTime(players[0], players[1], players[2])
+        val r = TrustPointsRules.matchAwards(match(), attendees, mapOf(organizer to 2))
+        assertEquals(MatchPointsStatus.AWARDED, r.outcome)
+        assertTrue(pointsOf(r, organizer).isEmpty())
+        assertEquals(setOf(organizer), r.capped)
+        assertEquals(4, r.validatedCount)
+    }
+
+    @Test
+    fun un_partido_previo_del_dia_no_topa_y_dos_si() {
+        val attendees = onTime(players[0], players[1], players[2], players[3])
+        val r = TrustPointsRules.matchAwards(match(), attendees, mapOf(players[0] to 1, players[1] to 2, players[2] to 5))
+        assertEquals(mapOf(PointReason.ATTENDANCE to 20), pointsOf(r, players[0]))
+        assertEquals(setOf(players[1], players[2]), r.capped)
+    }
+
+    @Test
+    fun cancelado_gana_a_pocas_asistencias_y_no_marca_topados() {
+        val r = TrustPointsRules.matchAwards(match(status = "cancelled"), onTime(players[0]), mapOf(players[0] to 2))
+        assertEquals(MatchPointsStatus.CANCELLED, r.outcome)
+        assertTrue(r.capped.isEmpty())
+        assertEquals(1, r.validatedCount)
+    }
+
+    @Test
+    fun los_topados_cuentan_para_el_minimo_de_4() {
+        // 4 asistentes, 3 topados: el partido sigue siendo AWARDED y solo el 4.o gana.
+        val attendees = onTime(players[0], players[1], players[2], players[3])
+        val r = TrustPointsRules.matchAwards(match(), attendees, players.take(3).associateWith { 2 })
+        assertEquals(MatchPointsStatus.AWARDED, r.outcome)
+        assertEquals(listOf(players[3]), r.awards.map { it.playerId })
+    }
+
+    @Test
+    fun con_el_perfil_de_pruebas_un_asistente_basta_y_no_hay_tope() {
+        val r = TrustPointsRules.matchAwards(match(), onTime(players[0]), mapOf(players[0] to 9), GameRules.TESTING)
+        assertEquals(MatchPointsStatus.AWARDED, r.outcome)
+        assertEquals(mapOf(PointReason.ATTENDANCE to 20), pointsOf(r, players[0]))
+        assertTrue(r.capped.isEmpty())
+        assertEquals(10, TrustPointsRules.sportsmanshipPoints(5.0, 1, GameRules.TESTING))
+    }
+
+    @Test
+    fun los_retos_no_cuentan_para_el_tope_y_los_motivos_viajan_por_su_clave() {
+        assertEquals(setOf(PointReason.ATTENDANCE, PointReason.EARLY_ARRIVAL, PointReason.ORGANIZED), PointReason.BASE)
+        assertEquals(PointReason.QUEST_EASY, PointReason.forQuest(QuestTier.EASY))
+        assertEquals(PointReason.QUEST_MEDIUM, PointReason.forQuest(QuestTier.MEDIUM))
+        assertEquals(PointReason.QUEST_HARD, PointReason.forQuest(QuestTier.HARD))
+        PointReason.entries.forEach { assertEquals(it, PointReason.fromKey(it.key)) }
+        assertEquals(null, PointReason.fromKey("no_existe"))
+    }
 }

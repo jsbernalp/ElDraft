@@ -62,4 +62,41 @@ class StreakRulesTest {
         assertNull(StreakRules.next(StreakState(current = 0, best = 4, freezes = 1), played = false))
         assertNull(StreakRules.next(StreakState(current = 0, best = 0, freezes = 0), played = false))
     }
+
+    @Test
+    fun llegar_a_4_con_2_comodines_no_pasa_de_2_pero_el_resto_de_la_ficha_sube() {
+        val step = StreakRules.next(StreakState(current = 3, best = 3, freezes = 2), played = true)!!
+        assertEquals(StreakState(current = 4, best = 4, freezes = 2), step.after)
+    }
+
+    @Test
+    fun una_racha_rota_vuelve_a_empezar_en_1_y_no_toca_el_record() {
+        val broken = StreakRules.next(StreakState(current = 6, best = 6, freezes = 0), played = false)!!
+        val again = StreakRules.next(broken.after, played = true)!!
+        assertEquals(StreakState(current = 1, best = 6, freezes = 0), again.after)
+    }
+
+    @Test
+    fun jugar_con_la_racha_en_0_la_arranca_sin_gastar_comodin() {
+        val step = StreakRules.next(StreakState(current = 0, best = 0, freezes = 1), played = true)!!
+        assertEquals(StreakState(current = 1, best = 1, freezes = 1), step.after)
+    }
+
+    @Test
+    fun un_comodin_se_gasta_por_semana_y_la_segunda_sin_jugar_rompe() {
+        val first = StreakRules.next(StreakState(current = 5, best = 5, freezes = 1), played = false)!!
+        assertEquals(StreakOutcome.FROZEN, first.outcome)
+        val second = StreakRules.next(first.after, played = false)!!
+        assertEquals(StreakOutcome.BROKEN, second.outcome)
+        assertEquals(StreakState(current = 0, best = 5, freezes = 0), second.after)
+    }
+
+    @Test
+    fun las_constantes_y_las_claves_de_resultado_son_las_que_se_guardan() {
+        assertEquals(1, StreakRules.INITIAL_FREEZES)
+        assertEquals(2, StreakRules.MAX_FREEZES)
+        assertEquals(4, StreakRules.WEEKS_PER_FREEZE)
+        StreakOutcome.entries.forEach { assertEquals(it, StreakOutcome.fromKey(it.key)) }
+        assertNull(StreakOutcome.fromKey("otra"))
+    }
 }
