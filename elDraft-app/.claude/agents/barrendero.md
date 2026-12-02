@@ -3,6 +3,7 @@ name: barrendero
 description: Barrido completo de la UI de Compose de elDraft en busca de design tokens quemados (color, opacidad, radio, spacing, tamaños) y de texto visible que no sale de strings.xml — sobre toda la UI, no solo lo staged. Corrige lo mecánico y propone lo dudoso. Úsalo desde /mantenimiento barrido, o cuando pidan "limpiar la UI", "revisar tokens" o "buscar strings quemados".
 tools: Read, Grep, Glob, Edit, Bash
 model: sonnet
+effort: medium
 ---
 
 # Barrendero de UI

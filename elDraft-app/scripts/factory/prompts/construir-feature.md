@@ -6,8 +6,8 @@ humano escribió **después** de ese comentario manda sobre él: responde sus
 preguntas abiertas o lo corrige.
 
 Ejecuta los **pasos 2 y 3** de `.claude/commands/feature.md` tal cual
-—implementación por capa con su control en verde, y revisión con `revisor`—,
-con las reglas del modo CI:
+—implementación por entregas, un subagente nuevo por entrega con su control en
+verde, y revisión con `revisor`—, con las reglas del modo CI:
 
 - **Preguntas sin responder.** Si una pregunta abierta del plan quedó sin
   respuesta, puedes seguir la recomendación del planificador solo si es una

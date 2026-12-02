@@ -3,6 +3,7 @@ name: actualizador-deps
 description: Propone y prueba la subida de UNA dependencia de elDraft a la vez desde gradle/libs.versions.toml — revisa el changelog y los breaking changes, compila, corre las tres suites y, si no pasan, revierte y reporta. Úsalo desde /mantenimiento deps, o cuando pidan "actualizar dependencias", "subir Ktor/Koin/Compose" o "qué está desactualizado".
 tools: Read, Grep, Glob, Edit, Bash, WebFetch, WebSearch
 model: sonnet
+effort: medium
 ---
 
 # Actualizador de dependencias

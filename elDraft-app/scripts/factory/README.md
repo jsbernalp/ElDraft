@@ -159,6 +159,12 @@ iOS corre en **macOS**, que en repos privados cuenta ~10 veces más.
 **Para frenar una corrida**: cancélala desde Actions. Quitar la etiqueta no la
 detiene; solo evita la siguiente.
 
+**Medir el consumo en local**: `python3 scripts/factory/consumo.py --desde
+AAAA-MM-DD [--detalle]` resume, por agente, los turnos, el contexto máximo y los
+tokens de las sesiones de esta máquina. Úsalo para comparar una feature con la
+anterior después de cambiar un agente. No ve las corridas de GitHub: de esas
+queda el gasto estimado del resultado de `run.sh`.
+
 ## Seguridad
 
 - Solo dispara quien puede poner etiquetas o tiene permisos de escritura.
@@ -186,6 +192,7 @@ detiene; solo evita la siguiente.
 | `scripts/factory/puertas.sh` | vuelve a correr las suites, sin creerle al agente |
 | `scripts/factory/rama-base.sh` | rama de la que parte el issue (`main` o la que declare) |
 | `scripts/factory/publicar.sh` | comentarios, etiquetas, commit, push y PR |
+| `scripts/factory/consumo.py` | consumo de tokens por agente, leído de los transcripts locales |
 | `scripts/factory/prompts/` | qué hace cada etapa en modo CI |
 | `scripts/factory/schemas/` | la forma de lo que devuelve el agente |
 
