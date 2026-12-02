@@ -2,7 +2,7 @@
 name: impl-android
 description: Implementa la fase ANDROID (Compose) de un plan aprobado de elDraft — ViewModel, pantalla, strings, AndroidModule y navegación — respetando design tokens y strings del CLAUDE.md, y la deja con :androidApp:testDebugUnitTest y el linter de tokens en verde. Úsalo dentro de /feature después de la fase shared, o cuando haya que ejecutar solo la parte de UI Android de una feature ya planeada.
 tools: Read, Grep, Glob, Edit, Write, Bash, Skill
-model: opus
+model: sonnet
 effort: high
 ---
 
