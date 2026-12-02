@@ -47,6 +47,7 @@ class ConvocatoryService(
     private val broadcaster: PinBroadcaster = NoopPinBroadcaster,
     private val teamPriority: TeamPriorityHooks = NoTeamPriorityHooks,
     private val rules: GameRules = GameRules.PRODUCTION,
+    private val cards: CardHooks = NoCardHooks,
 ) {
     private val log = LoggerFactory.getLogger(ConvocatoryService::class.java)
 
@@ -185,6 +186,8 @@ class ConvocatoryService(
             } catch (e: Exception) {
                 log.warn("No se pudo registrar penalización al organizador $callerId: ${e.message}")
             }
+            // Amarilla con la misma regla que la penalización. El hook no lanza.
+            cards.onLateCancel(callerId, convocatoryId)
         }
 
         // Cancelar la convocatoria en BD

@@ -30,6 +30,7 @@ import com.eldraft.android.ui.theme.ElDraftTheme
 import com.eldraft.data.models.PlayerProfile
 import com.eldraft.domain.profile.CromoTier
 import com.eldraft.domain.season.BadgeKey
+import com.eldraft.domain.season.CardTally
 
 /**
  * Carta visual del Cromo de un jugador (ficha técnica + reputación), con estilo
@@ -110,6 +111,12 @@ fun CromoContent(
                         Spacer(Modifier.height(ElDraftTheme.spacing.lg2))
                         BadgeStrip(badges, onOpenBadges)
                     }
+
+                    val cards = remember(profile.cards) { CardTally.of(profile.cards) }
+                    if (!cards.isEmpty) {
+                        Spacer(Modifier.height(ElDraftTheme.spacing.lg2))
+                        CardsStrip(cards)
+                    }
                 }
             }
         }
@@ -168,6 +175,23 @@ private fun BadgeStrip(badges: List<BadgeKey>, onClick: (() -> Unit)?) {
         ) {
             badges.forEach { BadgeMedallion(it, earned = true, size = ElDraftTheme.size.badgeSm) }
         }
+    }
+}
+
+/**
+ * Tarjetas activas del jugador: rótulo y conteo por color. Sin motivo ni partido
+ * (eso solo lo ve el dueño en su Disciplina).
+ */
+@Composable
+private fun CardsStrip(tally: CardTally) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            stringResource(R.string.cromo_cards_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary),
+        )
+        Spacer(Modifier.height(ElDraftTheme.spacing.sm))
+        CardTallyRow(tally)
     }
 }
 
@@ -337,7 +361,7 @@ private fun ScoreBar(icon: ImageVector, label: String, score: Double) {
             modifier = Modifier
                 .fillMaxWidth()
                 // Grosor de la barra de puntaje del cromo (one-off).
-                .height(7.dp)
+                .height(ElDraftTheme.size.progressBar)
                 .clip(ElDraftTheme.shape.pill),
             color = MaterialTheme.colorScheme.primary,
             trackColor = MaterialTheme.colorScheme.surfaceVariant,

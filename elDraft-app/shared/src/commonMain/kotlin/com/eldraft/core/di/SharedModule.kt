@@ -89,6 +89,7 @@ import com.eldraft.domain.usecase.season.GetBadgesUseCase
 import com.eldraft.domain.usecase.season.GetMatchCelebrationUseCase
 import com.eldraft.domain.usecase.season.GetSeasonUseCase
 import com.eldraft.domain.usecase.season.MarkBadgesSeenUseCase
+import com.eldraft.domain.usecase.season.MarkCardsSeenUseCase
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
@@ -179,6 +180,7 @@ val sharedModule = module {
     factoryOf(::GetSeasonUseCase)
     factoryOf(::GetBadgesUseCase)
     factoryOf(::MarkBadgesSeenUseCase)
+    factoryOf(::MarkCardsSeenUseCase)
     factoryOf(::GetMatchCelebrationUseCase)
 
     // Reglas de tiempo del backend (perfil de producción o de pruebas). El estado

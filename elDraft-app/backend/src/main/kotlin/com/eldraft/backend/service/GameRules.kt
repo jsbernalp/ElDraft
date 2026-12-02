@@ -90,6 +90,10 @@ data class GameRules(
     val earlyBirdBefore: LocalTime?,
     /** Las metas de insignias mayores que esto bajan a esto; null = las de producción. */
     val badgeGoalCap: Int?,
+    /** Partidos verificados que limpian una tarjeta amarilla. */
+    val yellowCardClearMatches: Int,
+    /** Partidos verificados que limpian una tarjeta roja. */
+    val redCardClearMatches: Int,
 ) {
 
     val isTesting: Boolean get() = profile == RulesProfile.TESTING
@@ -163,6 +167,7 @@ data class GameRules(
         "Ciclo de gamificación: cada ${schedulerTickSeconds?.let { "$it s" } ?: "lo configurado"}",
         "Insignias: Madrugador ${earlyBirdBefore?.let { "antes de las $it" } ?: "a cualquier hora"}, metas " +
             BadgeKey.entries.joinToString("/") { badgeGoal(it).toString() },
+        "Tarjetas: la amarilla se limpia con $yellowCardClearMatches partido(s), la roja con $redCardClearMatches",
     )
 
     companion object {
@@ -192,6 +197,8 @@ data class GameRules(
             schedulerTickSeconds = null,
             earlyBirdBefore = LocalTime.of(8, 0),
             badgeGoalCap = null,
+            yellowCardClearMatches = 2,
+            redCardClearMatches = 4,
         )
 
         /**
@@ -223,6 +230,8 @@ data class GameRules(
             schedulerTickSeconds = 10,
             earlyBirdBefore = null,
             badgeGoalCap = 2,
+            yellowCardClearMatches = 1,
+            redCardClearMatches = 2,
         )
 
         fun of(profile: RulesProfile): GameRules = when (profile) {

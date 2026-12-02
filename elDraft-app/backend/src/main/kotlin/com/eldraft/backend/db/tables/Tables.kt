@@ -291,6 +291,30 @@ object PlayerBadgesTable : UUIDTable("player_badges") {
 }
 
 /**
+ * Tarjetas (capa 3c). `reason`: late_cancel | late_withdraw (amarillas),
+ * no_show | organizer_no_show (rojas). Índice único jugador+partido+motivo: el
+ * mismo origen da una sola tarjeta (se emite con insertIgnore). `convocatory_id`
+ * es uuid suelto sin FK. `counts_from`: desde cuándo cuentan los partidos que la
+ * limpian (la limpieza no se guarda, se calcula al leer). `revoked_at` no null =
+ * anulada (se quitó la marca o hubo consenso de que el organizador no llegó);
+ * si se vuelve a marcar se restaura la misma fila. `seen_at` null = la app
+ * todavía no la mostró.
+ */
+object PlayerCardsTable : UUIDTable("player_cards") {
+    val playerId = reference("player_id", UsersTable)
+    val reason = varchar("reason", 20)
+    val convocatoryId = uuid("convocatory_id")
+    val issuedAt = datetime("issued_at")
+    val countsFrom = datetime("counts_from")
+    val revokedAt = datetime("revoked_at").nullable()
+    val seenAt = datetime("seen_at").nullable()
+
+    init {
+        uniqueIndex(playerId, convocatoryId, reason)
+    }
+}
+
+/**
  * Retos de la semana (capa 3b): uno por nivel (`slot` easy | medium | hard).
  * Se guardan la primera vez que un partido evalúa retos esa semana; mientras
  * tanto GET /me/season muestra la asignación calculada. Índice único

@@ -186,10 +186,14 @@ internal fun inertMatchLifecycle() = MatchLifecycle(
     ratings = object : RatingRepository() {
         override fun attended(convocatoryId: UUID, userId: UUID) = false
     },
-    declarations = object : AttendanceDeclarationRepository() {
-        override fun approvedPlayers(convocatoryId: UUID) = emptyList<PlayerAttendanceRow>()
-    },
-    noShow = object : NoShowRepository() {
-        override fun context(convocatoryId: UUID): NoShowContext? = null
-    },
+    declarations = inertDeclarations(),
+    noShow = inertNoShow(),
 )
+
+internal fun inertDeclarations() = object : AttendanceDeclarationRepository() {
+    override fun approvedPlayers(convocatoryId: UUID) = emptyList<PlayerAttendanceRow>()
+}
+
+internal fun inertNoShow() = object : NoShowRepository() {
+    override fun context(convocatoryId: UUID): NoShowContext? = null
+}

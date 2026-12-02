@@ -289,7 +289,7 @@ private fun BadgeDetail(badge: BadgeView, onClose: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     // Grosor de la barra de avance (igual a la del Cromo).
-                    .height(7.dp)
+                    .height(ElDraftTheme.size.progressBar)
                     .clip(ElDraftTheme.shape.pill),
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,

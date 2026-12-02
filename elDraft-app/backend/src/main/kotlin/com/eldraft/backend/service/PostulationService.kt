@@ -49,6 +49,7 @@ class PostulationService(
     private val lifecycle: MatchLifecycle,
     private val teamPriority: TeamPriorityHooks = NoTeamPriorityHooks,
     private val rules: GameRules = GameRules.PRODUCTION,
+    private val cards: CardHooks = NoCardHooks,
 ) {
     private val creator = PostulationCreator(postulations, convocatories, users, fcm, rules)
     private val decider = PostulationDecider(postulations, convocatories, users, fcm, teamPriority, rules)
@@ -156,6 +157,8 @@ class PostulationService(
                 } catch (e: Exception) {
                     // best-effort
                 }
+                // Amarilla con la misma regla que la penalización. El hook no lanza.
+                cards.onLateWithdraw(callerId, postulation.convocatoryId)
             }
         }
 

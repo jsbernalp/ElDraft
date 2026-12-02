@@ -95,7 +95,7 @@ fun QuestRow(quest: QuestView, modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .weight(1f)
                         // Grosor de la barra de avance del reto (igual a la del Cromo).
-                        .height(7.dp)
+                        .height(ElDraftTheme.size.progressBar)
                         .clip(ElDraftTheme.shape.pill),
                     color = tint,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,

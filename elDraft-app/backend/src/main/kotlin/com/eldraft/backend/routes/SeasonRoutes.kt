@@ -2,6 +2,9 @@ package com.eldraft.backend.routes
 
 import com.eldraft.backend.plugins.currentUserId
 import com.eldraft.backend.repository.PointLineRecord
+import com.eldraft.backend.service.CardService
+import com.eldraft.backend.service.CardStanding
+import com.eldraft.backend.service.DisciplineView
 import com.eldraft.backend.service.MatchBadgesView
 import com.eldraft.backend.service.MatchPointsView
 import com.eldraft.backend.service.QuestView
@@ -11,6 +14,7 @@ import com.eldraft.backend.service.SeasonView
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.auth.*
+import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.serialization.Serializable
@@ -97,7 +101,38 @@ data class SeasonDto(
     val badgesEarned: Int,
     val badgesTotal: Int,
     val unseenBadges: List<String>,
+    /** Capa 3c. Null si la consulta de tarjetas falló (el cliente no muestra la sección). */
+    val discipline: DisciplineDto? = null,
 )
+
+/** Tarjetas activas (sin limpiar ni revocar) de quien llama, la más antigua primero. */
+@Serializable
+data class DisciplineDto(val cards: List<CardDto>)
+
+/**
+ * Una tarjeta activa (capa 3c). `color`: yellow | red; `reason`: late_cancel |
+ * late_withdraw | no_show | organizer_no_show. `format` y `matchScheduledAt`
+ * (hora local sin zona con segundos) son del partido que la originó, null si ya
+ * no existe. `progress` de `goal`: partidos verificados que llevan para
+ * limpiarla. `seen`: la app ya la mostró.
+ */
+@Serializable
+data class CardDto(
+    val id: String,
+    val color: String,
+    val reason: String,
+    val convocatoryId: String,
+    val format: String? = null,
+    val matchScheduledAt: String? = null,
+    val issuedAt: String,
+    val progress: Int,
+    val goal: Int,
+    val seen: Boolean,
+)
+
+/** POST /me/cards/seen. Ids mal formados o de otro jugador se ignoran; la lista puede ir vacía. */
+@Serializable
+data class MarkCardsSeenRequest(val ids: List<String> = emptyList())
 
 @Serializable
 data class MatchPointLineDto(val reason: String, val points: Int)
@@ -128,12 +163,21 @@ data class MatchBadgesDto(
 
 fun Route.seasonRoutes() {
     val service = application.get<SeasonService>()
+    val cards = application.get<CardService>()
 
     authenticate("firebase-auth") {
         // "Tu temporada": puntos, racha y franja de semanas de quien llama.
         get("/me/season") {
             val userId = call.currentUserId()
             call.respond(HttpStatusCode.OK, service.season(userId).toDto())
+        }
+
+        // La app ya mostró estas tarjetas: no vuelve a presentarlas como nuevas.
+        post("/me/cards/seen") {
+            val userId = call.currentUserId()
+            val body = call.receive<MarkCardsSeenRequest>()
+            cards.markSeen(userId, body.ids)
+            call.respond(HttpStatusCode.NoContent)
         }
     }
 }
@@ -156,6 +200,22 @@ private fun SeasonView.toDto() = SeasonDto(
     badgesEarned = badges.earned,
     badgesTotal = badges.total,
     unseenBadges = badges.unseen.map { it.key },
+    discipline = discipline?.toDto(),
+)
+
+private fun DisciplineView.toDto() = DisciplineDto(cards = cards.map { it.toDto() })
+
+private fun CardStanding.toDto() = CardDto(
+    id = card.id.toString(),
+    color = card.reason.color.key,
+    reason = card.reason.key,
+    convocatoryId = card.convocatoryId.toString(),
+    format = card.matchFormat,
+    matchScheduledAt = card.matchScheduledAt?.truncatedTo(ChronoUnit.SECONDS)?.format(DATE_TIME),
+    issuedAt = card.issuedAt.truncatedTo(ChronoUnit.SECONDS).format(DATE_TIME),
+    progress = progress,
+    goal = goal,
+    seen = card.seenAt != null,
 )
 
 /** Compartido con las herramientas del perfil de pruebas (DevRoutes). */

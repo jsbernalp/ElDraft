@@ -30,6 +30,7 @@ class AttendanceDeclarationService(
     private val repository: AttendanceDeclarationRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
     private val rules: GameRules = GameRules.PRODUCTION,
+    private val cards: CardHooks = NoCardHooks,
 ) {
     /** Lista de aprobados con su estado, para pintar la pantalla (solo organizador). */
     fun attendanceList(convocatoryId: UUID, requesterId: UUID): List<PlayerAttendanceRow> {
@@ -85,6 +86,9 @@ class AttendanceDeclarationService(
             repository.recomputeAttendance(pid)
             repository.recomputeResponsibility(pid)
         }
+        // Rojas: el conjunto completo (aunque sea vacío) para que se revoquen las
+        // de quien dejó de estar marcado. El hook no lanza.
+        cards.onAbsencesDeclared(convocatoryId, ctx.scheduledAt, absentPlayerIds)
 
         // Declarar (aunque la lista sea vacía) confirma que el organizador estuvo:
         // bloquea reportes de "no llegó" en su contra.

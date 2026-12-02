@@ -76,7 +76,8 @@ class NoShowServiceTest {
         // Por defecto el organizador NO tiene asistencia registrada: es el caso
         // que ejercitan casi todos los tests (si estuvo, no hay nada que reportar).
         lifecycle: MatchLifecycle = inertMatchLifecycle(),
-    ) = NoShowService(repo, decl, lifecycle, clockAt(at))
+        cards: CardHooks = NoCardHooks,
+    ) = NoShowService(repo, decl, lifecycle, clockAt(at), cards = cards)
 
     /** MatchLifecycle que da por asistidos a los usuarios indicados. */
     private fun lifecycleWithAttendees(vararg attendees: UUID) = MatchLifecycle(
@@ -211,6 +212,39 @@ class NoShowServiceTest {
         // Al marcar al organizador como ausente, se revierten las marcas que él
         // hubiera puesto sobre los convocados (no estuvo en el partido).
         assertTrue(decl.cleared)
+    }
+
+    // --- Tarjetas (capa 3c): roja al organizador ---
+
+    @Test
+    fun consenso_avisa_una_sola_roja_al_organizador_tras_revertir_las_ausencias() {
+        // 4 aprobados: el 3.er voto da consenso (>2); el 4.º llega después.
+        val voters = List(4) { UUID.randomUUID() }
+        val r = repo(voters.toSet())
+        val decl = FakeDeclarationRepo()
+        val recording = RecordingCardHooks()
+        var clearedWhenCarded: Boolean? = null
+        val cards = object : CardHooks by recording {
+            override fun onOrganizerNoShow(convocatoryId: UUID, organizerId: UUID, scheduledAt: LocalDateTime) {
+                clearedWhenCarded = decl.cleared
+                recording.onOrganizerNoShow(convocatoryId, organizerId, scheduledAt)
+            }
+        }
+        val svc = service(r, withinWindow, decl, cards = cards)
+
+        svc.report(convocatoryId, voters[0])
+        svc.report(convocatoryId, voters[1])
+        assertEquals(emptyList(), recording.noShows, "Sin consenso no hay roja")
+
+        assertTrue(svc.report(convocatoryId, voters[2]).consensusReached)
+        // Un voto posterior al consenso no vuelve a emitirla.
+        svc.report(convocatoryId, voters[3])
+
+        assertEquals(
+            listOf(RecordingCardHooks.NoShowCall(convocatoryId, organizerId, scheduledAt)),
+            recording.noShows,
+        )
+        assertEquals(true, clearedWhenCarded, "La roja va después de revertir las ausencias declaradas")
     }
 
     // --- status ---

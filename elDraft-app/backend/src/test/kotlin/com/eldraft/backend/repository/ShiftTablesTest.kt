@@ -2,6 +2,7 @@ package com.eldraft.backend.repository
 
 import com.eldraft.backend.db.tables.ConvocatoriesTable
 import com.eldraft.backend.db.tables.GamificationMetaTable
+import com.eldraft.backend.db.tables.PlayerCardsTable
 import com.eldraft.backend.db.tables.TrustPointsTable
 import com.eldraft.backend.db.tables.WeeklyClosuresTable
 import com.eldraft.backend.plugins.ALL_TABLES
@@ -46,6 +47,17 @@ class ShiftTablesTest {
         )
         assertEquals(setOf("match_date", "week_start", "awarded_at"), WeekShift.dateColumns(TrustPointsTable).map { it.name }.toSet())
         assertEquals(setOf("week_start", "started_at", "closed_at"), WeekShift.dateColumns(WeeklyClosuresTable).map { it.name }.toSet())
+    }
+
+    @Test
+    fun las_tarjetas_se_mueven_con_todas_sus_fechas() {
+        // counts_from se mueve con los partidos: si no, "pasar semana" limpiaría
+        // o dejaría sin limpiar tarjetas que no tocaba.
+        assertTrue(PlayerCardsTable in WeekShift.SHIFTED)
+        assertEquals(
+            setOf("issued_at", "counts_from", "revoked_at", "seen_at"),
+            WeekShift.dateColumns(PlayerCardsTable).map { it.name }.toSet(),
+        )
     }
 
     @Test

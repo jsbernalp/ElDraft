@@ -68,6 +68,9 @@ class GameRulesTest {
         // 23. Metas de insignias.
         assertEquals(null, p.badgeGoalCap)
         assertEquals(listOf(1, 1, 5, 10, 5, 10, 10, 10, 3), BadgeKey.entries.map { p.badgeGoal(it) })
+        // 24-25. Tarjetas: la amarilla se limpia con 2 partidos, la roja con 4.
+        assertEquals(2, p.yellowCardClearMatches)
+        assertEquals(4, p.redCardClearMatches)
     }
 
     @Test
@@ -99,6 +102,8 @@ class GameRulesTest {
         assertEquals(10L, t.schedulerTickSeconds)
         assertEquals(null, t.earlyBirdBefore)
         assertEquals(listOf(1, 1, 2, 2, 2, 2, 2, 2, 2), BadgeKey.entries.map { t.badgeGoal(it) })
+        assertEquals(1, t.yellowCardClearMatches)
+        assertEquals(2, t.redCardClearMatches)
     }
 
     @Test
@@ -126,6 +131,10 @@ class GameRulesTest {
             BadgeKey.entries.forEach { assertTrue(r.badgeGoal(it) in 1..p.badgeGoal(it), "$name ${it.key}") }
             assertEquals(1, r.badgeGoal(BadgeKey.DEBUT), name)
             assertEquals(1, r.badgeGoal(BadgeKey.SALVAVIDAS), name)
+            // Tarjetas: nunca más que en producción, y la roja cuesta más que la amarilla.
+            assertTrue(r.yellowCardClearMatches in 1..p.yellowCardClearMatches, name)
+            assertTrue(r.redCardClearMatches in 1..p.redCardClearMatches, name)
+            assertTrue(r.yellowCardClearMatches < r.redCardClearMatches, name)
         }
     }
 

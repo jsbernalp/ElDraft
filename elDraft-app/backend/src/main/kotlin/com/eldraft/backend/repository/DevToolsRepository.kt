@@ -6,6 +6,7 @@ import com.eldraft.backend.db.tables.GamificationMetaTable
 import com.eldraft.backend.db.tables.GamificationPushesTable
 import com.eldraft.backend.db.tables.OrganizerNoShowReportsTable
 import com.eldraft.backend.db.tables.PlayerBadgesTable
+import com.eldraft.backend.db.tables.PlayerCardsTable
 import com.eldraft.backend.db.tables.PlayerNoShowMarksTable
 import com.eldraft.backend.db.tables.PlayerProfilesTable
 import com.eldraft.backend.db.tables.PostulationsTable
@@ -44,8 +45,9 @@ object WeekShift {
      * Se mueven N×7 días hacia el pasado, todas sus columnas de fecha: los
      * partidos y todo lo que marca su ciclo (postulaciones, escaneos, notas,
      * no-shows, invitaciones del equipo) y toda la gamificación (puntos, racha,
-     * cierres, avisos, insignias, retos). Lo marcado se mueve junto con lo que lo
-     * marca, así que nada se repite ni se pierde.
+     * cierres, avisos, insignias, retos, tarjetas). Lo marcado se mueve junto con
+     * lo que lo marca, así que nada se repite ni se pierde: una tarjeta conserva
+     * su `counts_from` relativo a los partidos que la limpian.
      */
     val SHIFTED: List<Table> = listOf(
         ConvocatoriesTable,
@@ -60,6 +62,7 @@ object WeekShift {
         WeeklyClosuresTable,
         GamificationPushesTable,
         PlayerBadgesTable,
+        PlayerCardsTable,
         WeeklyQuestsTable,
     )
 

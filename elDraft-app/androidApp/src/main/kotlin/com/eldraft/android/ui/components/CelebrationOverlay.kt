@@ -66,6 +66,10 @@ import kotlinx.coroutines.delay
  *   pestañas incluida) y recibir el atrás sin `BackHandler`.
  * - TalkBack anuncia el título y el mensaje al aparecer (región viva).
  * - Con las animaciones del sistema apagadas no hay confeti ni rebote de entrada.
+ * - Con [festive] en false (avisos que no son un premio, como la tarjeta) suena
+ *   solo [openingSound]: sin confeti ni fanfarria.
+ * - [accessory], si viene, se pinta entre la mascota y el título (p. ej. el
+ *   pictograma de la tarjeta).
  */
 @Composable
 fun CelebrationOverlay(
@@ -76,6 +80,8 @@ fun CelebrationOverlay(
     actionLabel: String = stringResource(R.string.celebration_continue),
     onAction: () -> Unit = onDismiss,
     openingSound: Sfx = Sfx.WHISTLE,
+    festive: Boolean = true,
+    accessory: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val animate = remember { systemAnimationsEnabled(context) }
@@ -91,7 +97,7 @@ fun CelebrationOverlay(
             feedback.play(openingSound)
             delay(OPENING_MILLIS)
         }
-        if (!fanfarePlayed) {
+        if (festive && !fanfarePlayed) {
             fanfarePlayed = true
             feedback.play(Sfx.FANFARE)
         }
@@ -114,6 +120,8 @@ fun CelebrationOverlay(
             onAction = onAction,
             onDismiss = onDismiss,
             animate = animate,
+            festive = festive,
+            accessory = accessory,
         )
     }
 }
@@ -127,6 +135,8 @@ private fun CelebrationContent(
     onAction: () -> Unit,
     onDismiss: () -> Unit,
     animate: Boolean,
+    festive: Boolean = true,
+    accessory: (@Composable () -> Unit)? = null,
 ) {
     val closeLabel = stringResource(R.string.celebration_close)
     val scale = remember { Animatable(if (animate) ENTRY_SCALE else 1f) }
@@ -167,6 +177,10 @@ private fun CelebrationContent(
             ) {
                 MascotView(moment = moment, size = ElDraftTheme.size.mascotLg)
                 Spacer(Modifier.height(ElDraftTheme.spacing.lg))
+                if (accessory != null) {
+                    accessory()
+                    Spacer(Modifier.height(ElDraftTheme.spacing.md))
+                }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.semantics(mergeDescendants = true) {
@@ -198,7 +212,7 @@ private fun CelebrationContent(
         }
 
         // Encima de la tarjeta: el Canvas no consume toques, los botones siguen vivos.
-        if (animate) Confetti()
+        if (animate && festive) Confetti()
     }
 }
 

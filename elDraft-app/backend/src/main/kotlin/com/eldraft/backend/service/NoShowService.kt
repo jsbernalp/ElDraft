@@ -42,6 +42,7 @@ class NoShowService(
     private val lifecycle: MatchLifecycle,
     private val clock: Clock = Clock.systemDefaultZone(),
     private val rules: GameRules = GameRules.PRODUCTION,
+    private val cards: CardHooks = NoCardHooks,
 ) {
     /** Registra el voto del solicitante y, si se alcanza consenso, aplica efectos. */
     fun report(convocatoryId: UUID, reporterId: UUID): NoShowStatus {
@@ -91,6 +92,9 @@ class NoShowService(
             // El organizador no estuvo: las ausencias que él hubiera declarado de
             // sus convocados dejan de ser válidas. Se revierten y se recalculan.
             declarations.clearMarksAndRecompute(convocatoryId)
+            // Roja para el organizador; revoca las rojas de las ausencias que
+            // declaró. Solo aquí, en la transición. El hook no lanza.
+            cards.onOrganizerNoShow(convocatoryId, ctx.organizerId, ctx.scheduledAt)
         }
 
         return buildStatus(ctx.scheduledAt, now, tally, alreadyReported = true)

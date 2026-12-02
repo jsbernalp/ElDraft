@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.eldraft.android.R
 import com.eldraft.android.ui.components.BackTopBar
+import com.eldraft.android.ui.components.CardTallyRow
 import com.eldraft.android.ui.components.CelebrationOverlay
 import com.eldraft.android.ui.components.EmptyState
 import com.eldraft.android.ui.components.MetricIcons
@@ -38,6 +39,7 @@ import com.eldraft.android.ui.postulation.ApplicantsViewModel
 import com.eldraft.data.models.Postulation
 import com.eldraft.domain.mascot.MascotMoment
 import com.eldraft.data.models.PostulantSummary
+import com.eldraft.domain.season.CardTally
 import org.koin.androidx.compose.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -238,6 +240,8 @@ private fun StatsRow(player: PostulantSummary) {
         player.sportsmanshipScore?.let { Stat(MetricIcons.Sportsmanship, stringResource(R.string.cromo_metric_sportsmanship), "%.1f".format(it)) }
         player.responsibilityScore?.let { Stat(MetricIcons.Responsibility, stringResource(R.string.cromo_metric_responsibility), "%.1f".format(it)) }
         player.attendancePct?.let { Stat(MetricIcons.Attendance, stringResource(R.string.cromo_tile_attendance), stringResource(R.string.applicants_attendance_value, it.toInt())) }
+        // Tarjetas activas: solo color y cuántas; no pinta nada si no tiene.
+        CardTallyRow(CardTally.of(player.cards), Modifier.align(Alignment.CenterVertically))
     }
 }
 

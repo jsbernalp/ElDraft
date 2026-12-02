@@ -273,7 +273,7 @@
     <string name="organize_header_subtitle">Lo que organizas</string>
     <string name="convocatory_cancelled_snackbar">Convocatoria cancelada</string>
     <string name="cancel_match_title">Cancelar convocatoria</string>
-    <string name="cancel_match_message">¿Por qué cancelás el partido? Tus jugadores serán notificados.</string>
+    <string name="cancel_match_message">¿Por qué cancelas el partido? Tus jugadores serán notificados.\nOjo: si cancelas faltando 20 minutos o menos y ya hay jugadores aprobados, te llevas una tarjeta amarilla.</string>
     <string name="cancel_match_confirm">Confirmar cancelación</string>
     <string name="match_card_fallback_title">Convocatoria</string>
     <string name="match_slots_summary">%1$d cupos · %2$s</string>
@@ -288,7 +288,7 @@
     <string name="play_empty_title">Aún no te has postulado</string>
     <string name="play_empty_message">Busca un cupo en el mapa y postúlate para jugar.</string>
     <string name="withdraw_dialog_title">¿Retirar postulación?</string>
-    <string name="withdraw_dialog_message">Si te retiras con menos de 1 hora de anticipación y estás aprobado, se registrará una penalización en tu perfil.</string>
+    <string name="withdraw_dialog_message">Si te retiras con menos de 1 hora de anticipación y estás aprobado, te llevas una tarjeta amarilla.</string>
     <string name="withdraw_confirm">Retirar postulación</string>
     <string name="postulation_withdrawn">Postulación retirada</string>
     <string name="postulation_sent">¡Postulación enviada! El organizador la revisará.</string>
@@ -782,6 +782,39 @@
     <string name="cromo_badges_title">Insignias</string>
     <string name="cromo_badges_cd">Insignias ganadas: %1$s</string>
     <string name="cromo_badges_open">Ver insignias</string>
+
+    <!-- Tarjetas (capa 3c): conteo en Cromo y postulantes, y Disciplina en Tu temporada -->
+    <string name="card_yellow">Amarilla</string>
+    <string name="card_red">Roja</string>
+    <string name="cards_count">×%1$d</string>
+    <plurals name="cards_yellow_cd">
+        <item quantity="one">%d tarjeta amarilla activa</item>
+        <item quantity="other">%d tarjetas amarillas activas</item>
+    </plurals>
+    <plurals name="cards_red_cd">
+        <item quantity="one">%d tarjeta roja activa</item>
+        <item quantity="other">%d tarjetas rojas activas</item>
+    </plurals>
+    <string name="cromo_cards_title">Tarjetas</string>
+    <string name="discipline_title">Disciplina</string>
+    <string name="discipline_empty">Hoja limpia: cero tarjetas. Así da gusto jugar contigo.</string>
+    <string name="discipline_hint">Las tarjetas no te bloquean: se limpian solas con partidos que te den puntos. Pero ojo, que el resto las ve en tu Cromo.</string>
+    <string name="discipline_reason_late_cancel">Cancelaste a última hora un partido que organizabas</string>
+    <string name="discipline_reason_late_withdraw">Te bajaste a última hora de un partido en el que ya estabas</string>
+    <string name="discipline_reason_no_show">El organizador dijo que no llegaste al partido</string>
+    <string name="discipline_reason_organizer_no_show">Los jugadores dijeron que no llegaste a tu propio partido</string>
+    <plurals name="discipline_remaining">
+        <item quantity="one">Se limpia con %d partido más</item>
+        <item quantity="other">Se limpia con %d partidos más</item>
+    </plurals>
+    <!-- Aviso de tarjeta nueva en el Perfil: la mascota brava, una sola vez -->
+    <string name="card_notice_title_yellow">¡Amarilla, parce!</string>
+    <string name="card_notice_title_red">¡Roja directa!</string>
+    <string name="card_notice_message_late_cancel">Cancelaste a última hora un partido que organizabas, y la gente ya tenía los guayos puestos. No te bloquea: se limpia jugando partidos. Pero que no se repita, ¿sí?</string>
+    <string name="card_notice_message_late_withdraw">Te bajaste a última hora de un partido en el que ya estabas. No te bloquea: se limpia jugando partidos. Pero la próxima avisa con tiempo, ¿listo?</string>
+    <string name="card_notice_message_no_show">El organizador dice que no llegaste al partido. Te esperaron, ¿eh? No te bloquea: se limpia jugando partidos. A ponerse las pilas.</string>
+    <string name="card_notice_message_organizer_no_show">Los jugadores dicen que no llegaste a tu propio partido. ¡Al tuyo! No te bloquea: se limpia jugando partidos. Pero que no vuelva a pasar.</string>
+    <string name="card_notice_action">Listo, me porto bien</string>
 
     <!-- Perfil de pruebas del backend (solo backend local con -PtestProfile) -->
     <string name="testing_profile_banner">Perfil de pruebas: plazos de minutos. No usar con datos reales.</string>

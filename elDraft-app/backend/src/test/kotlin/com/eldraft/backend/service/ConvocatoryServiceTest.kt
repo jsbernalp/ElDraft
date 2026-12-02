@@ -285,6 +285,46 @@ class ConvocatoryServiceTest {
         assertEquals(1, penaltiesCancelling(150, GameRules.PRODUCTION))
     }
 
+    // --- tarjetas (capa 3c): amarilla por cancelación tardía ---
+
+    private class NoApproved : PostulationRepository() {
+        override fun findByConvocatory(convocatoryId: UUID) = listOf(
+            PostulationRecord(UUID.randomUUID(), convocatoryId, UUID.randomUUID(), "Delantero", "pending", "2026-01-01T00:00:00", null),
+        )
+        override fun updateStatus(id: UUID, status: String) = true
+    }
+
+    /** Avisos de amarilla al cancelar un partido que empieza en [secondsAhead] segundos (producción). */
+    private fun lateCancelsWhenCancelling(
+        secondsAhead: Long,
+        postulations: PostulationRepository = OneApproved(),
+    ): List<Pair<UUID, UUID>> {
+        val cards = RecordingCardHooks()
+        ConvocatoryService(
+            repository = CancelRepo(LocalDateTime.now().plusSeconds(secondsAhead)), postulations = postulations,
+            users = PenaltyUsers(), fcm = fcmDisabled, nearbyRadiusKm = 50.0, lifecycle = inertMatchLifecycle(),
+            cards = cards,
+        ).cancel(convocatoryId, organizerId, "Lluvia")
+        return cards.lateCancels
+    }
+
+    @Test
+    fun cancelar_con_aprobados_a_20_min_o_menos_avisa_una_amarilla_al_organizador() {
+        // 20 min y 30 s por delante → 20 minutos enteros (≤ 20).
+        assertEquals(listOf(organizerId to convocatoryId), lateCancelsWhenCancelling(20 * 60 + 30))
+        assertEquals(listOf(organizerId to convocatoryId), lateCancelsWhenCancelling(5 * 60))
+    }
+
+    @Test
+    fun cancelar_a_21_min_no_avisa_amarilla() {
+        assertEquals(emptyList(), lateCancelsWhenCancelling(21 * 60 + 30))
+    }
+
+    @Test
+    fun cancelar_tarde_sin_aprobados_no_avisa_amarilla() {
+        assertEquals(emptyList(), lateCancelsWhenCancelling(5 * 60, postulations = NoApproved()))
+    }
+
     @Test
     fun con_el_perfil_de_pruebas_el_choque_de_horario_es_de_5_min() {
         val choca = FakeConvocatoryRepo(organizing = listOf(convAt(futureAt)))

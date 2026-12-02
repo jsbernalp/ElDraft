@@ -62,6 +62,7 @@ import com.eldraft.android.ui.components.BackTopBar
 import com.eldraft.android.ui.components.BadgeMedallion
 import com.eldraft.android.ui.components.CelebrationOverlay
 import com.eldraft.android.ui.components.DevToolsCard
+import com.eldraft.android.ui.components.DisciplineCard
 import com.eldraft.android.ui.components.devResultMessage
 import com.eldraft.android.ui.components.QuestRow
 import com.eldraft.android.ui.components.badgeCelebrationMessage
@@ -81,13 +82,16 @@ import com.eldraft.android.ui.season.DevToolsViewModel
 import com.eldraft.android.ui.season.SeasonUiState
 import com.eldraft.android.ui.season.SeasonViewModel
 import com.eldraft.android.ui.theme.ElDraftTheme
+import com.eldraft.data.models.PlayerCard
 import com.eldraft.data.models.PointLine
 import com.eldraft.data.models.Quest
 import com.eldraft.data.models.Season
+import com.eldraft.data.models.SeasonDiscipline
 import com.eldraft.data.models.SeasonStreak
 import com.eldraft.data.models.SeasonWeek
 import com.eldraft.domain.mascot.MascotMoment
 import com.eldraft.domain.mascot.momentForStreak
+import com.eldraft.domain.season.DisciplineView
 import com.eldraft.domain.season.PointReason
 import com.eldraft.domain.season.SeasonBadgesView
 import com.eldraft.domain.season.SeasonQuestsView
@@ -207,7 +211,7 @@ private fun SeasonContent(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        else -> SeasonBody(season, streak, state.quests, state.badges, onOpenBadges, devTools)
+        else -> SeasonBody(season, streak, state.quests, state.badges, state.discipline, onOpenBadges, devTools)
     }
 }
 
@@ -217,6 +221,7 @@ private fun SeasonBody(
     streak: StreakView,
     quests: SeasonQuestsView?,
     badges: SeasonBadgesView?,
+    discipline: DisciplineView?,
     onOpenBadges: () -> Unit,
     devTools: @Composable () -> Unit,
 ) {
@@ -239,6 +244,11 @@ private fun SeasonBody(
         badges?.let {
             Spacer(Modifier.height(ElDraftTheme.spacing.md))
             BadgesRow(it, onOpenBadges)
+        }
+        // Null = backend anterior a las tarjetas: no hay sección.
+        discipline?.let {
+            SectionTitle(stringResource(R.string.discipline_title))
+            SeasonCard { DisciplineSection(it) }
         }
 
         SectionTitle(stringResource(R.string.season_points_title))
@@ -584,6 +594,47 @@ private fun BadgesRow(badges: SeasonBadgesView, onOpenBadges: () -> Unit) {
 }
 
 // ---------------------------------------------------------------------------
+// Disciplina (tarjetas)
+// ---------------------------------------------------------------------------
+
+/**
+ * Tarjetas activas con su motivo y su avance; sin tarjetas, un mensaje positivo.
+ * Siempre cierra con la aclaración de que no bloquean y cómo se limpian.
+ */
+@Composable
+private fun ColumnScope.DisciplineSection(discipline: DisciplineView) {
+    if (discipline.isEmpty) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.sm),
+        ) {
+            Icon(
+                Icons.Filled.Check,
+                contentDescription = null,
+                tint = ElDraftTheme.colors.success,
+                modifier = Modifier.size(ElDraftTheme.size.iconMd),
+            )
+            Text(
+                stringResource(R.string.discipline_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.lg)) {
+            discipline.cards.forEach { DisciplineCard(it) }
+        }
+    }
+    Spacer(Modifier.height(ElDraftTheme.spacing.md))
+    Text(
+        stringResource(R.string.discipline_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textSecondary),
+    )
+}
+
+// ---------------------------------------------------------------------------
 // Puntos
 // ---------------------------------------------------------------------------
 
@@ -767,6 +818,9 @@ private fun SeasonPreview() {
         ),
         badgesEarned = 2,
         badgesTotal = 9,
+        discipline = SeasonDiscipline(
+            cards = listOf(PlayerCard(id = "k1", color = "yellow", reason = "late_withdraw", progress = 1, goal = 3, seen = true)),
+        ),
     )
     ElDraftTheme {
         SeasonContent(
@@ -776,6 +830,7 @@ private fun SeasonPreview() {
                 streak = StreakView.of(season),
                 quests = SeasonQuestsView.of(season),
                 badges = SeasonBadgesView.of(season),
+                discipline = DisciplineView.of(season),
             ),
             onRetry = {},
             onOpenBadges = {},

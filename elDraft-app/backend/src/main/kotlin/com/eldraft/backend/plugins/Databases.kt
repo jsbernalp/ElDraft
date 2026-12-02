@@ -36,6 +36,7 @@ val ALL_TABLES: List<Table> = listOf(
     GamificationPushesTable,
     GamificationMetaTable,
     PlayerBadgesTable,
+    PlayerCardsTable,
     WeeklyQuestsTable,
 )
 
@@ -125,6 +126,8 @@ fun Application.configureDatabases() {
             // vacían con el resto para que la temporada arranque de cero.
             deleteAllIfExists("player_badges")
             deleteAllIfExists("weekly_quests")
+            // Tarjetas (capa 3c): tampoco tienen FK a convocatories.
+            deleteAllIfExists("player_cards")
             // Invitaciones de prioridad de equipo: FK a convocatories sin cascada,
             // así que también van antes.
             deleteAllIfExists("team_priority_invites")

@@ -240,6 +240,7 @@ class BadgeServiceTest {
             TrustPointsService(points, clock),
             quests,
             BadgeService(badgeRepo, points, quests, notifier, clock),
+            CardService(FakeCardRepository(), badgeRepo, points, GameRules.PRODUCTION, clock),
             clock,
         )
         val extras = season.summaryExtras(id, players[0])

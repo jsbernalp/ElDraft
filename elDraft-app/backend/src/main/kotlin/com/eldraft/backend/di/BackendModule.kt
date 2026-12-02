@@ -10,6 +10,7 @@ import com.eldraft.backend.notifications.GamificationNotifier
 import com.eldraft.backend.repository.AttendanceDeclarationRepository
 import com.eldraft.backend.repository.AttendanceRepository
 import com.eldraft.backend.repository.BadgeRepository
+import com.eldraft.backend.repository.CardRepository
 import com.eldraft.backend.repository.ConvocatoryRepository
 import com.eldraft.backend.repository.DevToolsRepository
 import com.eldraft.backend.repository.NoShowRepository
@@ -25,6 +26,8 @@ import com.eldraft.backend.service.AttendanceDeclarationService
 import com.eldraft.backend.service.AttendanceService
 import com.eldraft.backend.service.AuthService
 import com.eldraft.backend.service.BadgeService
+import com.eldraft.backend.service.CardHooks
+import com.eldraft.backend.service.CardService
 import com.eldraft.backend.service.ConvocatoryService
 import com.eldraft.backend.service.DevToolsService
 import com.eldraft.backend.service.GameRules
@@ -199,6 +202,7 @@ fun backendModule(config: ApplicationConfig, rules: GameRules = GameRules.PRODUC
     singleOf(::StreakRepository)
     singleOf(::BadgeRepository)
     singleOf(::QuestRepository)
+    singleOf(::CardRepository)
     singleOf(::DevToolsRepository)
 
     // Servicios por feature (rutas delgadas delegan aquí)
@@ -226,6 +230,10 @@ fun backendModule(config: ApplicationConfig, rules: GameRules = GameRules.PRODUC
         )
     }
     single<TeamPriorityHooks> { get<TeamPriorityService>() }
+    // Tarjetas (capa 3c). Los cuatro services del ciclo del partido avisan por
+    // CardHooks. Explícito: singleOf no resuelve el `clock` por defecto.
+    single { CardService(cards = get(), badges = get(), points = get(), rules = get()) }
+    single<CardHooks> { get<CardService>() }
     single {
         ConvocatoryService(
             repository = get(),
@@ -238,6 +246,7 @@ fun backendModule(config: ApplicationConfig, rules: GameRules = GameRules.PRODUC
             broadcaster = get(),
             teamPriority = get(),
             rules = get(),
+            cards = get(),
         )
     }
     single {
@@ -249,13 +258,14 @@ fun backendModule(config: ApplicationConfig, rules: GameRules = GameRules.PRODUC
             lifecycle = get(),
             teamPriority = get(),
             rules = get(),
+            cards = get(),
         )
     }
     // Explícito: singleOf no resuelve el parámetro por defecto `clock`.
     single { AttendanceService(convocatories = get(), attendance = get(), qrTokens = get(), rules = get()) }
     singleOf(::RatingService)
-    single { NoShowService(repository = get(), declarations = get(), lifecycle = get(), rules = get()) }
-    single { AttendanceDeclarationService(repository = get(), rules = get()) }
+    single { NoShowService(repository = get(), declarations = get(), lifecycle = get(), rules = get(), cards = get()) }
+    single { AttendanceDeclarationService(repository = get(), rules = get(), cards = get()) }
     // Equipos. El rate-limit de invitaciones por correo vive en memoria: debe ser
     // un singleton para que el conteo sobreviva entre peticiones.
     single { TeamInviteRateLimiter() }
@@ -267,7 +277,7 @@ fun backendModule(config: ApplicationConfig, rules: GameRules = GameRules.PRODUC
     // Insignias y retos (capa 3b). Explícitos por el mismo `clock`.
     single { QuestService(repo = get(), badges = get(), points = get()) }
     single { BadgeService(badges = get(), points = get(), quests = get(), notifier = get(), rules = get()) }
-    single { SeasonService(points = get(), streaks = get(), trustPoints = get(), quests = get(), badges = get()) }
+    single { SeasonService(points = get(), streaks = get(), trustPoints = get(), quests = get(), badges = get(), cards = get()) }
     // Una vuelta del ciclo (Scheduler y /dev/gamification/run), con su mutex: singleton.
     single { GamificationCycle(trustPoints = get(), badges = get(), streaks = get()) }
     // Herramientas del perfil de pruebas. Se registra siempre (es inerte), pero

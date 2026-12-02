@@ -225,4 +225,57 @@ class AttendanceDeclarationServiceTest {
         onTime.declare(convocatoryId, organizerId, setOf(p.playerId))
         assertTrue(repo.confirmed)
     }
+    // --- Tarjetas (capa 3c): rojas por ausencia ---
+
+    @Test
+    fun declarar_avisa_a_las_tarjetas_el_conjunto_exacto_de_ausentes_con_la_hora_del_partido() {
+        val ausente = row()
+        val otroAusente = row()
+        val presente = row(scanned = true)
+        val llego = row()
+        val repo = FakeRepo(organizerId, scheduledAt, listOf(ausente, otroAusente, presente, llego))
+        val cards = RecordingCardHooks()
+        val svc = AttendanceDeclarationService(repo, clockAt(afterClose), cards = cards)
+
+        svc.declare(convocatoryId, organizerId, setOf(ausente.playerId, otroAusente.playerId))
+
+        assertEquals(
+            listOf(RecordingCardHooks.AbsencesCall(convocatoryId, scheduledAt, setOf(ausente.playerId, otroAusente.playerId))),
+            cards.absences,
+        )
+    }
+
+    @Test
+    fun redeclarar_sin_ausentes_avisa_el_conjunto_vacio_para_revocar() {
+        val p = row()
+        val repo = FakeRepo(organizerId, scheduledAt, listOf(p))
+        val cards = RecordingCardHooks()
+        val svc = AttendanceDeclarationService(repo, clockAt(afterClose), cards = cards)
+
+        svc.declare(convocatoryId, organizerId, setOf(p.playerId))
+        svc.declare(convocatoryId, organizerId, emptySet())
+
+        assertEquals(listOf(setOf(p.playerId), emptySet()), cards.absences.map { it.absentIds })
+        assertTrue(cards.absences.all { it.scheduledAt == scheduledAt && it.convocatoryId == convocatoryId })
+    }
+
+    @Test
+    fun declaracion_rechazada_no_avisa_a_las_tarjetas() {
+        val presente = row(scanned = true)
+        val p = row()
+        val repo = FakeRepo(organizerId, scheduledAt, listOf(presente, p))
+        val cards = RecordingCardHooks()
+
+        // Marca a quien escaneó: se rechaza.
+        assertFailsWith<DeclarationForbidden> {
+            AttendanceDeclarationService(repo, clockAt(afterClose), cards = cards)
+                .declare(convocatoryId, organizerId, setOf(presente.playerId))
+        }
+        // Antes del cierre: ventana cerrada.
+        assertFailsWith<DeclarationWindowClosed> {
+            AttendanceDeclarationService(repo, clockAt(scheduledAt.plusMinutes(5)), cards = cards)
+                .declare(convocatoryId, organizerId, setOf(p.playerId))
+        }
+        assertEquals(emptyList(), cards.absences)
+    }
 }

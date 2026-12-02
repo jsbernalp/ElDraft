@@ -31,6 +31,11 @@ data class PlayerProfile(
      * backend no la envía si está vacía. Lectura tolerante: `BadgeKey.parseAll`.
      */
     val badges: List<String> = emptyList(),
+    /**
+     * Colores de las tarjetas activas (capa 3c): "yellow"|"red", la más antigua
+     * primero. Vacía por defecto. Lectura tolerante: `CardTally.of`.
+     */
+    val cards: List<String> = emptyList(),
 )
 
 @Serializable
@@ -234,7 +239,9 @@ data class PostulantSummary(
     val sportsmanshipScore: Double? = null,
     val responsibilityScore: Double? = null,
     val attendancePct: Double? = null,
-    val totalMatches: Int? = null
+    val totalMatches: Int? = null,
+    /** Colores de sus tarjetas activas (capa 3c), la más antigua primero. Ver `CardTally.of`. */
+    val cards: List<String> = emptyList(),
 )
 
 @Serializable
@@ -379,6 +386,11 @@ data class Season(
     val badgesTotal: Int = 0,
     /** Claves ganadas que la app aún no celebró, la más antigua primero. Ver `SeasonBadgesView`. */
     val unseenBadges: List<String> = emptyList(),
+    /**
+     * Tarjetas activas (capa 3c). Null si el backend falló al consultarlas o es
+     * anterior a la capa 3c: `DisciplineView.of` devuelve null y no se pinta nada.
+     */
+    val discipline: SeasonDiscipline? = null,
 )
 
 /** Línea de puntos de un partido (proyectada si el estado es pending). */
@@ -703,3 +715,40 @@ enum class ConvocatoryStatus { ACTIVE, FULL, CANCELLED, COMPLETED }
 enum class Ambiente { RECOCHA, COMPETITIVO }
 enum class Format { FUTBOL_5, FUTBOL_7, FUTBOL_8, FUTBOL_9, FUTBOL_11 }
 enum class DominantFoot { DERECHO, ZURDO, AMBIDIESTRO }
+
+// ---------------------------------------------------------------------------
+// Tarjetas (capa 3c). Fechas: hora local sin zona con segundos. Las claves viajan
+// crudas: su lectura tolerante vive en domain/season (CardColor, CardReason).
+// ---------------------------------------------------------------------------
+
+/**
+ * Una tarjeta activa. [color]: yellow|red. [reason]: late_cancel|late_withdraw|
+ * no_show|organizer_no_show. [progress]/[goal]: partidos jugados para limpiarla.
+ * [format] y [matchScheduledAt] son null si el partido ya no se encuentra.
+ * [seen]: la app ya avisó de ella.
+ */
+@Serializable
+data class PlayerCard(
+    val id: String = "",
+    val color: String = "",
+    val reason: String = "",
+    val convocatoryId: String? = null,
+    val format: String? = null,
+    val matchScheduledAt: String? = null,
+    val issuedAt: String? = null,
+    val progress: Int = 0,
+    val goal: Int = 0,
+    val seen: Boolean = false,
+)
+
+/** Bloque `discipline` de GET /api/v1/me/season: solo activas, la más antigua primero. */
+@Serializable
+data class SeasonDiscipline(
+    val cards: List<PlayerCard> = emptyList(),
+)
+
+/** POST /api/v1/me/cards/seen → 204. */
+@Serializable
+data class MarkCardsSeenRequest(
+    val ids: List<String>,
+)
