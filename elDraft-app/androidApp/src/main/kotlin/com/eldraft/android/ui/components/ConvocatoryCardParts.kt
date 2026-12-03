@@ -50,6 +50,12 @@ fun formatSchedule(scheduledAt: String): String? = runCatching {
 fun formatCardTime(time: kotlinx.datetime.LocalDateTime): String =
     time.toJavaLocalDateTime().format(CARD_TIME_FMT)
 
+/** Fecha y hora con el formato de las cards ("vie 13 jun · 6:00 p. m."). */
+fun formatCardDateTime(time: kotlinx.datetime.LocalDateTime): String {
+    val dt = time.toJavaLocalDateTime()
+    return "${dt.format(CARD_DATE_FMT)} · ${dt.format(CARD_TIME_FMT)}"
+}
+
 /** Cada cuánto se reevalúa la ventana del QR mientras la card está en pantalla. */
 private const val SCAN_WINDOW_TICK_MS = 15_000L
 

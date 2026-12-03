@@ -83,4 +83,76 @@ class MatchTimingRulesTest {
         assertTrue(canReportNoShowByTime(SCHEDULED_AT, now = at(1), zone = ZONE))
         assertEquals(ScanWindow.Open, scanWindow(SCHEDULED_AT, now = at(-2), zone = ZONE))
     }
+
+    @Test
+    fun la_declaracion_abre_al_terminar_y_cierra_a_los_treinta_minutos() {
+        fun open(m: Long) = isDeclarationOpen(SCHEDULED_AT, TESTING_RULES, at(m), ZONE)
+        assertFalse(open(4))
+        assertTrue(open(5))
+        assertTrue(open(29))
+        assertFalse(open(30))
+        assertFalse(isDeclarationOpen("no-es-fecha", TESTING_RULES, at(10), ZONE))
+    }
+
+    @Test
+    fun declarationClosesAt_suma_el_plazo_de_las_reglas() {
+        assertEquals(LocalDateTime.parse("2026-03-05T21:00:00"), declarationClosesAt(SCHEDULED_AT, TESTING_RULES, ZONE))
+        assertEquals(
+            LocalDateTime.parse("2026-03-07T20:30:00"),
+            declarationClosesAt(SCHEDULED_AT, GameRules.PRODUCTION, ZONE),
+        )
+        assertEquals(null, declarationClosesAt("no-es-fecha", TESTING_RULES, ZONE))
+    }
+
+    @Test
+    fun la_firma_sin_reglas_de_la_declaracion_usa_las_vigentes() {
+        assertTrue(isDeclarationOpen(SCHEDULED_AT, now = at(45), zone = ZONE))
+        ActiveGameRules.update(TESTING_RULES)
+        assertFalse(isDeclarationOpen(SCHEDULED_AT, now = at(30), zone = ZONE))
+        assertEquals(LocalDateTime.parse("2026-03-05T21:00:00"), declarationClosesAt(SCHEDULED_AT, ZONE))
+    }
+
+    private fun refresh(list: List<String>, now: Instant) = nextMatchListRefresh(list, TESTING_RULES, now, ZONE)
+
+    @Test
+    fun el_refresco_sin_partidos_es_null() {
+        assertEquals(null, refresh(emptyList(), at(0)))
+    }
+
+    @Test
+    fun el_refresco_apunta_al_siguiente_limite_mas_cinco_segundos() {
+        // a T+4 min el siguiente límite es T+5 (fin / cierre del QR).
+        assertEquals(at(5) + 5.seconds, refresh(listOf(SCHEDULED_AT), at(4)))
+    }
+
+    @Test
+    fun el_refresco_reintenta_a_los_sesenta_segundos_por_desfase_de_reloj() {
+        assertEquals(at(5) + 60.seconds, refresh(listOf(SCHEDULED_AT), at(5) + 10.seconds))
+    }
+
+    @Test
+    fun el_refresco_llega_hasta_el_fin_de_la_visibilidad_del_sin_registro() {
+        // T+30 cierra la declaración y T+40 termina el aviso "sin registro".
+        assertEquals(at(40) + 5.seconds, refresh(listOf(SCHEDULED_AT), at(30) + 61.seconds))
+    }
+
+    @Test
+    fun el_refresco_con_todo_pasado_es_null() {
+        assertEquals(null, refresh(listOf(SCHEDULED_AT), at(40) + 61.seconds))
+    }
+
+    @Test
+    fun el_refresco_con_dos_partidos_elige_el_mas_cercano() {
+        val later = "2026-03-05T20:40:00" // 10 min después
+        // a T+4 el partido 1 vence en T+5; el 2 abre su QR antes (inicio-2 = T+8).
+        assertEquals(at(5) + 5.seconds, refresh(listOf(later, SCHEDULED_AT), at(4)))
+        // a T+11 min 10 s el 1 espera T+30; el 2 (inicio T+10) ya tiene a la vista su límite T+11 + 60 s.
+        assertEquals(at(11) + 60.seconds, refresh(listOf(SCHEDULED_AT, later), at(11) + 10.seconds))
+    }
+
+    @Test
+    fun el_refresco_ignora_las_fechas_ilegibles() {
+        assertEquals(at(5) + 5.seconds, refresh(listOf("no-es-fecha", SCHEDULED_AT), at(4)))
+        assertEquals(null, refresh(listOf("no-es-fecha"), at(0)))
+    }
 }

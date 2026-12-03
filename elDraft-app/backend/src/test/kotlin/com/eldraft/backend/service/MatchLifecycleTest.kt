@@ -108,15 +108,31 @@ class MatchLifecycleTest {
     }
 
     @Test
-    fun organizador_que_declaro_sin_escanear_y_ya_califico_a_todos_desaparece() {
+    fun organizador_que_declaro_sin_escanear_y_ya_califico_a_todos_sigue_visible_hasta_el_cierre_de_la_declaracion() {
         // Declarar cuenta como su asistencia (la declaración manda): sin escaneos
-        // puede calificar, y en cuanto calificó a todos la tarjeta se va.
+        // puede calificar. Aunque calificó a todos, puede corregir la declaración
+        // hasta que cierra el plazo (a + 48 h), y entonces la tarjeta se va.
         val l = lifecycle(
             ratings = FakeRatings(raters = setOf(organizerId), mates = listOf(mate(rated = true))),
             declarations = FakeDeclarations(listOf(approvedPlayer())),
             noShow = FakeNoShow(context(confirmed = true)),
         )
-        assertFalse(l.organizerHasPending(convocatoryId, organizerId, start.plusHours(1)))
+        assertTrue(l.organizerHasPending(convocatoryId, organizerId, start.plusHours(1)))
+        assertFalse(l.organizerHasPending(convocatoryId, organizerId, start.plusHours(48)))
+    }
+
+    @Test
+    fun organizador_que_declaro_a_todos_ausentes_conserva_la_tarjeta_para_corregir() {
+        // Declaró y nadie quedó presente (ni él puede calificar): no hay nada que
+        // calificar, pero la declaración se puede corregir hasta a + 48 h.
+        val l = lifecycle(
+            ratings = FakeRatings(),
+            declarations = FakeDeclarations(listOf(approvedPlayer())),
+            noShow = FakeNoShow(context(confirmed = true)),
+        )
+        assertTrue(l.organizerHasPending(convocatoryId, organizerId, start.plusHours(1)))
+        assertTrue(l.organizerHasPending(convocatoryId, organizerId, start.plusHours(48).minusMinutes(1)))
+        assertFalse(l.organizerHasPending(convocatoryId, organizerId, start.plusHours(48)))
     }
 
     @Test
@@ -130,13 +146,14 @@ class MatchLifecycleTest {
     }
 
     @Test
-    fun organizador_que_ya_califico_a_todos_desaparece() {
+    fun organizador_que_ya_califico_a_todos_sigue_visible_hasta_el_cierre_de_la_declaracion() {
         val l = lifecycle(
             ratings = FakeRatings(attendees = setOf(organizerId), mates = listOf(mate(rated = true))),
             declarations = FakeDeclarations(listOf(approvedPlayer())),
             noShow = FakeNoShow(context(confirmed = true)),
         )
-        assertFalse(l.organizerHasPending(convocatoryId, organizerId, start.plusHours(1)))
+        assertTrue(l.organizerHasPending(convocatoryId, organizerId, start.plusHours(1)))
+        assertFalse(l.organizerHasPending(convocatoryId, organizerId, start.plusHours(48)))
     }
 
     @Test
@@ -328,6 +345,19 @@ class MatchLifecycleTest {
         )
         assertTrue(l.organizerHasPending(convocatoryId, organizerId, start.plusHours(71)))
         assertFalse(l.organizerHasPending(convocatoryId, organizerId, start.plusHours(72)))
+    }
+
+    @Test
+    fun organizador_marcado_ausente_con_registro_y_nada_por_calificar_no_conserva_la_tarjeta() {
+        // Un jugador escaneó (registro RECORDED, así que no cuenta el margen de
+        // "sin registro") y el consenso marcó ausente al organizador: no puede
+        // declarar ni calificar, aunque aún esté dentro del plazo de declaración.
+        val l = lifecycle(
+            ratings = FakeRatings(attendees = setOf(playerId)),
+            declarations = FakeDeclarations(listOf(approvedPlayer())),
+            noShow = FakeNoShow(context(noShow = true)),
+        )
+        assertFalse(l.organizerHasPending(convocatoryId, organizerId, start.plusHours(1)))
     }
 
     @Test

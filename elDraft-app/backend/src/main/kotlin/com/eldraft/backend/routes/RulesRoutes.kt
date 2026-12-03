@@ -22,7 +22,11 @@ import org.koin.ktor.ext.get
  * reportar que el organizador no llegó. `teamWindowOptionsMinutes`: duraciones
  * válidas de la ventana del equipo; `teamWindowMinLeadMinutes`: la ventana debe
  * cerrar al menos esto antes del partido. `minAttendees`: asistencias para que
- * un partido dé puntos.
+ * un partido dé puntos. `noShowClosesAfterMinutes`: hasta cuándo (desde el
+ * inicio) se puede reportar el no-show. `declarationClosesAfterMinutes`: hasta
+ * cuándo el organizador puede declarar o corregir la asistencia.
+ * `unrecordedVisibleForMinutes`: cuánto más, tras cerrar la declaración, se
+ * conserva la tarjeta de un partido sin registro.
  *
  * Sin valores por defecto a propósito (encodeDefaults=false): todos viajan siempre.
  */
@@ -37,6 +41,9 @@ data class GameRulesDto(
     val teamWindowOptionsMinutes: List<Int>,
     val teamWindowMinLeadMinutes: Int,
     val minAttendees: Int,
+    val noShowClosesAfterMinutes: Int,
+    val declarationClosesAfterMinutes: Int,
+    val unrecordedVisibleForMinutes: Int,
 )
 
 /** Pública (sin auth): la app la necesita antes del login y no expone secretos. */
@@ -58,4 +65,7 @@ internal fun GameRules.toDto() = GameRulesDto(
     teamWindowOptionsMinutes = teamWindowOptionsMinutes,
     teamWindowMinLeadMinutes = teamWindowMinLead.toMinutes().toInt(),
     minAttendees = minAttendees,
+    noShowClosesAfterMinutes = noShowClosesAfter.toMinutes().toInt(),
+    declarationClosesAfterMinutes = declarationClosesAfter.toMinutes().toInt(),
+    unrecordedVisibleForMinutes = unrecordedVisibleFor.toMinutes().toInt(),
 )

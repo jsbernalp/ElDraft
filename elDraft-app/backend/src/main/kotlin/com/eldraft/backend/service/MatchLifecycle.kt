@@ -37,8 +37,10 @@ enum class AttendanceRecord(val key: String) {
  *
  * Los plazos: declarar la asistencia cierra a inicio +
  * [GameRules.declarationClosesAfter] y el reporte de no-show a inicio +
- * [GameRules.noShowClosesAfter]. Calificar no caduca: mientras quede alguien por
- * calificar, el partido sigue visible. Mientras el registro de asistencia siga
+ * [GameRules.noShowClosesAfter]. El organizador conserva la tarjeta hasta ese
+ * cierre aunque ya haya declarado, porque puede corregir la declaración.
+ * Calificar no caduca: mientras quede alguien por calificar, el partido sigue
+ * visible. Mientras el registro de asistencia siga
  * abierto ([AttendanceRecord.PENDING]) el jugador aprobado conserva la tarjeta
  * aunque aún no pueda calificar (ni reportar). Un partido sin registro
  * ([AttendanceRecord.UNRECORDED]) no deja nada por hacer, pero su tarjeta se
@@ -70,9 +72,11 @@ class MatchLifecycle(
         ratings.canRate(convocatoryId, userId)
 
     /**
-     * Al organizador le queda algo si todavía debe declarar quién asistió (y no
-     * venció el plazo), o si le faltan jugadores por calificar. Un partido sin
-     * registro sigue visible un margen ([GameRules.unrecordedVisibleFor]).
+     * Al organizador le queda algo mientras pueda declarar o CORREGIR la
+     * asistencia (hasta [GameRules.declarationClosesAfter], haya declarado ya o
+     * no, salvo que el consenso lo marcara ausente), o si le faltan jugadores por
+     * calificar. Un partido sin registro sigue visible un margen
+     * ([GameRules.unrecordedVisibleFor]).
      *
      * Sin jugadores aprobados no hay nada que declarar ni a quién calificar: ese
      * es el partido que nadie llegó a jugar, y se va en cuanto termina.
@@ -88,10 +92,11 @@ class MatchLifecycle(
 
         // Si el consenso ya lo marcó ausente no puede declarar: no estuvo, no
         // puede dar fe de quién llegó.
-        val mustDeclare = !ctx.organizerConfirmed &&
-            !ctx.organizerNoShow &&
+        // La declaración se puede corregir hasta que cierra el plazo, así que
+        // haber declarado ya (organizerConfirmed) no retira la tarjeta.
+        val canDeclare = !ctx.organizerNoShow &&
             now.isBefore(declarationClosesAt(ctx))
-        return mustDeclare || pendingRatings(convocatoryId, organizerId) > 0
+        return canDeclare || pendingRatings(convocatoryId, organizerId) > 0
     }
 
     /**

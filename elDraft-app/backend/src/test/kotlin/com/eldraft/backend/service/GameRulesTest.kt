@@ -245,7 +245,8 @@ class GameRulesTest {
         assertEquals(
             """{"profile":"production","createMinLeadMinutes":60,"scanOpensBeforeMinutes":60,""" +
                 """"scanClosesAfterMinutes":45,"matchEndMinutes":45,"noShowOpensAfterMinutes":15,""" +
-                """"teamWindowOptionsMinutes":[30,60,120,360],"teamWindowMinLeadMinutes":60,"minAttendees":4}""",
+                """"teamWindowOptionsMinutes":[30,60,120,360],"teamWindowMinLeadMinutes":60,"minAttendees":4,""" +
+                """"noShowClosesAfterMinutes":2880,"declarationClosesAfterMinutes":2880,"unrecordedVisibleForMinutes":1440}""",
             json.encodeToString(p.toDto()),
         )
     }
@@ -255,7 +256,8 @@ class GameRulesTest {
         assertEquals(
             """{"profile":"testing","createMinLeadMinutes":2,"scanOpensBeforeMinutes":2,""" +
                 """"scanClosesAfterMinutes":5,"matchEndMinutes":5,"noShowOpensAfterMinutes":1,""" +
-                """"teamWindowOptionsMinutes":[1,2,5,10],"teamWindowMinLeadMinutes":2,"minAttendees":1}""",
+                """"teamWindowOptionsMinutes":[1,2,5,10],"teamWindowMinLeadMinutes":2,"minAttendees":1,""" +
+                """"noShowClosesAfterMinutes":30,"declarationClosesAfterMinutes":30,"unrecordedVisibleForMinutes":10}""",
             json.encodeToString(t.toDto()),
         )
     }

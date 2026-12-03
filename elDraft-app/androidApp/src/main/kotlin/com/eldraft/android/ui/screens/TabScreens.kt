@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -65,6 +66,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.eldraft.android.R
 import com.eldraft.android.ui.attendance.NoShowViewModel
@@ -94,6 +96,7 @@ import com.eldraft.domain.convocatory.canOpenNow
 import com.eldraft.domain.convocatory.phase
 import androidx.compose.ui.res.pluralStringResource
 import com.eldraft.android.ui.components.MatchStateBadge
+import com.eldraft.android.ui.components.formatCardDateTime
 import com.eldraft.android.ui.components.formatFee
 import com.eldraft.domain.mascot.MascotMoment
 import com.eldraft.domain.match.ScanWindow
@@ -137,6 +140,19 @@ import org.koin.androidx.compose.koinViewModel
  */
 private val FAB_CLEARANCE = 68.dp
 
+/**
+ * Estado a pantalla completa (carga o vacío) que sí es desplazable: el pull-to-refresh
+ * solo arranca con un gesto que un contenedor desplazable le reporte, y un `Column`/`Box`
+ * estático no lo hace. Ocupa el resto de la columna (`weight`) para que el swipe valga
+ * desde cualquier punto bajo las pestañas.
+ */
+@Composable
+private fun ColumnScope.PullableFill(content: @Composable LazyItemScope.() -> Unit) {
+    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        item { content() }
+    }
+}
+
 /** Sección "Organizo": convocatorias que el usuario ha creado. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -162,7 +178,12 @@ fun OrganizoScreen(
     // rememberSaveable: la pestaña sobrevive a rotar y a salir y volver al tab.
     var tab by rememberSaveable { mutableStateOf(MatchListTab.PROXIMOS) }
 
-    LaunchedEffect(Unit) { viewModel.load() }
+    // Cargar al entrar al primer plano (también al volver de Asistencia, Calificar
+    // o de otra app) y armar el refresco por tiempo; al salir se cancela el timer.
+    LifecycleStartEffect(Unit) {
+        viewModel.onStart()
+        onStopOrDispose { viewModel.onStop() }
+    }
     LaunchedEffect(state.error) {
         state.error?.let { snackbarHostState.showSnackbar(it) }
     }
@@ -234,13 +255,16 @@ fun OrganizoScreen(
             val (finished, upcoming) = state.matches.partition { isMatchOver(it.scheduledAt, LocalGameRules.current) }
 
             if (state.isLoading && state.matches.isEmpty()) {
-                LoadingState()
+                PullableFill { LoadingState(Modifier.fillParentMaxHeight()) }
             } else if (state.matches.isEmpty()) {
                 // Sin nada que conmutar, el conmutador estorba.
-                EmptyState(
-                    title = stringResource(R.string.organize_empty_title),
-                    message = stringResource(R.string.organize_empty_message),
-                )
+                PullableFill {
+                    EmptyState(
+                        title = stringResource(R.string.organize_empty_title),
+                        message = stringResource(R.string.organize_empty_message),
+                        modifier = Modifier.fillParentMaxHeight(),
+                    )
+                }
             } else {
                 MatchListTabs(
                     selected = tab,
@@ -251,6 +275,7 @@ fun OrganizoScreen(
 
                 val shown = if (tab == MatchListTab.PROXIMOS) upcoming else finished
                 LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md),
                     contentPadding = floatingTabBarPadding(extra = FAB_CLEARANCE),
                 ) {
@@ -682,6 +707,11 @@ private fun MyMatchCard(
             }
             ScanWindowHint(scanHint)
             ScanWindowHint(rateHint)
+            // Dentro del plazo de declaración: avisa hasta cuándo se puede revisar la asistencia.
+            val attendanceUntil = post.attendanceUntil
+            if (attendanceUntil != null && rateHint == null) {
+                ScanWindowHint(stringResource(R.string.attendance_editable_until, formatCardDateTime(attendanceUntil)))
+            }
             if (post.unrecorded) UnrecordedMatchNotice()
 
             // Botón cancelar: solo visible si el partido aún no comenzó y está
@@ -811,10 +841,11 @@ fun JuegoScreen(
     val feedback = LocalFeedback.current
     var tab by rememberSaveable { mutableStateOf(MatchListTab.PROXIMOS) }
 
-    LaunchedEffect(Unit) {
-        viewModel.load()
-        priorityViewModel.load()
+    LifecycleStartEffect(Unit) {
+        viewModel.onStart()
+        onStopOrDispose { viewModel.onStop() }
     }
+    LaunchedEffect(Unit) { priorityViewModel.load() }
     LaunchedEffect(state.error) {
         state.error?.let {
             snackbarHostState.showSnackbar(it)
@@ -894,12 +925,15 @@ fun JuegoScreen(
             val pendingCount = closed.count { isMatchOver(it.convocatory.scheduledAt, LocalGameRules.current) }
 
             if (state.isLoading && state.postulations.isEmpty()) {
-                LoadingState()
+                PullableFill { LoadingState(Modifier.fillParentMaxHeight()) }
             } else if (state.postulations.isEmpty() && priority.invites.isEmpty()) {
-                EmptyState(
-                    title = stringResource(R.string.play_empty_title),
-                    message = stringResource(R.string.play_empty_message),
-                )
+                PullableFill {
+                    EmptyState(
+                        title = stringResource(R.string.play_empty_title),
+                        message = stringResource(R.string.play_empty_message),
+                        modifier = Modifier.fillParentMaxHeight(),
+                    )
+                }
             } else {
                 MatchListTabs(
                     selected = tab,
@@ -910,6 +944,7 @@ fun JuegoScreen(
 
                 val shown = if (tab == MatchListTab.PROXIMOS) upcoming else closed
                 LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md),
                     contentPadding = floatingTabBarPadding(),
                 ) {

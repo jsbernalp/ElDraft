@@ -9,6 +9,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Fase temporal del partido respecto a su hora de inicio, calculada con la hora
@@ -27,6 +28,15 @@ const val NO_SHOW_OPEN_MINUTES = 15L
 
 /** Valor de producción; lo vigente está en `ActiveGameRules.current.matchEndMinutes`. */
 const val MATCH_END_MINUTES = 45L
+
+/** Valor de producción; lo vigente está en `ActiveGameRules.current.noShowClosesAfterMinutes`. */
+const val NO_SHOW_CLOSES_AFTER_MINUTES = 2880L
+
+/** Valor de producción; lo vigente está en `ActiveGameRules.current.declarationClosesAfterMinutes`. */
+const val DECLARATION_CLOSES_AFTER_MINUTES = 2880L
+
+/** Valor de producción; lo vigente está en `ActiveGameRules.current.unrecordedVisibleForMinutes`. */
+const val UNRECORDED_VISIBLE_FOR_MINUTES = 1440L
 
 /** Minutos transcurridos desde la hora de inicio (negativo si aún no inicia). */
 fun minutesSinceStart(
@@ -208,6 +218,50 @@ enum class AttendanceRecord {
     }
 }
 
+/** [declarationClosesAt] con las reglas vigentes ([ActiveGameRules.current]). */
+fun declarationClosesAt(
+    scheduledAt: String,
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+): LocalDateTime? = declarationClosesAt(scheduledAt, ActiveGameRules.current, zone)
+
+/**
+ * Hora local (zona del dispositivo) en que se cierra la declaración y corrección
+ * de asistencia del organizador: inicio + `declarationClosesAfterMinutes` (48 h en
+ * producción). Null si [scheduledAt] es ilegible.
+ */
+fun declarationClosesAt(
+    scheduledAt: String,
+    rules: GameRules,
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+): LocalDateTime? = runCatching {
+    (LocalDateTime.parse(scheduledAt).toInstant(zone) + rules.declarationClosesAfterMinutes.minutes)
+        .toLocalDateTime(zone)
+}.getOrNull()
+
+/** [isDeclarationOpen] con las reglas vigentes ([ActiveGameRules.current]). */
+fun isDeclarationOpen(
+    scheduledAt: String,
+    now: Instant = Clock.System.now(),
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+): Boolean = isDeclarationOpen(scheduledAt, ActiveGameRules.current, now, zone)
+
+/**
+ * True si el organizador aún puede declarar o corregir la asistencia: el partido
+ * ya terminó y no se cumplió inicio + `declarationClosesAfterMinutes`. Pasado el
+ * plazo el backend responde 422, así que la UI oculta "Asistencia". Con fecha
+ * ilegible es false (no se puede afirmar que siga abierta).
+ */
+fun isDeclarationOpen(
+    scheduledAt: String,
+    rules: GameRules,
+    now: Instant = Clock.System.now(),
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+): Boolean {
+    if (!isMatchOver(scheduledAt, rules, now, zone)) return false
+    val start = runCatching { LocalDateTime.parse(scheduledAt).toInstant(zone) }.getOrNull() ?: return false
+    return now < start + rules.declarationClosesAfterMinutes.minutes
+}
+
 /**
  * Qué acciones post-partido muestra la card y cuáles deja habilitadas.
  * [unrecorded] marca el partido "sin registro": no hay acciones, solo el aviso.
@@ -220,6 +274,11 @@ data class PostMatchActions(
     val showRate: Boolean,
     val rateEnabled: Boolean,
     val unrecorded: Boolean,
+    /**
+     * Hasta cuándo (hora local) se puede declarar o corregir la asistencia. No nulo
+     * solo cuando [showAttendance] y [attendanceEnabled]; la UI lo muestra como pista.
+     */
+    val attendanceUntil: LocalDateTime? = null,
 ) {
     companion object {
         val NONE = PostMatchActions(
@@ -246,8 +305,10 @@ fun organizerPostMatchActions(
 
 /**
  * Acciones post-partido del organizador. Antes del fin no hay ninguna. Tras el
- * fin: Asistencia (deshabilitada si el consenso lo marcó ausente) y Calificar
- * (habilitada con [canRate]). Con registro `unrecorded` solo queda el aviso.
+ * fin: Asistencia mientras siga abierto el plazo de declaración
+ * ([isDeclarationOpen]; pasado el plazo se oculta, y deshabilitada si el consenso
+ * lo marcó ausente, caso en que [PostMatchActions.attendanceUntil] es null) y
+ * Calificar (habilitada con [canRate]). Con registro `unrecorded` solo queda el aviso.
  * Con registro desconocido (backend viejo) Calificar queda habilitada como antes.
  */
 fun organizerPostMatchActions(
@@ -262,12 +323,15 @@ fun organizerPostMatchActions(
     if (!isMatchOver(scheduledAt, rules, now, zone)) return PostMatchActions.NONE
     val record = AttendanceRecord.of(attendanceRecord)
     if (record == AttendanceRecord.UNRECORDED) return PostMatchActions.NONE.copy(unrecorded = true)
+    val showAttendance = isDeclarationOpen(scheduledAt, rules, now, zone)
+    val attendanceEnabled = !organizerNoShow
     return PostMatchActions(
-        showAttendance = true,
-        attendanceEnabled = !organizerNoShow,
+        showAttendance = showAttendance,
+        attendanceEnabled = attendanceEnabled,
         showRate = true,
         rateEnabled = record == AttendanceRecord.UNKNOWN || canRate,
         unrecorded = false,
+        attendanceUntil = if (showAttendance && attendanceEnabled) declarationClosesAt(scheduledAt, rules, zone) else null,
     )
 }
 
@@ -310,4 +374,48 @@ fun playerPostMatchActions(
         rateEnabled = record == AttendanceRecord.UNKNOWN || canRate,
         unrecorded = false,
     )
+}
+
+/** [nextMatchListRefresh] con las reglas vigentes ([ActiveGameRules.current]). */
+fun nextMatchListRefresh(
+    scheduledAts: List<String>,
+    now: Instant = Clock.System.now(),
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+): Instant? = nextMatchListRefresh(scheduledAts, ActiveGameRules.current, now, zone)
+
+// Desfases de reloj: cada límite de fase se revisa dos veces, justo después de
+// cruzarlo y un minuto más tarde, por si el reloj del dispositivo va detrás del servidor.
+private val REFRESH_MARGINS = listOf(5.seconds, 60.seconds)
+
+/**
+ * Próximo instante en que la lista de partidos cambia de fase y conviene
+ * recargarla: el menor candidato posterior a [now], o null si no queda ninguno
+ * (lista vacía o todo pasado). Por cada partido, los límites son: apertura del QR
+ * (inicio - `scanOpensBeforeMinutes`), inicio, `noShowOpensAfterMinutes`,
+ * `scanClosesAfterMinutes`, `matchEndMinutes`, `noShowClosesAfterMinutes`,
+ * `declarationClosesAfterMinutes` y ese último + `unrecordedVisibleForMinutes`.
+ * Cada límite aporta dos candidatos (+5 s y +60 s). Las fechas ilegibles se ignoran.
+ */
+fun nextMatchListRefresh(
+    scheduledAts: List<String>,
+    rules: GameRules,
+    now: Instant = Clock.System.now(),
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+): Instant? {
+    val offsets = listOf(
+        -rules.scanOpensBeforeMinutes.minutes,
+        0.minutes,
+        rules.noShowOpensAfterMinutes.minutes,
+        rules.scanClosesAfterMinutes.minutes,
+        rules.matchEndMinutes.minutes,
+        rules.noShowClosesAfterMinutes.minutes,
+        rules.declarationClosesAfterMinutes.minutes,
+        (rules.declarationClosesAfterMinutes + rules.unrecordedVisibleForMinutes).minutes,
+    )
+    return scheduledAts.asSequence()
+        .mapNotNull { runCatching { LocalDateTime.parse(it).toInstant(zone) }.getOrNull() }
+        .flatMap { start -> offsets.asSequence().map { start + it } }
+        .flatMap { limit -> REFRESH_MARGINS.asSequence().map { limit + it } }
+        .filter { it > now }
+        .minOrNull()
 }

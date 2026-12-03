@@ -130,8 +130,8 @@ class ConvocatoryService(
 
     /**
      * Convocatorias del organizador: las que aún no han terminado, más las
-     * terminadas en las que todavía le queda algo por hacer (declarar la
-     * asistencia o calificar). Ver [MatchLifecycle]: antes no se retiraba
+     * terminadas en las que todavía le queda algo por hacer (declarar o corregir la
+     * asistencia, o calificar). Ver [MatchLifecycle]: antes no se retiraba
      * ninguna nunca y la lista crecía sin fin.
      */
     fun getMine(organizerId: UUID): List<ConvocatoryRecord> {

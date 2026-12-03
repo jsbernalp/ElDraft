@@ -27,6 +27,9 @@ class GameRulesTest {
         assertEquals(45, p.scanClosesAfterMinutes)
         assertEquals(45, p.matchEndMinutes)
         assertEquals(15, p.noShowOpensAfterMinutes)
+        assertEquals(2880, p.noShowClosesAfterMinutes)
+        assertEquals(2880, p.declarationClosesAfterMinutes)
+        assertEquals(1440, p.unrecordedVisibleForMinutes)
         assertEquals(listOf(30, 60, 120, 360), p.teamWindowOptionsMinutes)
         assertEquals(60, p.teamWindowMinLeadMinutes)
         assertEquals(4, p.minAttendees)
@@ -54,6 +57,27 @@ class GameRulesTest {
         val rules = parse(TESTING_RULES_JSON)
         assertEquals(TESTING_RULES, rules)
         assertTrue(rules.isTesting)
+    }
+
+    @Test
+    fun los_plazos_nuevos_ausentes_caen_a_produccion() {
+        val rules = parse("""{"profile":"testing","matchEndMinutes":5,"noShowOpensAfterMinutes":1}""")
+        assertTrue(rules.isTesting)
+        assertEquals(2880, rules.noShowClosesAfterMinutes)
+        assertEquals(2880, rules.declarationClosesAfterMinutes)
+        assertEquals(1440, rules.unrecordedVisibleForMinutes)
+    }
+
+    @Test
+    fun declaracion_que_cierra_antes_del_fin_del_partido_es_incoherente() {
+        val rules = parse("""{"profile":"testing","matchEndMinutes":45,"declarationClosesAfterMinutes":30}""")
+        assertSame(GameRules.PRODUCTION, rules)
+    }
+
+    @Test
+    fun un_plazo_nuevo_negativo_es_incoherente() {
+        assertSame(GameRules.PRODUCTION, parse("""{"profile":"testing","unrecordedVisibleForMinutes":-1}"""))
+        assertSame(GameRules.PRODUCTION, parse("""{"profile":"testing","noShowClosesAfterMinutes":-1}"""))
     }
 
     @Test

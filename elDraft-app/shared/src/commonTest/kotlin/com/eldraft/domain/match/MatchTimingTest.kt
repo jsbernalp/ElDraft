@@ -156,7 +156,10 @@ class MatchTimingTest {
     @Test
     fun organizador_con_registro_declara_y_califica_segun_canRate() {
         assertEquals(
-            PostMatchActions(showAttendance = true, attendanceEnabled = true, showRate = true, rateEnabled = true, unrecorded = false),
+            PostMatchActions(
+                showAttendance = true, attendanceEnabled = true, showRate = true, rateEnabled = true, unrecorded = false,
+                attendanceUntil = LocalDateTime.parse("2026-03-07T20:30:00"),
+            ),
             org("recorded", canRate = true),
         )
         assertFalse(org("recorded", canRate = false).rateEnabled)
@@ -177,6 +180,29 @@ class MatchTimingTest {
         assertTrue(a.showAttendance)
         assertFalse(a.attendanceEnabled)
         assertTrue(a.showRate)
+    }
+
+    @Test
+    fun organizador_dentro_del_plazo_ve_hasta_cuando_puede_corregir() {
+        val a = org("recorded", canRate = true, now = at(DECLARATION_CLOSES_AFTER_MINUTES - 1))
+        assertTrue(a.showAttendance)
+        assertEquals(LocalDateTime.parse("2026-03-07T20:30:00"), a.attendanceUntil) // inicio + 48 h
+    }
+
+    @Test
+    fun organizador_tras_el_plazo_no_ve_asistencia_pero_si_califica() {
+        val a = org("recorded", canRate = true, now = at(DECLARATION_CLOSES_AFTER_MINUTES))
+        assertFalse(a.showAttendance)
+        assertNull(a.attendanceUntil)
+        assertTrue(a.showRate)
+        assertTrue(a.rateEnabled)
+    }
+
+    @Test
+    fun organizador_ausente_por_consenso_no_tiene_fecha_limite() {
+        val a = org("recorded", canRate = true, noShow = true)
+        assertTrue(a.showAttendance)
+        assertNull(a.attendanceUntil)
     }
 
     @Test

@@ -4,8 +4,11 @@ import com.eldraft.data.models.GameRulesDto
 import com.eldraft.data.models.MatchPoints
 import com.eldraft.domain.convocatory.MIN_HOURS_AHEAD
 import com.eldraft.domain.match.MATCH_END_MINUTES
+import com.eldraft.domain.match.DECLARATION_CLOSES_AFTER_MINUTES
+import com.eldraft.domain.match.NO_SHOW_CLOSES_AFTER_MINUTES
 import com.eldraft.domain.match.NO_SHOW_OPEN_MINUTES
 import com.eldraft.domain.match.SCAN_CLOSES_AFTER_MINUTES
+import com.eldraft.domain.match.UNRECORDED_VISIBLE_FOR_MINUTES
 import com.eldraft.domain.match.SCAN_OPENS_BEFORE_MINUTES
 import com.eldraft.domain.team.TeamWindow
 
@@ -33,6 +36,9 @@ enum class RulesProfile(val key: String) {
  *   al inicio, ambos extremos incluidos.
  * - [matchEndMinutes]: el partido termina a inicio + esto (calificar, "Terminado").
  * - [noShowOpensAfterMinutes]: desde inicio + esto se reporta que el organizador no llegó.
+ * - [noShowClosesAfterMinutes]: hasta inicio + esto se puede reportar el no-show; después se cierra.
+ * - [declarationClosesAfterMinutes]: hasta inicio + esto se puede declarar la asistencia; no antes de [matchEndMinutes].
+ * - [unrecordedVisibleForMinutes]: un partido sin registrar sigue visible hasta inicio + esto.
  * - [teamWindowOptionsMinutes]: duraciones elegibles de la ventana del equipo.
  * - [teamWindowMinLeadMinutes]: la ventana debe cerrar al menos esto antes del partido.
  * - [minAttendees]: asistencias para que el partido dé puntos ("Van N de M").
@@ -44,6 +50,9 @@ data class GameRules(
     val scanClosesAfterMinutes: Int,
     val matchEndMinutes: Int,
     val noShowOpensAfterMinutes: Int,
+    val noShowClosesAfterMinutes: Int,
+    val declarationClosesAfterMinutes: Int,
+    val unrecordedVisibleForMinutes: Int,
     val teamWindowOptionsMinutes: List<Int>,
     val teamWindowMinLeadMinutes: Int,
     val minAttendees: Int,
@@ -53,8 +62,9 @@ data class GameRules(
 
     /**
      * Si las reglas tienen sentido: nada negativo, al menos una opción de ventana
-     * (todas positivas), al menos un asistente y el fin del partido no antes de
-     * que abra el reporte de no-show.
+     * (todas positivas), al menos un asistente, el fin del partido no antes de
+     * que abra el reporte de no-show, y la declaración de asistencia no cierra
+     * antes de que el partido termine.
      */
     val isCoherent: Boolean
         get() = createMinLeadMinutes >= 0 &&
@@ -62,11 +72,15 @@ data class GameRules(
             scanClosesAfterMinutes >= 0 &&
             matchEndMinutes >= 0 &&
             noShowOpensAfterMinutes >= 0 &&
+            noShowClosesAfterMinutes >= 0 &&
+            declarationClosesAfterMinutes >= 0 &&
+            unrecordedVisibleForMinutes >= 0 &&
             teamWindowMinLeadMinutes >= 0 &&
             minAttendees >= 1 &&
             teamWindowOptionsMinutes.isNotEmpty() &&
             teamWindowOptionsMinutes.all { it > 0 } &&
-            matchEndMinutes >= noShowOpensAfterMinutes
+            matchEndMinutes >= noShowOpensAfterMinutes &&
+            declarationClosesAfterMinutes >= matchEndMinutes
 
     companion object {
         /**
@@ -81,6 +95,9 @@ data class GameRules(
             scanClosesAfterMinutes = SCAN_CLOSES_AFTER_MINUTES.toInt(),
             matchEndMinutes = MATCH_END_MINUTES.toInt(),
             noShowOpensAfterMinutes = NO_SHOW_OPEN_MINUTES.toInt(),
+            noShowClosesAfterMinutes = NO_SHOW_CLOSES_AFTER_MINUTES.toInt(),
+            declarationClosesAfterMinutes = DECLARATION_CLOSES_AFTER_MINUTES.toInt(),
+            unrecordedVisibleForMinutes = UNRECORDED_VISIBLE_FOR_MINUTES.toInt(),
             teamWindowOptionsMinutes = TeamWindow.OPTIONS_MINUTES,
             teamWindowMinLeadMinutes = TeamWindow.MIN_LEAD_MINUTES,
             minAttendees = MatchPoints.FALLBACK_MIN_ATTENDEES,
@@ -101,6 +118,9 @@ data class GameRules(
                 scanClosesAfterMinutes = dto.scanClosesAfterMinutes ?: p.scanClosesAfterMinutes,
                 matchEndMinutes = dto.matchEndMinutes ?: p.matchEndMinutes,
                 noShowOpensAfterMinutes = dto.noShowOpensAfterMinutes ?: p.noShowOpensAfterMinutes,
+                noShowClosesAfterMinutes = dto.noShowClosesAfterMinutes ?: p.noShowClosesAfterMinutes,
+                declarationClosesAfterMinutes = dto.declarationClosesAfterMinutes ?: p.declarationClosesAfterMinutes,
+                unrecordedVisibleForMinutes = dto.unrecordedVisibleForMinutes ?: p.unrecordedVisibleForMinutes,
                 teamWindowOptionsMinutes = dto.teamWindowOptionsMinutes?.distinct()?.sorted()
                     ?: p.teamWindowOptionsMinutes,
                 teamWindowMinLeadMinutes = dto.teamWindowMinLeadMinutes ?: p.teamWindowMinLeadMinutes,
