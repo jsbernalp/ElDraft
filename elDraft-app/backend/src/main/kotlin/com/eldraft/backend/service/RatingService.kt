@@ -12,16 +12,17 @@ class RatingInvalid(message: String) : RuntimeException(message)
 /**
  * Calificación post-partido en 3 criterios (habilidad, deportividad,
  * responsabilidad), cada uno 1-5.
- * Reglas: solo quien asistió puede calificar; solo a otros asistentes; sin
- * autocalificarse; sin duplicar. Al guardar, recalcula los 3 atributos
+ * Reglas: solo quien asistió puede calificar (escaneó, o quedó presente en la
+ * declaración del organizador: [RatingRepository.canRate]); solo a otros
+ * participantes; sin autocalificarse; sin duplicar. Al guardar, recalcula los 3 atributos
  * (promedio) del jugador calificado.
  */
 class RatingService(
     private val ratings: RatingRepository,
 ) {
-    /** Compañeros calificables (asistentes) para el solicitante. */
+    /** Compañeros calificables (asistentes y presentes declarados) para el solicitante. */
     fun teammatesToRate(convocatoryId: UUID, requesterId: UUID): List<TeammateRecord> {
-        if (!ratings.attended(convocatoryId, requesterId)) {
+        if (!ratings.canRate(convocatoryId, requesterId)) {
             throw RatingForbidden("Solo quienes asistieron pueden calificar")
         }
         return ratings.teammates(convocatoryId, requesterId)
@@ -40,11 +41,11 @@ class RatingService(
             throw RatingInvalid("Cada criterio debe estar entre 1 y 5")
         }
         if (raterId == ratedPlayerId) throw RatingForbidden("No puedes calificarte a ti mismo")
-        if (!ratings.attended(convocatoryId, raterId)) {
+        if (!ratings.canRate(convocatoryId, raterId)) {
             throw RatingForbidden("Solo quienes asistieron pueden calificar")
         }
-        // El calificado debe ser calificable: asistente validado o el organizador
-        // (que es calificable aunque no se haya presentado).
+        // El calificado debe ser calificable: asistente validado, presente
+        // declarado o el organizador (calificable aunque no se haya presentado).
         if (!ratings.isRateable(convocatoryId, ratedPlayerId)) {
             throw RatingForbidden("Solo puedes calificar a participantes del partido")
         }

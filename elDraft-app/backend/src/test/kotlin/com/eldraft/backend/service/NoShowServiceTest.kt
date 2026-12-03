@@ -83,6 +83,8 @@ class NoShowServiceTest {
     private fun lifecycleWithAttendees(vararg attendees: UUID) = MatchLifecycle(
         ratings = object : com.eldraft.backend.repository.RatingRepository() {
             override fun attended(convocatoryId: UUID, userId: UUID) = userId in attendees
+            override fun canRate(convocatoryId: UUID, userId: UUID) = userId in attendees
+            override fun hasAnyScan(convocatoryId: UUID) = attendees.isNotEmpty()
         },
         declarations = FakeDeclarationRepo(),
         noShow = FakeNoShowRepo(organizerId, scheduledAt, mutableSetOf()),

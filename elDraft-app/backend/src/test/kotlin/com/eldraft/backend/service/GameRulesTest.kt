@@ -41,6 +41,9 @@ class GameRulesTest {
         // 6-7. Reporte de no-show: abre a +15 min, cierra a +48 h.
         assertEquals(Duration.ofMinutes(15), p.noShowOpensAfter)
         assertEquals(Duration.ofHours(48), p.noShowClosesAfter)
+        // Declarar asistencia: cierra a + 48 h; la tarjeta "sin registro" sigue 24 h más.
+        assertEquals(Duration.ofHours(48), p.declarationClosesAfter)
+        assertEquals(Duration.ofHours(24), p.unrecordedVisibleFor)
         // 8. Compañerismo a las 24 h.
         assertEquals(Duration.ofHours(24), p.sportsmanshipAfter)
         // 9. Choque de horario: 60 min.
@@ -86,6 +89,8 @@ class GameRulesTest {
         assertEquals(Duration.ofSeconds(330), t.pointsSettleAfter)
         assertEquals(Duration.ofMinutes(1), t.noShowOpensAfter)
         assertEquals(Duration.ofMinutes(30), t.noShowClosesAfter)
+        assertEquals(Duration.ofMinutes(30), t.declarationClosesAfter)
+        assertEquals(Duration.ofMinutes(10), t.unrecordedVisibleFor)
         assertEquals(Duration.ofMinutes(15), t.sportsmanshipAfter)
         assertEquals(Duration.ofMinutes(5), t.matchDuration)
         assertEquals(1L, t.cancelPenaltyMinutes)
@@ -116,6 +121,11 @@ class GameRulesTest {
             assertTrue(r.scanClosesAfter < r.pointsSettleAfter, name)
             assertTrue(r.pointsSettleAfter < r.sportsmanshipAfter, name)
             assertTrue(r.sportsmanshipAfter < r.noShowClosesAfter, name)
+            // Declarar: abre al fin del partido y cierra con el no-show; el margen
+            // de la tarjeta "sin registro" es positivo.
+            assertTrue(r.matchEnd < r.declarationClosesAfter, name)
+            assertEquals(r.noShowClosesAfter, r.declarationClosesAfter, name)
+            assertTrue(r.unrecordedVisibleFor > Duration.ZERO, name)
             // Antes del inicio: penalización por cancelar < anticipación mínima =
             // QR abre = Salvavidas = penalización por retirarse = cierre de la ventana de equipo.
             assertTrue(Duration.ofMinutes(r.cancelPenaltyMinutes) < r.createMinLead, name)
@@ -233,5 +243,11 @@ class GameRulesTest {
                 """"teamWindowOptionsMinutes":[1,2,5,10],"teamWindowMinLeadMinutes":2,"minAttendees":1}""",
             json.encodeToString(t.toDto()),
         )
+    }
+
+    @Test
+    fun el_aviso_de_arranque_incluye_el_plazo_de_declarar_y_el_margen_sin_registro() {
+        assertTrue("Declarar asistencia: cierra a + 30 min; partido sin registro visible 10 min más" in t.describe())
+        assertTrue("Declarar asistencia: cierra a + 48 h; partido sin registro visible 24 h más" in p.describe())
     }
 }

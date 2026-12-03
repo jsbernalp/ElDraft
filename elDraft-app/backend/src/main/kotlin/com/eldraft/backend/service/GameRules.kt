@@ -55,6 +55,16 @@ data class GameRules(
     val noShowOpensAfter: Duration,
     /** Cierre del reporte de no-show (y de la visibilidad del partido para el jugador). */
     val noShowClosesAfter: Duration,
+    /**
+     * Cierre de la declaración de asistencia del organizador, contado desde el
+     * inicio. Pasado esto no se declara ni se re-declara; la lista se sigue leyendo.
+     */
+    val declarationClosesAfter: Duration,
+    /**
+     * Cuánto sigue visible la tarjeta de un partido "sin registro" (cero escaneos y
+     * ninguna declaración), contado desde inicio + [declarationClosesAfter].
+     */
+    val unrecordedVisibleFor: Duration,
     /** Reparto del compañerismo, contado desde el inicio. */
     val sportsmanshipAfter: Duration,
     /**
@@ -156,6 +166,8 @@ data class GameRules(
         "Fin del partido: inicio + ${short(matchEnd)}",
         "Liquidación de puntos: inicio + ${short(pointsSettleAfter)}",
         "No-show: abre a + ${short(noShowOpensAfter)}, cierra a + ${short(noShowClosesAfter)}",
+        "Declarar asistencia: cierra a + ${short(declarationClosesAfter)}; " +
+            "partido sin registro visible ${short(unrecordedVisibleFor)} más",
         "Compañerismo: inicio + ${short(sportsmanshipAfter)}",
         "Choque de horario: ${short(matchDuration)}",
         "Penalización: cancelar con <= $cancelPenaltyMinutes min, retirarse con < $withdrawPenaltyMinutes min",
@@ -181,6 +193,8 @@ data class GameRules(
             settleGrace = Duration.ofMinutes(1),
             noShowOpensAfter = Duration.ofMinutes(15),
             noShowClosesAfter = Duration.ofHours(48),
+            declarationClosesAfter = Duration.ofHours(48),
+            unrecordedVisibleFor = Duration.ofHours(24),
             sportsmanshipAfter = Duration.ofHours(24),
             matchDuration = Duration.ofMinutes(60),
             cancelPenaltyMinutes = 20,
@@ -214,6 +228,8 @@ data class GameRules(
             settleGrace = Duration.ofSeconds(30),
             noShowOpensAfter = Duration.ofMinutes(1),
             noShowClosesAfter = Duration.ofMinutes(30),
+            declarationClosesAfter = Duration.ofMinutes(30),
+            unrecordedVisibleFor = Duration.ofMinutes(10),
             sportsmanshipAfter = Duration.ofMinutes(15),
             matchDuration = Duration.ofMinutes(5),
             cancelPenaltyMinutes = 1,

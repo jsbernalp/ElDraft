@@ -21,13 +21,18 @@ class PushCopyTest {
 
     private val all: Map<String, PushText> = mapOf(
         "new_postulation" to PushCopy.newPostulation(longName, longFormat),
-        "postulation_withdrawn" to PushCopy.postulationWithdrawn(longName, longFormat),
+        "postulation_withdrawn/approved" to PushCopy.postulationWithdrawnApproved(longName, longFormat, 999),
+        "postulation_withdrawn/approved_lleno" to PushCopy.postulationWithdrawnApproved(longName, longFormat, 0),
+        "postulation_withdrawn/pending" to PushCopy.postulationWithdrawnPending(longName, longFormat),
+        "postulation_withdrawn/clash_aprobado" to PushCopy.postulationReleasedByClash(longName, longFormat, false, 3),
+        "postulation_withdrawn/clash_propia" to PushCopy.postulationReleasedByClash(longName, longFormat, true, null),
         "postulation_approved" to PushCopy.postulationDecision("approved", longFormat),
         "postulation_rejected" to PushCopy.postulationDecision("rejected", longFormat),
         "postulation_other" to PushCopy.postulationDecision("pending", longFormat),
         "postulation_cancelled/approval" to PushCopy.postulationCancelledByApproval(longFormat),
         "postulation_cancelled/own" to PushCopy.postulationCancelledByOwnConvocatory(longFormat),
         "convocatory_cancelled" to PushCopy.convocatoryCancelled(longFormat, "2026-12-30T19:00:00"),
+        "postulation_cancelled/convocatoria" to PushCopy.postulationCancelledByConvocatory(longFormat, "2026-12-30T19:00:00"),
         "new_convocatory" to PushCopy.newConvocatory(longFormat),
         "new_convocatory/free" to PushCopy.newConvocatory(longFormat, 21),
         "convocatory_reminder" to PushCopy.convocatoryReminder(longFormat),
@@ -67,7 +72,7 @@ class PushCopyTest {
     fun `los cuerpos llevan los datos que el usuario necesita`() {
         assertTrue(longName in all.getValue("new_postulation").body)
         assertTrue(longFormat in all.getValue("new_postulation").body)
-        assertTrue(longName in all.getValue("postulation_withdrawn").body)
+        assertTrue(longName in all.getValue("postulation_withdrawn/approved").body)
         assertTrue("miércoles 30 de diciembre" in all.getValue("convocatory_cancelled").body)
         val invite = all.getValue("team_invite").body
         assertTrue(longName in invite && longTeam in invite)
@@ -77,6 +82,15 @@ class PushCopyTest {
             val body = all.getValue(type).body
             assertTrue(longName in body && position in body && longFormat in body, "$type sin nombre, posición o formato")
         }
+    }
+
+    @Test
+    fun `el aviso al pendiente de un partido cancelado dice formato y fecha`() {
+        val copy = PushCopy.postulationCancelledByConvocatory("Fútbol 5", "2026-12-03T19:00")
+        assertTrue(copy.title.length <= PushCopy.MAX_TITLE_LENGTH, copy.title)
+        assertTrue("Fútbol 5" in copy.body && "jueves 3 de diciembre" in copy.body, copy.body)
+        // No es el aviso de los aprobados.
+        assertTrue(copy.title != PushCopy.convocatoryCancelled("Fútbol 5", "2026-12-03T19:00").title)
     }
 
     @Test
@@ -130,5 +144,34 @@ class PushCopyTest {
     private companion object {
         /** Los nombres de todo el catálogo de insignias (capa 3b). */
         val BADGE_NAMES = com.eldraft.backend.service.BadgeKey.entries.map { it.pushName }
+    }
+
+    @Test
+    fun `retiro de un aprobado dice cuantos cupos quedan con su plural`() {
+        val uno = PushCopy.postulationWithdrawnApproved("Ana", "Fútbol 5", 1).body
+        val varios = PushCopy.postulationWithdrawnApproved("Ana", "Fútbol 5", 3).body
+        assertTrue("queda 1." in uno && "cupo" in uno, uno)
+        assertTrue("quedan 3." in varios && "cupo" in varios, varios)
+    }
+
+    @Test
+    fun `retiro de un aprobado sin cupos libres no promete un cupo reabierto`() {
+        val body = PushCopy.postulationWithdrawnApproved("Ana", "Fútbol 5", 0).body
+        assertTrue("cupo" !in body, body)
+    }
+
+    @Test
+    fun `retiro de un pendiente no habla de cupos`() {
+        val body = PushCopy.postulationWithdrawnPending("Ana", "Fútbol 5").body
+        assertTrue("cupo" !in body.lowercase(), body)
+        assertTrue("Ana" in body && "Fútbol 5" in body, body)
+    }
+
+    @Test
+    fun `choque de horario distingue partido propio de aprobacion y cupos solo si habia`() {
+        val propio = PushCopy.postulationReleasedByClash("Ana", "Fútbol 5", true, null).body
+        val otro = PushCopy.postulationReleasedByClash("Ana", "Fútbol 5", false, 1).body
+        assertTrue("propio" in propio && "cupo" !in propio, propio)
+        assertTrue("otro" in otro && "queda 1" in otro, otro)
     }
 }

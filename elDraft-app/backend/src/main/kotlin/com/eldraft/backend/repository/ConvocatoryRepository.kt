@@ -65,6 +65,10 @@ data class ConvocatoryRecord(
     /** Respuestas del equipo (solo se rellenan para el organizador). */
     val teamResponded: Int? = null,
     val teamInvited: Int? = null,
+    /** Estado de asistencia para QUIEN CONSULTA ("pending" | "recorded" | "unrecorded"); lo llena `/convocatories/mine`. */
+    val attendanceRecord: String? = null,
+    /** True si QUIEN CONSULTA puede calificar en esta convocatoria; lo llena `/convocatories/mine`. */
+    val canRate: Boolean = false,
 )
 
 /**

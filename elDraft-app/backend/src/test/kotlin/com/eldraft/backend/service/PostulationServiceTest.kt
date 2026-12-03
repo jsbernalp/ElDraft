@@ -1,6 +1,7 @@
 package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.FcmService
+import com.eldraft.backend.notifications.PushCopy
 import com.eldraft.backend.repository.ConvocatoryRecord
 import com.eldraft.backend.repository.ConvocatoryRepository
 import com.eldraft.backend.repository.MyPostulationRecord
@@ -251,6 +252,28 @@ class PostulationServiceTest {
         assertEquals(1, result.size, "Un partido futuro vigente debe seguir listado")
     }
 
+    @Test
+    fun mis_postulaciones_vienen_decoradas_con_attendanceRecord_y_canRate() {
+        // La lista del jugador debe traer el estado de asistencia del partido y si
+        // puede calificar, para que la app decida qué botones mostrar.
+        val canRateLifecycle = MatchLifecycle(
+            ratings = object : RatingRepository() {
+                override fun attended(convocatoryId: UUID, userId: UUID) = false
+                override fun canRate(convocatoryId: UUID, userId: UUID) = true
+                override fun hasAnyScan(convocatoryId: UUID) = false
+            },
+            declarations = inertDeclarations(),
+            noShow = inertNoShow(),
+        )
+        val repo = FakePostulationRepo(mine = listOf(mine("approved", futureConvocatory())))
+        val service = PostulationService(repo, FakeConvocatoryRepo(null), FakeUserRepo(), fcmDisabled, canRateLifecycle)
+
+        val item = service.getMyPostulations(playerId).single()
+
+        assertEquals("pending", item.attendanceRecord, "Sin registro de asistencia la lista debe decir pending")
+        assertTrue(item.canRate, "Si el lifecycle permite calificar, la lista debe marcarlo")
+    }
+
     // --- Aprobar: cupos que quedan y "¡partido completo!" ---
 
     /** Repo con estado: las postulaciones de la convocatoria cambian al decidir. */
@@ -439,6 +462,8 @@ class PostulationServiceTest {
         val scanned = MatchLifecycle(
             ratings = object : RatingRepository() {
                 override fun attended(convocatoryId: UUID, userId: UUID) = true
+                override fun canRate(convocatoryId: UUID, userId: UUID) = true
+                override fun hasAnyScan(convocatoryId: UUID) = true
             },
             declarations = inertDeclarations(),
             noShow = inertNoShow(),
@@ -453,5 +478,95 @@ class PostulationServiceTest {
             ).withdraw(postulationId, playerId)
         }
         assertEquals(emptyList(), cards.lateWithdraws)
+    }
+
+    // --- push al organizador cuando se libera una postulación ---
+
+    private class SentPush(val title: String, val body: String, val data: Map<String, String>)
+
+    /** FCM que no envía nada y captura cada intento. */
+    private class CapturingFcm : FcmService(serviceAccountPath = null) {
+        val sent = mutableListOf<SentPush>()
+        override fun sendToToken(token: String?, title: String, body: String, data: Map<String, String>): Boolean {
+            sent += SentPush(title, body, data)
+            return true
+        }
+        fun released() = sent.filter { it.data["type"] == "postulation_withdrawn" }
+    }
+
+    private fun withdrawing(status: String, others: List<PostulationRecord>, fcm: CapturingFcm) {
+        val me = postulation(status = status)
+        PostulationService(
+            StatefulPostulationRepo(listOf(me) + others), FakeConvocatoryRepo(futureConvocatory()),
+            FakeUserRepo(), fcm, inertMatchLifecycle(),
+        ).withdraw(postulationId, playerId)
+    }
+
+    @Test
+    fun retirar_un_aprobado_avisa_al_organizador_con_los_cupos_ya_liberados() {
+        val fcm = CapturingFcm()
+        // 3 cupos: 2 aprobados más + el que se retira → tras liberar queda 1.
+        withdrawing("approved", listOf(post("approved"), post("approved")), fcm)
+
+        val push = fcm.released().single()
+        assertEquals("Uno se bajó del bus", push.title)
+        assertTrue("Se reabrió un cupo, queda 1." in push.body, push.body)
+        assertEquals(
+            mapOf(
+                "type" to "postulation_withdrawn",
+                "convocatoryId" to convocatoryId.toString(),
+                "postulationId" to postulationId.toString(),
+            ),
+            push.data,
+        )
+    }
+
+    @Test
+    fun retirar_un_aprobado_con_varios_cupos_libres_usa_el_plural() {
+        val fcm = CapturingFcm()
+        withdrawing("approved", emptyList(), fcm)
+        assertTrue("quedan 3." in fcm.released().single().body)
+    }
+
+    @Test
+    fun retirar_un_pendiente_avisa_sin_hablar_de_cupos() {
+        val fcm = CapturingFcm()
+        withdrawing("pending", listOf(post("approved")), fcm)
+
+        val push = fcm.released().single()
+        assertFalse("cupo" in push.body.lowercase(), push.body)
+        assertEquals(PushCopy.postulationWithdrawnPending("Test", "Fútbol 5").body, push.body)
+    }
+
+    @Test
+    fun aprobar_en_un_partido_cancela_la_pendiente_solapada_y_avisa_a_su_organizador_sin_cupos() {
+        val clashId = UUID.randomUUID()
+        val fcm = CapturingFcm()
+        val postRepo = FakePostulationRepo(
+            byId = postulation(),
+            mine = listOf(mine(clashId, "pending", "2026-06-10T19:30:00")),
+        )
+        PostulationService(
+            postRepo, FakeConvocatoryRepo(convocatory()), FakeUserRepo(), fcm, inertMatchLifecycle(),
+        ).approve(postulationId, organizerId)
+
+        val push = fcm.released().single()
+        assertEquals("Se le cruzó el horario", push.title)
+        assertFalse("cupo" in push.body.lowercase(), push.body)
+        assertTrue("lo aceptaron en otro" in push.body, push.body)
+        assertEquals(clashId.toString(), push.data["convocatoryId"])
+    }
+
+    @Test
+    fun un_fallo_al_avisar_al_organizador_no_rompe_el_retiro() {
+        val fcm = object : FcmService(serviceAccountPath = null) {
+            override fun sendToToken(token: String?, title: String, body: String, data: Map<String, String>): Boolean =
+                error("FCM caído")
+        }
+        val repo = StatefulPostulationRepo(listOf(postulation(status = "pending")))
+        PostulationService(
+            repo, FakeConvocatoryRepo(futureConvocatory()), FakeUserRepo(), fcm, inertMatchLifecycle(),
+        ).withdraw(postulationId, playerId)
+        assertEquals("cancelled", repo.byId[postulationId]?.status)
     }
 }

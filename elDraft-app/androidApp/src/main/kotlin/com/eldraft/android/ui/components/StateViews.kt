@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
@@ -29,6 +30,8 @@ fun LoadingState(modifier: Modifier = Modifier) {
  * Estado vacío consistente: la mascota con el gesto de [moment] (parpadeando en
  * reposo), un título y un mensaje secundario, todo centrado. Usado cuando una lista
  * no tiene elementos. [mascotSize] baja a `mascotSm` dentro de hojas y filas.
+ * Con [compact] no ocupa la pantalla: se ajusta a su contenido y al ancho disponible,
+ * para vivir dentro de una tarjeta.
  */
 @Composable
 fun EmptyState(
@@ -36,9 +39,15 @@ fun EmptyState(
     message: String,
     modifier: Modifier = Modifier,
     moment: MascotMoment = MascotMoment.IDLE,
-    mascotSize: Dp = ElDraftTheme.size.mascotMd,
+    compact: Boolean = false,
+    mascotSize: Dp = if (compact) ElDraftTheme.size.mascotSm else ElDraftTheme.size.mascotMd,
 ) {
-    Box(modifier.fillMaxSize().padding(ElDraftTheme.spacing.xxl), contentAlignment = Alignment.Center) {
+    val box = if (compact) {
+        modifier.fillMaxWidth().padding(vertical = ElDraftTheme.spacing.md)
+    } else {
+        modifier.fillMaxSize().padding(ElDraftTheme.spacing.xxl)
+    }
+    Box(box, contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.sm),

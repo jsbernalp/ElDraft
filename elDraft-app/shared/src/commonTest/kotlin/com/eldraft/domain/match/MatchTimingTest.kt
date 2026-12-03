@@ -1,9 +1,14 @@
 package com.eldraft.domain.match
 
+import com.eldraft.core.network.eldraftJson
+import com.eldraft.data.models.Convocatory
+import com.eldraft.data.models.MyPostulation
+import com.eldraft.domain.rules.GameRules
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
+import kotlinx.serialization.decodeFromString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -119,5 +124,160 @@ class MatchTimingTest {
         assertFalse(ScanWindow.Closed.allowsQr)
         assertFalse(ScanWindow.Cancelled.allowsQr)
         assertFalse(scanWindow(SCHEDULED_AT, now = at(-61), zone = ZONE).allowsQr)
+    }
+
+    // --- Acciones post-partido ---
+
+    private val OVER = at(MATCH_END_MINUTES)
+    private val BEFORE_END = at(MATCH_END_MINUTES - 1)
+
+    private fun org(record: String?, canRate: Boolean = false, noShow: Boolean = false, now: Instant = OVER) =
+        organizerPostMatchActions(SCHEDULED_AT, record, canRate, noShow, now = now, zone = ZONE)
+
+    private fun player(record: String?, canRate: Boolean = false, consensus: Boolean = false, now: Instant = OVER) =
+        playerPostMatchActions(SCHEDULED_AT, record, canRate, consensus, now = now, zone = ZONE)
+
+    @Test
+    fun attendanceRecord_traduce_el_texto_del_backend() {
+        assertEquals(AttendanceRecord.PENDING, AttendanceRecord.of("pending"))
+        assertEquals(AttendanceRecord.RECORDED, AttendanceRecord.of("recorded"))
+        assertEquals(AttendanceRecord.UNRECORDED, AttendanceRecord.of("unrecorded"))
+        assertEquals(AttendanceRecord.UNKNOWN, AttendanceRecord.of(null))
+        assertEquals(AttendanceRecord.UNKNOWN, AttendanceRecord.of("algo-nuevo"))
+    }
+
+    @Test
+    fun organizador_antes_del_fin_no_tiene_acciones() {
+        for (r in listOf("pending", "recorded", "unrecorded", null)) {
+            assertEquals(PostMatchActions.NONE, org(r, canRate = true, now = BEFORE_END), r.toString())
+        }
+    }
+
+    @Test
+    fun organizador_con_registro_declara_y_califica_segun_canRate() {
+        assertEquals(
+            PostMatchActions(showAttendance = true, attendanceEnabled = true, showRate = true, rateEnabled = true, unrecorded = false),
+            org("recorded", canRate = true),
+        )
+        assertFalse(org("recorded", canRate = false).rateEnabled)
+    }
+
+    @Test
+    fun organizador_con_registro_pending_ve_las_dos_y_califica_deshabilitado() {
+        val a = org("pending", canRate = false)
+        assertTrue(a.showAttendance)
+        assertTrue(a.attendanceEnabled)
+        assertTrue(a.showRate)
+        assertFalse(a.rateEnabled)
+    }
+
+    @Test
+    fun organizador_ausente_por_consenso_no_puede_declarar_pero_ve_la_card() {
+        val a = org("recorded", canRate = true, noShow = true)
+        assertTrue(a.showAttendance)
+        assertFalse(a.attendanceEnabled)
+        assertTrue(a.showRate)
+    }
+
+    @Test
+    fun organizador_sin_registro_solo_ve_el_aviso() {
+        val a = org("unrecorded", canRate = true)
+        assertEquals(PostMatchActions.NONE.copy(unrecorded = true), a)
+    }
+
+    @Test
+    fun organizador_con_backend_viejo_conserva_el_comportamiento_de_antes() {
+        val a = org(null, canRate = false)
+        assertTrue(a.showAttendance)
+        assertTrue(a.attendanceEnabled)
+        assertTrue(a.showRate)
+        assertTrue(a.rateEnabled)
+        assertFalse(a.unrecorded)
+        assertFalse(org(null, noShow = true).attendanceEnabled)
+    }
+
+    @Test
+    fun jugador_antes_del_fin_no_tiene_acciones() {
+        for (r in listOf("pending", "recorded", null)) {
+            assertEquals(PostMatchActions.NONE, player(r, canRate = true, now = BEFORE_END), r.toString())
+        }
+    }
+
+    @Test
+    fun jugador_con_consenso_de_no_show_califica_antes_del_fin() {
+        val a = player("recorded", canRate = true, consensus = true, now = BEFORE_END)
+        assertTrue(a.showRate)
+        assertTrue(a.rateEnabled)
+        assertFalse(a.showAttendance)
+    }
+
+    @Test
+    fun jugador_con_registro_califica_segun_canRate() {
+        assertTrue(player("recorded", canRate = true).rateEnabled)
+        assertFalse(player("recorded", canRate = false).rateEnabled)
+        assertTrue(player("recorded", canRate = true).showRate)
+    }
+
+    @Test
+    fun jugador_con_registro_pending_ve_calificar_deshabilitado() {
+        val a = player("pending", canRate = false)
+        assertTrue(a.showRate)
+        assertFalse(a.rateEnabled)
+        assertFalse(a.unrecorded)
+    }
+
+    @Test
+    fun jugador_que_reporto_no_show_sin_consenso_sigue_viendo_calificar_deshabilitado() {
+        // Decisión 9: el partido terminó, su registro sigue pending y no hay consenso.
+        val a = player("pending", canRate = false, consensus = false)
+        assertTrue(a.showRate)
+        assertFalse(a.rateEnabled)
+    }
+
+    @Test
+    fun jugador_sin_registro_solo_ve_el_aviso_tambien_con_consenso_antes_del_fin() {
+        assertEquals(PostMatchActions.NONE.copy(unrecorded = true), player("unrecorded", canRate = true))
+        assertEquals(
+            PostMatchActions.NONE.copy(unrecorded = true),
+            player("unrecorded", consensus = true, now = BEFORE_END),
+        )
+    }
+
+    @Test
+    fun jugador_con_backend_viejo_conserva_el_comportamiento_de_antes() {
+        val a = player(null, canRate = false)
+        assertTrue(a.showRate)
+        assertTrue(a.rateEnabled)
+        assertFalse(a.unrecorded)
+        assertTrue(player(null, consensus = true, now = BEFORE_END).rateEnabled)
+    }
+
+    @Test
+    fun accionesPostPartido_sin_reglas_usan_las_de_produccion() {
+        assertEquals(
+            organizerPostMatchActions(SCHEDULED_AT, "recorded", true, false, GameRules.PRODUCTION, OVER, ZONE),
+            org("recorded", canRate = true),
+        )
+        assertEquals(
+            playerPostMatchActions(SCHEDULED_AT, "pending", false, false, GameRules.PRODUCTION, OVER, ZONE),
+            player("pending"),
+        )
+    }
+
+    @Test
+    fun convocatory_y_myPostulation_deserializan_el_respaldo_de_asistencia() {
+        val conv = """{"id":"c","organizerId":"o","lat":1.0,"lng":2.0,"slotsNeeded":1,"positionRequired":"x",
+            "format":"f","ambiente":"a","scheduledAt":"$SCHEDULED_AT","attendanceRecord":"unrecorded","canRate":true,"nuevo":1}"""
+        val c = eldraftJson.decodeFromString<Convocatory>(conv)
+        assertEquals("unrecorded", c.attendanceRecord)
+        assertTrue(c.canRate)
+        val mine = eldraftJson.decodeFromString<MyPostulation>(
+            """{"id":"p","status":"approved","convocatory":$conv,"attendanceRecord":"pending","canRate":false}""",
+        )
+        assertEquals("pending", mine.attendanceRecord)
+        assertFalse(mine.canRate)
+        val old = eldraftJson.decodeFromString<MyPostulation>("""{"id":"p","status":"approved","convocatory":$conv}""")
+        assertNull(old.attendanceRecord)
+        assertEquals(AttendanceRecord.UNKNOWN, AttendanceRecord.of(old.attendanceRecord))
     }
 }

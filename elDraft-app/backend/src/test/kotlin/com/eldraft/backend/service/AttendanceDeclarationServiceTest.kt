@@ -123,6 +123,38 @@ class AttendanceDeclarationServiceTest {
         assertFailsWith<DeclarationWindowClosed> { svc.declare(convocatoryId, organizerId, setOf(p.playerId)) }
     }
 
+    // --- Plazo de declaración (inicio + 48 h) ---
+
+    @Test
+    fun declarar_justo_antes_del_plazo_se_acepta() {
+        val p = row()
+        val repo = FakeRepo(organizerId, scheduledAt, listOf(p))
+        val svc = AttendanceDeclarationService(repo, clockAt(scheduledAt.plusHours(48).minusMinutes(1)))
+        svc.declare(convocatoryId, organizerId, setOf(p.playerId))
+        assertTrue(repo.confirmed)
+    }
+
+    @Test
+    fun declarar_pasado_el_plazo_falla_sin_tocar_nada() {
+        val p = row()
+        val repo = FakeRepo(organizerId, scheduledAt, listOf(p))
+        val svc = AttendanceDeclarationService(repo, clockAt(scheduledAt.plusHours(48).plusMinutes(1)))
+        val e = assertFailsWith<DeclarationWindowClosed> { svc.declare(convocatoryId, organizerId, setOf(p.playerId)) }
+        assertEquals("El plazo para declarar la asistencia ya cerró", e.message)
+        assertTrue(repo.marks.isEmpty())
+        assertFalse(repo.confirmed)
+    }
+
+    @Test
+    fun re_declarar_pasado_el_plazo_tampoco_se_puede_pero_la_lista_se_sigue_leyendo() {
+        val previo = row(markedNoShow = true)
+        val repo = FakeRepo(organizerId, scheduledAt, listOf(previo))
+        val svc = AttendanceDeclarationService(repo, clockAt(scheduledAt.plusHours(48)))
+        assertFailsWith<DeclarationWindowClosed> { svc.declare(convocatoryId, organizerId, emptySet()) }
+        assertTrue(repo.recomputedAttendance.isEmpty())
+        assertEquals(1, svc.attendanceList(convocatoryId, organizerId).size)
+    }
+
     // --- Validación de la lista ---
 
     @Test
@@ -224,6 +256,17 @@ class AttendanceDeclarationServiceTest {
         val onTime = AttendanceDeclarationService(repo, clockAt(scheduledAt.plusMinutes(5)), GameRules.TESTING)
         onTime.declare(convocatoryId, organizerId, setOf(p.playerId))
         assertTrue(repo.confirmed)
+    }
+
+    @Test
+    fun con_el_perfil_de_pruebas_el_plazo_de_declarar_cierra_a_mas_30() {
+        val p = row()
+        val late = AttendanceDeclarationService(
+            FakeRepo(organizerId, scheduledAt, listOf(p)),
+            clockAt(scheduledAt.plusMinutes(30)),
+            GameRules.TESTING,
+        )
+        assertFailsWith<DeclarationWindowClosed> { late.declare(convocatoryId, organizerId, setOf(p.playerId)) }
     }
     // --- Tarjetas (capa 3c): rojas por ausencia ---
 

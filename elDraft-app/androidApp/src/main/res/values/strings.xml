@@ -281,6 +281,10 @@
     <string name="action_show_qr">Mostrar QR</string>
     <string name="action_attendance">Asistencia</string>
     <string name="action_rate">Calificar</string>
+    <string name="match_unrecorded_title">Partido sin registro</string>
+    <string name="match_unrecorded_message">Nadie registró la asistencia a tiempo, así que este partido no se califica.</string>
+    <string name="rating_locked_player">Podrás calificar cuando el organizador registre la asistencia</string>
+    <string name="rating_locked_organizer">Declara la asistencia para poder calificar</string>
     <string name="cancel_match_button">Cancelar partido</string>
     <string name="fab_add">+</string>
 

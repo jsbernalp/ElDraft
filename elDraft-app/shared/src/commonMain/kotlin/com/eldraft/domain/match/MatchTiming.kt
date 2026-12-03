@@ -186,3 +186,128 @@ fun arrivalOf(minutesBeforeStart: Int?): Arrival? = when {
     minutesBeforeStart == 0 -> Arrival.ON_TIME
     else -> Arrival.LATE
 }
+
+/**
+ * Estado del respaldo de asistencia de un partido, tal como lo informa el backend
+ * (`attendanceRecord`: "pending" | "recorded" | "unrecorded"):
+ *  - [PENDING]    aún sin escaneos ni declaración, y el plazo no venció.
+ *  - [RECORDED]   hay al menos un escaneo o una declaración del organizador.
+ *  - [UNRECORDED] sin registro: cero escaneos y ninguna declaración.
+ *  - [UNKNOWN]    el backend no informó el campo (servidor viejo): se actúa como antes.
+ */
+enum class AttendanceRecord {
+    PENDING, RECORDED, UNRECORDED, UNKNOWN;
+
+    companion object {
+        fun of(raw: String?): AttendanceRecord = when (raw?.lowercase()) {
+            "pending" -> PENDING
+            "recorded" -> RECORDED
+            "unrecorded" -> UNRECORDED
+            else -> UNKNOWN
+        }
+    }
+}
+
+/**
+ * Qué acciones post-partido muestra la card y cuáles deja habilitadas.
+ * [unrecorded] marca el partido "sin registro": no hay acciones, solo el aviso.
+ * Cuando [showRate] es true y [rateEnabled] false, la UI muestra Calificar
+ * deshabilitado con su motivo debajo (patrón de `ScanWindow`).
+ */
+data class PostMatchActions(
+    val showAttendance: Boolean,
+    val attendanceEnabled: Boolean,
+    val showRate: Boolean,
+    val rateEnabled: Boolean,
+    val unrecorded: Boolean,
+) {
+    companion object {
+        val NONE = PostMatchActions(
+            showAttendance = false,
+            attendanceEnabled = false,
+            showRate = false,
+            rateEnabled = false,
+            unrecorded = false,
+        )
+    }
+}
+
+/** [organizerPostMatchActions] con las reglas vigentes ([ActiveGameRules.current]). */
+fun organizerPostMatchActions(
+    scheduledAt: String,
+    attendanceRecord: String?,
+    canRate: Boolean,
+    organizerNoShow: Boolean,
+    now: Instant = Clock.System.now(),
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+): PostMatchActions = organizerPostMatchActions(
+    scheduledAt, attendanceRecord, canRate, organizerNoShow, ActiveGameRules.current, now, zone,
+)
+
+/**
+ * Acciones post-partido del organizador. Antes del fin no hay ninguna. Tras el
+ * fin: Asistencia (deshabilitada si el consenso lo marcó ausente) y Calificar
+ * (habilitada con [canRate]). Con registro `unrecorded` solo queda el aviso.
+ * Con registro desconocido (backend viejo) Calificar queda habilitada como antes.
+ */
+fun organizerPostMatchActions(
+    scheduledAt: String,
+    attendanceRecord: String?,
+    canRate: Boolean,
+    organizerNoShow: Boolean,
+    rules: GameRules,
+    now: Instant = Clock.System.now(),
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+): PostMatchActions {
+    if (!isMatchOver(scheduledAt, rules, now, zone)) return PostMatchActions.NONE
+    val record = AttendanceRecord.of(attendanceRecord)
+    if (record == AttendanceRecord.UNRECORDED) return PostMatchActions.NONE.copy(unrecorded = true)
+    return PostMatchActions(
+        showAttendance = true,
+        attendanceEnabled = !organizerNoShow,
+        showRate = true,
+        rateEnabled = record == AttendanceRecord.UNKNOWN || canRate,
+        unrecorded = false,
+    )
+}
+
+/** [playerPostMatchActions] con las reglas vigentes ([ActiveGameRules.current]). */
+fun playerPostMatchActions(
+    scheduledAt: String,
+    attendanceRecord: String?,
+    canRate: Boolean,
+    consensusNoShow: Boolean,
+    now: Instant = Clock.System.now(),
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+): PostMatchActions = playerPostMatchActions(
+    scheduledAt, attendanceRecord, canRate, consensusNoShow, ActiveGameRules.current, now, zone,
+)
+
+/**
+ * Acciones post-partido del jugador aprobado. Calificar aparece tras el fin del
+ * partido o apenas el consenso marca al organizador ausente ([consensusNoShow]);
+ * antes de eso no hay nada. Se habilita con [canRate]; con registro `pending`
+ * (incluido quien ya reportó no-show sin consenso) queda visible pero
+ * deshabilitada y la UI explica el motivo. Con `unrecorded` solo queda el aviso.
+ * Con registro desconocido (backend viejo) queda habilitada como antes.
+ */
+fun playerPostMatchActions(
+    scheduledAt: String,
+    attendanceRecord: String?,
+    canRate: Boolean,
+    consensusNoShow: Boolean,
+    rules: GameRules,
+    now: Instant = Clock.System.now(),
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+): PostMatchActions {
+    if (!isMatchOver(scheduledAt, rules, now, zone) && !consensusNoShow) return PostMatchActions.NONE
+    val record = AttendanceRecord.of(attendanceRecord)
+    if (record == AttendanceRecord.UNRECORDED) return PostMatchActions.NONE.copy(unrecorded = true)
+    return PostMatchActions(
+        showAttendance = false,
+        attendanceEnabled = false,
+        showRate = true,
+        rateEnabled = record == AttendanceRecord.UNKNOWN || canRate,
+        unrecorded = false,
+    )
+}

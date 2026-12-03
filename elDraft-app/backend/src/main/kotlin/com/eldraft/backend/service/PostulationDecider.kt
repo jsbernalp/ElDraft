@@ -1,7 +1,9 @@
 package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.FcmService
+import com.eldraft.backend.notifications.OrganizerReleaseNotifier
 import com.eldraft.backend.notifications.PushCopy
+import com.eldraft.backend.notifications.ReleaseReason
 import com.eldraft.backend.repository.ConvocatoryRecord
 import com.eldraft.backend.repository.ConvocatoryRepository
 import com.eldraft.backend.repository.PostulationRecord
@@ -32,6 +34,8 @@ class PostulationDecider(
     private val fcm: FcmService,
     private val teamPriority: TeamPriorityHooks,
     private val rules: GameRules = GameRules.PRODUCTION,
+    private val releases: OrganizerReleaseNotifier =
+        OrganizerReleaseNotifier(postulations, convocatories, users, fcm, teamPriority),
 ) {
 
     /**
@@ -158,6 +162,13 @@ class PostulationDecider(
                 postulations.updateStatus(conflicting.id, "cancelled")
                 effects += {
                     teamPriority.onPostulationReleased(conflicting.convocatory.id, conflicting.id, declineInvite = true)
+                }
+                // Solo cancela pendientes: no ocupaban cupo (wasApproved = false).
+                effects += {
+                    releases.notify(
+                        conflicting.convocatory.id, conflicting.id, playerId,
+                        wasApproved = false, reason = ReleaseReason.APPROVED_ELSEWHERE,
+                    )
                 }
                 effects += {
                     val copy = PushCopy.postulationCancelledByApproval(conflicting.convocatory.format)

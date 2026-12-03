@@ -127,6 +127,12 @@ enum class MascotMoment(val gesture: MascotGesture, val pushType: String?) {
      * app. No hay push propio.
      */
     CARD_RECEIVED(MascotGesture.BRAVO, null),
+
+    /**
+     * Partido "sin registro": nadie escaneó ni el organizador declaró asistencia.
+     * Es el aviso de la card, no hay push propio.
+     */
+    MATCH_UNRECORDED(MascotGesture.PREOCUPADO, null),
 }
 
 /** Momento de la mascota para un push según su `type`, o null si el tipo no se conoce. */

@@ -95,10 +95,13 @@ import com.eldraft.domain.convocatory.phase
 import androidx.compose.ui.res.pluralStringResource
 import com.eldraft.android.ui.components.MatchStateBadge
 import com.eldraft.android.ui.components.formatFee
+import com.eldraft.domain.mascot.MascotMoment
 import com.eldraft.domain.match.ScanWindow
 import com.eldraft.domain.match.canReportNoShowByTime
 import com.eldraft.domain.match.hasMatchStarted
 import com.eldraft.domain.match.isMatchOver
+import com.eldraft.domain.match.organizerPostMatchActions
+import com.eldraft.domain.match.playerPostMatchActions
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -619,6 +622,11 @@ private fun MyMatchCard(
             val scanHint = scanWindowHintText(scanWindow)
             // Ya cerró: el QR no vuelve a abrirse, así que no se ofrecen sus acciones.
             val qrClosed = scanWindow == ScanWindow.Closed
+            val post = organizerPostMatchActions(
+                match.scheduledAt, match.attendanceRecord, match.canRate, match.organizerNoShow,
+                LocalGameRules.current,
+            )
+            val rateHint = if (post.showRate && !post.rateEnabled) stringResource(R.string.rating_locked_organizer) else null
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -652,24 +660,29 @@ private fun MyMatchCard(
                         disabledReason = scanHint,
                     )
                 }
-                // Tras el cierre del partido (inicio + 45 min): el organizador
-                // declara quién no llegó y puede calificar a los presentes.
-                if (isMatchOver(match.scheduledAt, LocalGameRules.current)) {
-                    // Si el consenso lo marcó ausente, no puede declarar asistencia.
+                // Tras el cierre del partido: la regla (qué se ve, qué se habilita, si el
+                // partido quedó sin registro) vive en shared; aquí solo se lee.
+                if (post.showAttendance) {
                     QuickAction(
                         icon = Icons.Filled.Checklist,
                         label = stringResource(R.string.action_attendance),
                         onClick = onOpenAttendance,
-                        enabled = !match.organizerNoShow,
+                        enabled = post.attendanceEnabled,
                     )
+                }
+                if (post.showRate) {
                     QuickAction(
                         icon = Icons.Filled.Star,
                         label = stringResource(R.string.action_rate),
                         onClick = onOpenRating,
+                        enabled = post.rateEnabled,
+                        disabledReason = rateHint,
                     )
                 }
             }
             ScanWindowHint(scanHint)
+            ScanWindowHint(rateHint)
+            if (post.unrecorded) UnrecordedMatchNotice()
 
             // Botón cancelar: solo visible si el partido aún no comenzó y está
             // activo. Una vez arrancado ya no hay nada que cancelar —la gente está
@@ -716,6 +729,17 @@ private fun AttendanceRegistered() {
             color = MaterialTheme.colorScheme.primary,
         )
     }
+}
+
+/** Partido que nadie registró a tiempo: reemplaza a las acciones post-partido. */
+@Composable
+private fun UnrecordedMatchNotice() {
+    EmptyState(
+        title = stringResource(R.string.match_unrecorded_title),
+        message = stringResource(R.string.match_unrecorded_message),
+        moment = MascotMoment.MATCH_UNRECORDED,
+        compact = true,
+    )
 }
 
 @Composable
@@ -1074,10 +1098,13 @@ private fun MyGameCard(
                     MarkedNoShowBanner()
                 }
 
-                // "Calificar" solo tras el fin estimado del partido (inicio + 45 min)
-                // o si ya se confirmó que el organizador no llegó (no hubo partido
-                // que esperar).
-                val showRate = isMatchOver(c.scheduledAt, LocalGameRules.current) || consensusNoShow
+                // "Calificar" y el aviso de partido sin registro los decide shared
+                // (playerPostMatchActions); aquí solo se leen.
+                val post = playerPostMatchActions(
+                    c.scheduledAt, postulation.attendanceRecord, postulation.canRate, consensusNoShow,
+                    LocalGameRules.current,
+                )
+                val rateHint = if (post.showRate && !post.rateEnabled) stringResource(R.string.rating_locked_player) else null
 
                 Spacer(Modifier.height(ElDraftTheme.spacing.sm))
                 HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.divider))
@@ -1149,15 +1176,19 @@ private fun MyGameCard(
                             disabledReason = scanHint,
                         )
                     }
-                    if (showRate) {
+                    if (post.showRate) {
                         QuickAction(
                             icon = Icons.Filled.Star,
                             label = stringResource(R.string.action_rate),
                             onClick = onRate,
+                            enabled = post.rateEnabled,
+                            disabledReason = rateHint,
                         )
                     }
                 }
                 ScanWindowHint(scanHint)
+                ScanWindowHint(rateHint)
+                if (post.unrecorded) UnrecordedMatchNotice()
 
                 // Reporte "el organizador no llegó": visible tras la tolerancia de
                 // inicio (+15 min) para que el convocado no se quede atascado en el

@@ -1,7 +1,8 @@
 package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.FcmService
-import com.eldraft.backend.notifications.PushCopy
+import com.eldraft.backend.notifications.OrganizerReleaseNotifier
+import com.eldraft.backend.notifications.ReleaseReason
 import com.eldraft.backend.repository.ConvocatoryRecord
 import com.eldraft.backend.repository.ConvocatoryRepository
 import com.eldraft.backend.repository.MyPostulationRecord
@@ -52,7 +53,8 @@ class PostulationService(
     private val cards: CardHooks = NoCardHooks,
 ) {
     private val creator = PostulationCreator(postulations, convocatories, users, fcm, rules)
-    private val decider = PostulationDecider(postulations, convocatories, users, fcm, teamPriority, rules)
+    private val releases = OrganizerReleaseNotifier(postulations, convocatories, users, fcm, teamPriority)
+    private val decider = PostulationDecider(postulations, convocatories, users, fcm, teamPriority, rules, releases)
 
     /**
      * Un jugador se postula a una convocatoria.
@@ -87,7 +89,13 @@ class PostulationService(
             p.status == "approved" && lifecycle.playerHasPending(p.convocatory.id, playerId, now)
         }
             // Para que la card deje de ofrecer "Ya llegué" a quien ya llegó.
-            .map { it.copy(attended = lifecycle.hasAttended(it.convocatory.id, playerId)) }
+            .map {
+                it.copy(
+                    attended = lifecycle.hasAttended(it.convocatory.id, playerId),
+                    attendanceRecord = lifecycle.attendanceRecord(it.convocatory.id, now).key,
+                    canRate = lifecycle.canRate(it.convocatory.id, playerId),
+                )
+            }
     }
 
     /** Lista los postulantes de una convocatoria. Solo el organizador puede verlos. */
@@ -167,18 +175,11 @@ class PostulationService(
         // puede tocar publicar.
         teamPriority.onPostulationReleased(convocatory.id, postulationId, declineInvite = true)
 
-        // Notifica al organizador (best-effort).
-        val playerName = users.findById(callerId)?.name ?: "Un jugador"
-        val copy = PushCopy.postulationWithdrawn(playerName, convocatory.format)
-        fcm.sendToToken(
-            token = users.getFcmToken(convocatory.organizerId),
-            title = copy.title,
-            body = copy.body,
-            data = mapOf(
-                "type" to "postulation_withdrawn",
-                "convocatoryId" to convocatory.id.toString(),
-                "postulationId" to postulationId.toString(),
-            ),
+        // Notifica al organizador (best-effort). Ya liberado el cupo, para que
+        // "quedan N" lo cuente.
+        releases.notify(
+            convocatory.id, postulationId, callerId,
+            wasApproved = postulation.status == "approved", reason = ReleaseReason.WITHDREW,
         )
     }
 

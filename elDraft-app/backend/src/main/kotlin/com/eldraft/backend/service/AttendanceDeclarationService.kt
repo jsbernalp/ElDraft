@@ -19,11 +19,13 @@ class DeclarationWindowClosed(message: String) : RuntimeException(message)
  * presente (modelo explícito). Reglas:
  *  - Solo el organizador puede declarar.
  *  - Si el consenso lo marcó a ÉL como no-show, no puede declarar (no estuvo).
- *  - Solo tras el cierre del partido (scheduled_at + [GameRules.matchEnd]).
+ *  - Solo tras el cierre del partido (scheduled_at + [GameRules.matchEnd]) y
+ *    antes de scheduled_at + [GameRules.declarationClosesAfter]. Pasado ese
+ *    plazo tampoco se re-declara; la lista se sigue pudiendo leer.
  *  - El QR es prueba firme: a quien escaneó no se le puede marcar ausente.
  *  - Solo se puede marcar a jugadores aprobados de esa convocatoria.
  *
- * La lista es re-declarable: al guardar se reemplazan las marcas y se recalculan
+ * Dentro del plazo la lista es re-declarable: al guardar se reemplazan las marcas y se recalculan
  * attendance_pct y responsabilidad de los afectados, de forma reversible.
  */
 class AttendanceDeclarationService(
@@ -66,6 +68,9 @@ class AttendanceDeclarationService(
             throw DeclarationWindowClosed(
                 "Aún no puedes declarar la asistencia: disponible al terminar el partido"
             )
+        }
+        if (!now.isBefore(ctx.scheduledAt.plus(rules.declarationClosesAfter))) {
+            throw DeclarationWindowClosed("El plazo para declarar la asistencia ya cerró")
         }
 
         val players = repository.approvedPlayers(convocatoryId)

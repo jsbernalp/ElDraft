@@ -78,6 +78,10 @@ data class MyPostulationDto(
     val convocatory: ConvocatoryDto,
     /** True si el jugador ya registró su asistencia (escaneó el QR). */
     val attended: Boolean = false,
+    /** "pending" | "recorded" | "unrecorded" según el estado de asistencia del partido. */
+    val attendanceRecord: String? = null,
+    /** True si el jugador puede calificar en el partido. */
+    val canRate: Boolean = false,
 )
 
 private val log = LoggerFactory.getLogger("PostulationRoutes")
@@ -201,6 +205,8 @@ private fun MyPostulationRecord.toMyDto() = MyPostulationDto(
     id = id.toString(),
     status = status,
     attended = attended,
+    attendanceRecord = attendanceRecord,
+    canRate = canRate,
     convocatory = ConvocatoryDto(
         id = convocatory.id.toString(),
         organizerId = convocatory.organizerId.toString(),

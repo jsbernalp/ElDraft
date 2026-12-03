@@ -9,12 +9,15 @@ import com.eldraft.backend.repository.NearbyPlayer
 import com.eldraft.backend.repository.PositionSlot
 import com.eldraft.backend.repository.PostulationRecord
 import com.eldraft.backend.repository.PostulationRepository
+import com.eldraft.backend.repository.RatingRepository
+import com.eldraft.backend.repository.UserRecord
 import com.eldraft.backend.repository.UserRepository
 import java.time.LocalDateTime
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /**
  * Verifica la lógica de ConvocatoryService con repos falsos (sin base de datos):
@@ -93,6 +96,8 @@ class ConvocatoryServiceTest {
         }
         // FCM deshabilitado: sin token, el push de cancelación es no-op.
         override fun getFcmToken(userId: UUID): String? = null
+        override fun findById(userId: UUID): UserRecord? =
+            UserRecord(id = userId, firebaseUid = "uid", name = "Test", email = null, phone = null, avatarUrl = null)
     }
 
     private val fcmDisabled = FcmService(serviceAccountPath = null)
@@ -285,6 +290,71 @@ class ConvocatoryServiceTest {
         assertEquals(1, penaltiesCancelling(150, GameRules.PRODUCTION))
     }
 
+    @Test
+    fun cancelar_avisa_al_pendiente_con_postulation_cancelled_y_al_aprobado_con_convocatory_cancelled() {
+        val pendingPlayer = UUID.randomUUID()
+        val approvedPlayer = UUID.randomUUID()
+        val pendingId = UUID.randomUUID()
+        val approvedId = UUID.randomUUID()
+        val posts = object : PostulationRepository() {
+            // El update masivo cambia el estado: el aviso a pendientes no puede depender de releer.
+            val all = mutableListOf(
+                PostulationRecord(pendingId, convocatoryId, pendingPlayer, "Delantero", "pending", "2026-01-01T00:00:00", null),
+                PostulationRecord(approvedId, convocatoryId, approvedPlayer, "Delantero", "approved", "2026-01-01T00:00:00", null),
+            )
+            override fun findByConvocatory(convocatoryId: UUID) = all.toList()
+            override fun updateStatus(id: UUID, status: String): Boolean {
+                val i = all.indexOfFirst { it.id == id }
+                all[i] = all[i].copy(status = status)
+                return true
+            }
+        }
+        val users = object : UserRepository() {
+            override fun getFcmToken(userId: UUID): String? = "token-$userId"
+        }
+        val sent = mutableListOf<Pair<String, Map<String, String>>>()
+        val fcm = object : FcmService(serviceAccountPath = null) {
+            override fun sendToToken(token: String?, title: String, body: String, data: Map<String, String>): Boolean {
+                sent += token!! to data; return true
+            }
+        }
+        // A 3 horas: sin penalización, solo importa el reparto de avisos.
+        ConvocatoryService(
+            repository = CancelRepo(LocalDateTime.now().plusHours(3)), postulations = posts,
+            users = users, fcm = fcm, nearbyRadiusKm = 50.0, lifecycle = inertMatchLifecycle(),
+        ).cancel(convocatoryId, organizerId, "Lluvia")
+
+        val toPending = sent.filter { it.first == "token-$pendingPlayer" }.single().second
+        assertEquals("postulation_cancelled", toPending["type"])
+        assertEquals(convocatoryId.toString(), toPending["convocatoryId"])
+        assertEquals(pendingId.toString(), toPending["postulationId"])
+        val toApproved = sent.filter { it.first == "token-$approvedPlayer" }.single().second
+        assertEquals("convocatory_cancelled", toApproved["type"])
+        assertEquals(2, sent.size, "nadie recibe las dos")
+        assertTrue(posts.all.all { it.status == "cancelled" })
+    }
+
+    @Test
+    fun cancelar_omite_al_pendiente_sin_token() {
+        val posts = object : PostulationRepository() {
+            override fun findByConvocatory(convocatoryId: UUID) = listOf(
+                PostulationRecord(UUID.randomUUID(), convocatoryId, UUID.randomUUID(), null, "pending", "2026-01-01T00:00:00", null),
+            )
+            override fun updateStatus(id: UUID, status: String) = true
+        }
+        var sends = 0
+        val fcm = object : FcmService(serviceAccountPath = null) {
+            override fun sendToToken(token: String?, title: String, body: String, data: Map<String, String>): Boolean {
+                sends++; return true
+            }
+        }
+        ConvocatoryService(
+            repository = CancelRepo(LocalDateTime.now().plusHours(3)), postulations = posts,
+            users = CapturingUserRepo(emptyList()), fcm = fcm, nearbyRadiusKm = 50.0, lifecycle = inertMatchLifecycle(),
+        ).cancel(convocatoryId, organizerId, "Lluvia")
+        assertEquals(0, sends)
+    }
+
     // --- tarjetas (capa 3c): amarilla por cancelación tardía ---
 
     private class NoApproved : PostulationRepository() {
@@ -316,6 +386,34 @@ class ConvocatoryServiceTest {
     }
 
     @Test
+    fun mine_viene_decorada_con_attendanceRecord_y_canRate() {
+        // Partido futuro para que la lista lo conserve; el lifecycle permite calificar.
+        val future = record().copy(scheduledAt = LocalDateTime.now().plusDays(1).withNano(0).toString())
+        val canRateLifecycle = MatchLifecycle(
+            ratings = object : RatingRepository() {
+                override fun attended(convocatoryId: UUID, userId: UUID) = false
+                override fun canRate(convocatoryId: UUID, userId: UUID) = true
+                override fun hasAnyScan(convocatoryId: UUID) = false
+            },
+            declarations = inertDeclarations(),
+            noShow = inertNoShow(),
+        )
+        val service = ConvocatoryService(
+            repository = FakeConvocatoryRepo(organizing = listOf(future)),
+            postulations = FakePostulationRepo(),
+            users = CapturingUserRepo(emptyList()),
+            fcm = fcmDisabled,
+            nearbyRadiusKm = 50.0,
+            lifecycle = canRateLifecycle,
+        )
+
+        val item = service.getMine(organizerId).single()
+
+        assertEquals("pending", item.attendanceRecord, "Sin registro de asistencia la lista debe decir pending")
+        assertTrue(item.canRate, "Si el lifecycle permite calificar, la lista debe marcarlo")
+    }
+
+    @Test
     fun cancelar_a_21_min_no_avisa_amarilla() {
         assertEquals(emptyList(), lateCancelsWhenCancelling(21 * 60 + 30))
     }
@@ -340,5 +438,67 @@ class ConvocatoryServiceTest {
             fcm = fcmDisabled, nearbyRadiusKm = 50.0, lifecycle = inertMatchLifecycle(), rules = GameRules.TESTING,
         ).create(create().copy(scheduledAt = "2099-01-01T19:05:00"))
         assertEquals(true, libre.createCalled)
+    }
+
+    @Test
+    fun crear_cancelando_una_aprobada_avisa_al_organizador_de_esa_convocatoria_con_sus_cupos() {
+        val other = convAt(futureAt)
+        val approvedId = UUID.randomUUID()
+        val posts = object : PostulationRepository() {
+            // Tras cancelarla ya no queda aprobado nadie: 3 cupos libres.
+            var status = "approved"
+            override fun findByPlayer(playerId: UUID) =
+                listOf(MyPostulationRecord(approvedId, status, other))
+            override fun findByConvocatory(convocatoryId: UUID): List<PostulationRecord> = emptyList()
+            override fun updateStatus(id: UUID, status: String): Boolean { this.status = status; return true }
+        }
+        val repo = object : ConvocatoryRepository() {
+            override fun create(data: ConvocatoryCreate) = record(lat = data.lat, lng = data.lng)
+            override fun findByOrganizer(organizerId: UUID): List<ConvocatoryRecord> = emptyList()
+            override fun findById(id: UUID): ConvocatoryRecord? = other.takeIf { it.id == id }
+        }
+        val sent = mutableListOf<Triple<String, String, Map<String, String>>>()
+        val fcm = object : FcmService(serviceAccountPath = null) {
+            override fun sendToToken(token: String?, title: String, body: String, data: Map<String, String>): Boolean {
+                sent += Triple(title, body, data); return true
+            }
+        }
+        val service = ConvocatoryService(
+            repository = repo, postulations = posts, users = CapturingUserRepo(emptyList()),
+            fcm = fcm, nearbyRadiusKm = 50.0, lifecycle = inertMatchLifecycle(),
+        )
+        service.create(create().copy(scheduledAt = futureAt, cancelConflicts = true))
+
+        val released = sent.filter { it.third["type"] == "postulation_withdrawn" }.single()
+        assertEquals("Se le cruzó el horario", released.first)
+        assertTrue("armó su propio partido" in released.second && "quedan 3." in released.second, released.second)
+        assertEquals(other.id.toString(), released.third["convocatoryId"])
+        assertEquals(approvedId.toString(), released.third["postulationId"])
+        // La push al propio jugador se queda.
+        assertEquals(1, sent.count { it.third["type"] == "postulation_cancelled" })
+    }
+
+    @Test
+    fun crear_cancelando_una_pendiente_avisa_al_organizador_sin_hablar_de_cupos() {
+        val other = convAt(futureAt)
+        val posts = FakePostulationRepo(listOf(MyPostulationRecord(UUID.randomUUID(), "pending", other)))
+        val repo = object : ConvocatoryRepository() {
+            override fun create(data: ConvocatoryCreate) = record(lat = data.lat, lng = data.lng)
+            override fun findByOrganizer(organizerId: UUID): List<ConvocatoryRecord> = emptyList()
+            override fun findById(id: UUID): ConvocatoryRecord? = other.takeIf { it.id == id }
+        }
+        val sent = mutableListOf<String>()
+        val fcm = object : FcmService(serviceAccountPath = null) {
+            override fun sendToToken(token: String?, title: String, body: String, data: Map<String, String>): Boolean {
+                if (data["type"] == "postulation_withdrawn") sent += body; return true
+            }
+        }
+        ConvocatoryService(
+            repository = repo, postulations = posts, users = CapturingUserRepo(emptyList()),
+            fcm = fcm, nearbyRadiusKm = 50.0, lifecycle = inertMatchLifecycle(),
+        ).create(create().copy(scheduledAt = futureAt, cancelConflicts = true))
+
+        assertEquals(1, sent.size)
+        assertTrue("cupo" !in sent.single().lowercase(), sent.single())
     }
 }

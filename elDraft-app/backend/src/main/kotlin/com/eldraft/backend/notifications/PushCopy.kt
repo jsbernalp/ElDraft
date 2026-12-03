@@ -31,11 +31,46 @@ object PushCopy {
         body = "$playerName se postuló a tu partido de $format. ¿Lo dejas entrar o lo dejas en visto?",
     )
 
-    /** `postulation_withdrawn` → al organizador. */
-    fun postulationWithdrawn(playerName: String, format: String) = PushText(
+    /**
+     * `postulation_withdrawn` → al organizador: se bajó alguien que ya estaba
+     * aprobado. [slotsLeft] ya cuenta el cupo liberado. En 0 (había más
+     * aprobados que cupos) no se promete un cupo que no se abrió.
+     */
+    fun postulationWithdrawnApproved(playerName: String, format: String, slotsLeft: Int) = PushText(
         title = "Uno se bajó del bus",
-        body = "$playerName retiró su postulación a tu partido de $format. Tranqui, ese cupo ya quedó libre para otro.",
+        body = "$playerName se bajó de tu partido de $format. " + when {
+            slotsLeft <= 0 -> "Aun así el partido sigue completo."
+            else -> "Se reabrió un cupo, ${slotsPhrase(slotsLeft)}."
+        },
     )
+
+    /**
+     * `postulation_withdrawn` → al organizador: se retiró alguien que aún estaba
+     * pendiente. No ocupaba cupo, así que no se habla de cupos.
+     */
+    fun postulationWithdrawnPending(playerName: String, format: String) = PushText(
+        title = "Uno menos en la fila",
+        body = "$playerName retiró su postulación a tu partido de $format. Ni había entrado, así que nada cambia.",
+    )
+
+    /**
+     * `postulation_withdrawn` → al organizador: la postulación se canceló sola
+     * por un choque de horario. [ownConvocatory]: el jugador creó su propio
+     * partido; si no, lo aceptaron en otro. [slotsLeft] solo viene si ocupaba
+     * cupo (estaba aprobado) y ya cuenta el cupo liberado; null si estaba pendiente.
+     */
+    fun postulationReleasedByClash(playerName: String, format: String, ownConvocatory: Boolean, slotsLeft: Int?) = PushText(
+        title = "Se le cruzó el horario",
+        body = "$playerName ya no puede ir a tu partido de $format: " +
+            (if (ownConvocatory) "armó su propio partido a la misma hora." else "lo aceptaron en otro a la misma hora.") +
+            when {
+                slotsLeft == null -> ""
+                slotsLeft <= 0 -> " Aun así el partido sigue completo."
+                else -> " Se reabrió un cupo, ${slotsPhrase(slotsLeft)}."
+            },
+    )
+
+    private fun slotsPhrase(n: Int) = if (n == 1) "queda 1" else "quedan $n"
 
     /** `postulation_approved` / `postulation_rejected` → al jugador. */
     fun postulationDecision(status: String, format: String) = when (status) {
@@ -76,6 +111,16 @@ object PushCopy {
         title = "Se cayó el partido",
         body = "El organizador canceló el partido de $format del ${matchDate(scheduledAt)}. Qué embarrada… " +
             "pero en el mapa hay más esperándote.",
+    )
+
+    /**
+     * `postulation_cancelled` → a los pendientes cuando el organizador cancela el
+     * partido. Nunca recibieron cupo, así que no se habla de "tu cupo".
+     */
+    fun postulationCancelledByConvocatory(format: String, scheduledAt: String) = PushText(
+        title = "Ese partido ya no va",
+        body = "El organizador canceló el partido de $format del ${matchDate(scheduledAt)} " +
+            "antes de responderte. Mala suerte, pero hay más canchas esperándote.",
     )
 
     /**

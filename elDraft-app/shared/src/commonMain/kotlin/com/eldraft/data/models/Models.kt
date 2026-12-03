@@ -108,6 +108,13 @@ data class Convocatory(
     /** Cuántos del equipo respondieron / fueron invitados. Solo para el organizador. */
     val teamResponded: Int? = null,
     val teamInvited: Int? = null,
+    /**
+     * Respaldo de asistencia: "pending" | "recorded" | "unrecorded". Null con un
+     * backend viejo (ver `AttendanceRecord.of`). Solo en `/convocatories/mine`.
+     */
+    val attendanceRecord: String? = null,
+    /** True si quien consulta puede calificar este partido ahora. Solo en `/convocatories/mine`. */
+    val canRate: Boolean = false,
 )
 
 /**
@@ -225,6 +232,10 @@ data class MyPostulation(
     val convocatory: Convocatory,
     /** True si el jugador ya registró su asistencia a este partido. */
     val attended: Boolean = false,
+    /** Respaldo de asistencia: "pending" | "recorded" | "unrecorded"; null con backend viejo. */
+    val attendanceRecord: String? = null,
+    /** True si el jugador puede calificar este partido ahora (a nivel superior, no en `convocatory`). */
+    val canRate: Boolean = false,
 )
 
 /** Resumen del postulante para que el organizador decida (nombre + ficha clave). */

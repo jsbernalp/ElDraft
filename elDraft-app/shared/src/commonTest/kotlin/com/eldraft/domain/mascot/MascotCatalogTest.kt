@@ -120,6 +120,12 @@ class MascotCatalogTest {
     }
 
     @Test
+    fun partido_sin_registro_se_preocupa_y_no_viene_de_push() {
+        assertEquals(MascotGesture.PREOCUPADO, MascotMoment.MATCH_UNRECORDED.gesture)
+        assertNull(MascotMoment.MATCH_UNRECORDED.pushType)
+    }
+
+    @Test
     fun la_clave_devuelve_su_gesto() {
         for (g in MascotGesture.entries) assertEquals(g, MascotGesture.fromKey(g.key))
         assertNull(MascotGesture.fromKey("nada"))

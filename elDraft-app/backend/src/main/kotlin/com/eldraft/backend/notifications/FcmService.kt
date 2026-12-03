@@ -81,7 +81,7 @@ open class FcmService(
     ): Boolean {
         val fm = messaging ?: return false
         if (token.isNullOrBlank()) {
-            log.debug("Push omitido: el destinatario no tiene token FCM registrado.")
+            log.info("Push omitido: el destinatario no tiene token FCM registrado.")
             return false
         }
         return try {

@@ -2,7 +2,9 @@ package com.eldraft.backend.repository
 
 import com.eldraft.backend.db.tables.AttendanceRecordsTable
 import com.eldraft.backend.db.tables.ConvocatoriesTable
+import com.eldraft.backend.db.tables.PlayerNoShowMarksTable
 import com.eldraft.backend.db.tables.PlayerProfilesTable
+import com.eldraft.backend.db.tables.PostulationsTable
 import com.eldraft.backend.db.tables.RatingsTable
 import com.eldraft.backend.db.tables.UsersTable
 import org.jetbrains.exposed.sql.JoinType
@@ -16,7 +18,7 @@ import org.jetbrains.exposed.sql.update
 import java.time.LocalDateTime
 import java.util.UUID
 
-/** Compañero calificable (asistió al partido). */
+/** Compañero calificable (escaneó, es el organizador o quedó presente en la declaración). */
 data class TeammateRecord(
     val userId: UUID,
     val name: String,
@@ -25,12 +27,37 @@ data class TeammateRecord(
     val alreadyRated: Boolean,
 )
 
+/**
+ * Lo que dice la declaración de asistencia del organizador de una convocatoria.
+ * Separado de la consulta para que la regla se pruebe sin base de datos.
+ */
+data class DeclarationFacts(
+    val organizerId: UUID,
+    val organizerConfirmed: Boolean,
+    val organizerNoShow: Boolean,
+    val approvedIds: Set<UUID>,
+    val markedAbsentIds: Set<UUID>,
+) {
+    /**
+     * Presentes según la declaración: el organizador y los aprobados que no
+     * quedaron marcados ausentes. Vacío si el organizador no declaró o si el
+     * consenso lo marcó a él ausente (no estuvo, no puede dar fe).
+     */
+    val presentIds: Set<UUID>
+        get() = if (!organizerConfirmed || organizerNoShow) {
+            emptySet()
+        } else {
+            (approvedIds - markedAbsentIds) + organizerId
+        }
+}
+
 open class RatingRepository {
 
     /**
-     * True si el usuario "asistió" a efectos de PODER CALIFICAR: registró
-     * asistencia validada (escaneó el QR). El organizador ya no se asume
-     * presente: si no escaneó, no asistió y por tanto no puede calificar.
+     * True si el usuario registró asistencia validada (escaneó el QR). Es la
+     * asistencia FIRME: la usan "Ya llegué", el retiro y el no-show. Para
+     * decidir quién puede calificar se usa [canRate], que además acepta la
+     * declaración del organizador.
      */
     open fun attended(convocatoryId: UUID, userId: UUID): Boolean = transaction {
         AttendanceRecordsTable.selectAll()
@@ -43,15 +70,36 @@ open class RatingRepository {
             .any()
     }
 
+    /** True si alguien escaneó el QR de la convocatoria (asistencia validada). */
+    open fun hasAnyScan(convocatoryId: UUID): Boolean = transaction {
+        AttendanceRecordsTable.selectAll()
+            .where {
+                (AttendanceRecordsTable.convocatoryId eq convocatoryId) and
+                    (AttendanceRecordsTable.validated eq true)
+            }
+            .limit(1)
+            .any()
+    }
+
     /**
-     * True si [userId] PUEDE SER CALIFICADO en la convocatoria: asistió (escaneó)
-     * O es el organizador. El organizador siempre es calificable por los
-     * asistentes, haya llegado o no (p. ej. para valorar su responsabilidad si
+     * True si [userId] PUEDE CALIFICAR en la convocatoria. "La declaración manda":
+     * escaneó el QR, o el organizador declaró la asistencia (y el consenso no lo
+     * marcó ausente) y [userId] es el organizador o un aprobado que no quedó
+     * marcado ausente.
+     */
+    open fun canRate(convocatoryId: UUID, userId: UUID): Boolean =
+        attended(convocatoryId, userId) || userId in declaredPresentIds(convocatoryId)
+
+    /**
+     * True si [userId] PUEDE SER CALIFICADO en la convocatoria: escaneó, es el
+     * organizador o quedó presente en la declaración. El organizador siempre es
+     * calificable, haya llegado o no (p. ej. para valorar su responsabilidad si
      * no se presentó).
      */
-    open fun isRateable(convocatoryId: UUID, userId: UUID): Boolean = transaction {
-        isOrganizer(convocatoryId, userId) || attended(convocatoryId, userId)
-    }
+    open fun isRateable(convocatoryId: UUID, userId: UUID): Boolean =
+        isOrganizer(convocatoryId, userId) ||
+            attended(convocatoryId, userId) ||
+            userId in declaredPresentIds(convocatoryId)
 
     /** True si [userId] es el organizador de la convocatoria. */
     open fun isOrganizer(convocatoryId: UUID, userId: UUID): Boolean = transaction {
@@ -66,7 +114,7 @@ open class RatingRepository {
 
     /**
      * Participantes calificables de la convocatoria distintos de [requesterId]:
-     * los asistentes con QR validado MÁS el organizador (asistente implícito).
+     * los asistentes con QR validado, el organizador y los presentes declarados.
      * Incluye su ficha y si el solicitante ya los calificó en este partido.
      */
     open fun teammates(convocatoryId: UUID, requesterId: UUID): List<TeammateRecord> = transaction {
@@ -78,7 +126,8 @@ open class RatingRepository {
             .map { it[RatingsTable.ratedPlayerId].value }
             .toSet()
 
-        // Ids calificables = asistentes validados ∪ {organizador}, menos el solicitante.
+        // Ids calificables = asistentes validados ∪ {organizador} ∪ presentes
+        // declarados, menos el solicitante.
         val attendeeIds = AttendanceRecordsTable.selectAll()
             .where {
                 (AttendanceRecordsTable.convocatoryId eq convocatoryId) and
@@ -91,6 +140,7 @@ open class RatingRepository {
             .where { ConvocatoriesTable.id eq convocatoryId }
             .firstOrNull()
             ?.let { attendeeIds.add(it[ConvocatoriesTable.organizerId].value) }
+        attendeeIds.addAll(declaredPresentIds(convocatoryId))
 
         val rateableIds = attendeeIds - requesterId
         if (rateableIds.isEmpty()) return@transaction emptyList()
@@ -161,6 +211,34 @@ open class RatingRepository {
         }
         Unit
     }
+
+    /** Hechos de la declaración de la convocatoria; null si no existe. */
+    open fun declarationFacts(convocatoryId: UUID): DeclarationFacts? = transaction {
+        val conv = ConvocatoriesTable.selectAll()
+            .where { ConvocatoriesTable.id eq convocatoryId }
+            .firstOrNull() ?: return@transaction null
+        val markedIds = PlayerNoShowMarksTable.selectAll()
+            .where { PlayerNoShowMarksTable.convocatoryId eq convocatoryId }
+            .map { it[PlayerNoShowMarksTable.playerId].value }
+            .toSet()
+        val approvedIds = PostulationsTable.selectAll()
+            .where {
+                (PostulationsTable.convocatoryId eq convocatoryId) and
+                    (PostulationsTable.status eq "approved")
+            }
+            .map { it[PostulationsTable.playerId].value }
+            .toSet()
+        DeclarationFacts(
+            organizerId = conv[ConvocatoriesTable.organizerId].value,
+            organizerConfirmed = conv[ConvocatoriesTable.organizerConfirmed],
+            organizerNoShow = conv[ConvocatoriesTable.organizerNoShow],
+            approvedIds = approvedIds,
+            markedAbsentIds = markedIds,
+        )
+    }
+
+    private fun declaredPresentIds(convocatoryId: UUID): Set<UUID> =
+        declarationFacts(convocatoryId)?.presentIds ?: emptySet()
 
     private fun ResultRow.toTeammate(alreadyRatedIds: Set<UUID>): TeammateRecord {
         val userId = this[UsersTable.id].value
