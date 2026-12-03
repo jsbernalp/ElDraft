@@ -1,6 +1,7 @@
 package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.GamificationNotifier
+import com.eldraft.backend.notifications.PushCopy
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.UUID
@@ -194,5 +195,64 @@ class StreakServiceTest {
         streaks.profiles[b] = StreakState(1, 1, 1)
         streaks.tokens[b] = "token-b"
         assertEquals(0, service(tuesday).sendStreakAtRiskReminders())
+    }
+
+    @Test
+    fun un_escaneo_anterior_al_lanzamiento_no_cuenta_para_la_primera_semana() {
+        streaks.profiles[a] = StreakState(1, 1, 0)
+        streaks.scans += FakeStreakScan(a, launch.minusHours(1))
+        service(closeTime).closeDueWeeks()
+        assertEquals(StreakState(0, 1, 0), streaks.profiles[a])
+        assertEquals(StreakOutcome.BROKEN, streaks.weeks.getValue(a to week).outcome)
+    }
+
+    @Test
+    fun sin_ficha_no_hay_racha_pero_la_semana_se_cierra() {
+        streaks.scans += FakeStreakScan(a, wednesday)
+        streaks.evaluateAll = true
+        assertEquals(1, service(closeTime).closeDueWeeks())
+        assertTrue(streaks.applied.isEmpty())
+        assertEquals(true, streaks.closures[week])
+    }
+
+    @Test
+    fun sin_fecha_de_lanzamiento_no_se_cierra_ni_se_avisa() {
+        points.since = null
+        streaks.profiles[a] = StreakState(2, 2, 1)
+        streaks.tokens[a] = "token-a"
+        assertEquals(0, service(closeTime).closeDueWeeks())
+        assertEquals(0, service(fridayEvening).sendStreakAtRiskReminders())
+        assertTrue(streaks.closures.isEmpty())
+        assertTrue(fcm.sent.isEmpty())
+    }
+
+    @Test
+    fun la_semana_que_cruza_el_ano_cuenta_hasta_el_domingo_23_59_y_cierra_el_lunes_de_enero() {
+        points.since = LocalDateTime.of(2026, 12, 28, 8, 0)
+        streaks.profiles[a] = StreakState(2, 2, 0)
+        streaks.profiles[b] = StreakState(2, 2, 0)
+        streaks.scans += FakeStreakScan(a, LocalDateTime.of(2027, 1, 3, 23, 59))
+        streaks.scans += FakeStreakScan(b, LocalDateTime.of(2027, 1, 4, 0, 0))
+
+        assertEquals(0, service(LocalDateTime.of(2027, 1, 4, 0, 4)).closeDueWeeks())
+        assertEquals(1, service(LocalDateTime.of(2027, 1, 4, 0, 5)).closeDueWeeks())
+
+        val newYearWeek = LocalDate.of(2026, 12, 28)
+        assertEquals(StreakState(3, 3, 0), streaks.profiles[a])
+        assertEquals(StreakState(0, 2, 0), streaks.profiles[b])
+        assertEquals(true, streaks.closures[newYearWeek])
+    }
+
+    @Test
+    fun el_aviso_dice_si_hay_comodin_segun_la_ficha_de_cada_uno() {
+        streaks.profiles[a] = StreakState(2, 2, 1)
+        streaks.profiles[b] = StreakState(4, 4, 0)
+        streaks.tokens[a] = "token-a"
+        streaks.tokens[b] = "token-b"
+
+        assertEquals(2, service(fridayEvening).sendStreakAtRiskReminders())
+        val titles = fcm.sent.associate { it.first to it.second }
+        assertEquals(PushCopy.streakAtRisk(2, hasFreeze = true).title, titles["token-a"])
+        assertEquals(PushCopy.streakAtRisk(4, hasFreeze = false).title, titles["token-b"])
     }
 }

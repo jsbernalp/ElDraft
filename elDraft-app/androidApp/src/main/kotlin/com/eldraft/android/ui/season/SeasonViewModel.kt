@@ -9,6 +9,7 @@ import com.eldraft.domain.season.BadgeCelebrations
 import com.eldraft.domain.season.BadgeKey
 import com.eldraft.domain.season.CardNotice
 import com.eldraft.domain.season.DisciplineView
+import com.eldraft.domain.season.LeagueSummaryView
 import com.eldraft.domain.season.SeasonBadgesView
 import com.eldraft.domain.season.SeasonQuestsView
 import com.eldraft.domain.season.StreakView
@@ -31,6 +32,8 @@ import kotlinx.coroutines.launch
  *   fila de insignias ni celebración.
  * - [discipline]: tarjetas activas; null si el backend no informa disciplina
  *   (backend anterior a la capa 3c): no hay sección Disciplina.
+ * - [league]: resumen de la Liga del barrio ([LeagueSummaryView.of]); null si el
+ *   backend no manda `league` (backend anterior a la capa 3d): no hay tarjeta.
  * - [celebration]: insignias ganadas que aún no se celebraron; mientras no esté
  *   vacía la pantalla muestra la celebración, y al cerrarla se marcan vistas.
  * - [cardNotice]: aviso de tarjetas sin ver ([DisciplineView.notice]); null si no
@@ -43,6 +46,7 @@ data class SeasonUiState(
     val quests: SeasonQuestsView? = null,
     val badges: SeasonBadgesView? = null,
     val discipline: DisciplineView? = null,
+    val league: LeagueSummaryView? = null,
     val celebration: List<BadgeKey> = emptyList(),
     val cardNotice: CardNotice? = null,
     val error: String? = null,
@@ -90,6 +94,7 @@ class SeasonViewModel(
                         quests = SeasonQuestsView.of(season),
                         badges = badges,
                         discipline = discipline,
+                        league = LeagueSummaryView.of(season),
                         celebration = celebrations.next(it.celebration, badges?.unseen.orEmpty()),
                         cardNotice = discipline?.pendingNotice(dismissedCardIds),
                     )

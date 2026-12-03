@@ -65,6 +65,7 @@ private val TABS = listOf(Tab.Organizo, Tab.Juego, Tab.Equipos, Tab.BuscarCupo, 
 @Composable
 fun MainScaffold(
     initialTab: String? = null,
+    initialTabEventId: Long = 0L,
     onCreateDraft: () -> Unit,
     onOpenApplicants: (String) -> Unit,
     onOpenPlayerCromo: (String) -> Unit,
@@ -83,7 +84,7 @@ fun MainScaffold(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    LaunchedEffect(initialTab) {
+    LaunchedEffect(initialTab, initialTabEventId) {
         if (initialTab != null) {
             navController.navigate(initialTab) {
                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }

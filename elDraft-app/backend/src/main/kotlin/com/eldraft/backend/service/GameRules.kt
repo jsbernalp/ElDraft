@@ -23,6 +23,11 @@ data class QuietHours(val fromHour: Int, val untilHour: Int)
 /** Franja del aviso de "racha en peligro": [day] de [fromHour] a [untilHour] (exclusivo). */
 data class StreakReminderWindow(val day: DayOfWeek, val fromHour: Int, val untilHour: Int)
 
+/** Rectángulo en grados, con los cuatro bordes incluidos. */
+data class GeoBox(val minLat: Double, val maxLat: Double, val minLng: Double, val maxLng: Double) {
+    fun contains(lat: Double, lng: Double): Boolean = lat in minLat..maxLat && lng in minLng..maxLng
+}
+
 /**
  * Todos los plazos y umbrales que el perfil de pruebas puede cambiar, en un solo
  * sitio. [PRODUCTION] es la única fuente de los valores de producción: las
@@ -104,6 +109,16 @@ data class GameRules(
     val yellowCardClearMatches: Int,
     /** Partidos verificados que limpian una tarjeta roja. */
     val redCardClearMatches: Int,
+    /** Tope de jugadores por grupo de liga (capa 3d). */
+    val leagueGroupMax: Int,
+    /** Un grupo con menos de esto al cierre no cuenta: todos `void`, nadie se mueve. */
+    val leagueMinMembers: Int,
+    /** Los primeros que suben de división al cierre (ninguno en Diamante). */
+    val leaguePromote: Int,
+    /** Los últimos que bajan de división al cierre (ninguno en Bronce). */
+    val leagueDemote: Int,
+    /** Área piloto de la liga; null = sin límite. */
+    val leagueArea: GeoBox?,
 ) {
 
     val isTesting: Boolean get() = profile == RulesProfile.TESTING
@@ -180,9 +195,21 @@ data class GameRules(
         "Insignias: Madrugador ${earlyBirdBefore?.let { "antes de las $it" } ?: "a cualquier hora"}, metas " +
             BadgeKey.entries.joinToString("/") { badgeGoal(it).toString() },
         "Tarjetas: la amarilla se limpia con $yellowCardClearMatches partido(s), la roja con $redCardClearMatches",
+        "Liga: grupos de hasta $leagueGroupMax, mínimo $leagueMinMembers, suben $leaguePromote, bajan $leagueDemote, " +
+            "área ${leagueArea?.let { "${it.minLat}..${it.maxLat}, ${it.minLng}..${it.maxLng}" } ?: "sin límite"}",
     )
 
     companion object {
+        /**
+         * Área piloto de la liga: Tunja, Boyacá (casco urbano con margen). Sur 5.48
+         * (Tunja sur y la vía a Paipa), norte 5.61 (Tunja norte, hacia Combita),
+         * oeste -73.41 (Soracá y Motavita), este -73.31 (los cerros orientales).
+         * La zona es la celda de 0,045° y se cuenta por el centro de la celda, no
+         * por el partido: una celda con el centro fuera del rectángulo no entra.
+         * Va antes de [PRODUCTION], que la usa.
+         */
+        val TUNJA = GeoBox(minLat = 5.48, maxLat = 5.61, minLng = -73.41, maxLng = -73.31)
+
         /** Los valores de producción. Cambiar uno aquí cambia producción: GameRulesTest los fija uno por uno. */
         val PRODUCTION = GameRules(
             profile = RulesProfile.PRODUCTION,
@@ -213,6 +240,11 @@ data class GameRules(
             badgeGoalCap = null,
             yellowCardClearMatches = 2,
             redCardClearMatches = 4,
+            leagueGroupMax = 20,
+            leagueMinMembers = 6,
+            leaguePromote = 3,
+            leagueDemote = 2,
+            leagueArea = TUNJA,
         )
 
         /**
@@ -248,6 +280,11 @@ data class GameRules(
             badgeGoalCap = 2,
             yellowCardClearMatches = 1,
             redCardClearMatches = 2,
+            leagueGroupMax = 5,
+            leagueMinMembers = 2,
+            leaguePromote = 1,
+            leagueDemote = 1,
+            leagueArea = null,
         )
 
         fun of(profile: RulesProfile): GameRules = when (profile) {

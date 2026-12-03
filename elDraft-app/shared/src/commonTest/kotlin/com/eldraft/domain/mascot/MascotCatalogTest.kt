@@ -15,6 +15,7 @@ class MascotCatalogTest {
         "postulation_rejected", "postulation_cancelled", "postulation_withdrawn", "convocatory_cancelled",
         "convocatory_reminder", "team_window_opened", "streak_at_risk",
         "team_member_joined", "match_filled", "badge_earned",
+        "league_promoted", "league_demoted",
     )
 
     @Test
@@ -81,6 +82,8 @@ class MascotCatalogTest {
             "team_member_joined" to MascotGesture.GUINO,
             "match_filled" to MascotGesture.CELEBRANDO,
             "badge_earned" to MascotGesture.CELEBRANDO,
+            "league_promoted" to MascotGesture.CELEBRANDO,
+            "league_demoted" to MascotGesture.PICARO,
         )
         for ((type, gesture) in expected) assertEquals(gesture, momentForPush(type)?.gesture, type)
         assertEquals(MascotGesture.PARPADEO, MascotMoment.IDLE.gesture)
@@ -123,6 +126,14 @@ class MascotCatalogTest {
     fun partido_sin_registro_se_preocupa_y_no_viene_de_push() {
         assertEquals(MascotGesture.PREOCUPADO, MascotMoment.MATCH_UNRECORDED.gesture)
         assertNull(MascotMoment.MATCH_UNRECORDED.pushType)
+    }
+
+    @Test
+    fun los_momentos_de_liga_vienen_de_su_push() {
+        assertEquals(MascotMoment.LEAGUE_PROMOTED, momentForPush("league_promoted"))
+        assertEquals(MascotMoment.LEAGUE_DEMOTED, momentForPush("league_demoted"))
+        assertEquals(MascotGesture.CELEBRANDO, MascotMoment.LEAGUE_PROMOTED.gesture)
+        assertEquals(MascotGesture.PICARO, MascotMoment.LEAGUE_DEMOTED.gesture)
     }
 
     @Test

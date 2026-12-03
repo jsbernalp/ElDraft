@@ -38,6 +38,8 @@ val ALL_TABLES: List<Table> = listOf(
     PlayerBadgesTable,
     PlayerCardsTable,
     WeeklyQuestsTable,
+    LeaguesTable,
+    LeagueMembersTable,
 )
 
 fun Application.configureDatabases() {
@@ -128,6 +130,10 @@ fun Application.configureDatabases() {
             deleteAllIfExists("weekly_quests")
             // Tarjetas (capa 3c): tampoco tienen FK a convocatories.
             deleteAllIfExists("player_cards")
+            // Liga del barrio (capa 3d): los miembros referencian el grupo, así
+            // que van primero.
+            deleteAllIfExists("league_members")
+            deleteAllIfExists("leagues")
             // Invitaciones de prioridad de equipo: FK a convocatories sin cascada,
             // así que también van antes.
             deleteAllIfExists("team_priority_invites")

@@ -93,6 +93,9 @@ object NotificationHelper {
         "streak_at_risk" -> Category.GAMIFICATION to "🔥 "
         // Insignia ganada (una sola push aunque sean varias): mismo canal que la racha.
         "badge_earned" -> Category.GAMIFICATION to "🏅 "
+        // Ascenso o descenso de división al cerrar la semana: mismo canal.
+        "league_promoted" -> Category.GAMIFICATION to "🏆 "
+        "league_demoted" -> Category.GAMIFICATION to "📉 "
         else -> Category.GENERAL to ""
     }
 
@@ -152,6 +155,8 @@ object NotificationHelper {
             android.net.Uri.parse("eldraft://season")
         "badge_earned" ->
             android.net.Uri.parse("eldraft://badges")
+        "league_promoted", "league_demoted" ->
+            android.net.Uri.parse("eldraft://league")
         else -> null
     }
 

@@ -133,6 +133,12 @@ enum class MascotMoment(val gesture: MascotGesture, val pushType: String?) {
      * Es el aviso de la card, no hay push propio.
      */
     MATCH_UNRECORDED(MascotGesture.PREOCUPADO, null),
+
+    /** Subió de división en el cierre semanal de la liga (capa 3d); push `league_promoted`. */
+    LEAGUE_PROMOTED(MascotGesture.CELEBRANDO, "league_promoted"),
+
+    /** Bajó de división en el cierre semanal de la liga; push `league_demoted`. */
+    LEAGUE_DEMOTED(MascotGesture.PICARO, "league_demoted"),
 }
 
 /** Momento de la mascota para un push según su `type`, o null si el tipo no se conoce. */

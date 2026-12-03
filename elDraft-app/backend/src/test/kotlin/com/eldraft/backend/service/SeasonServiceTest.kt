@@ -28,6 +28,7 @@ class SeasonServiceTest {
     private val badgeRepo = FakeBadgeRepo(points)
     private val questRepo = FakeQuestRepo(points)
     private val cardRepo = FakeCardRepository()
+    private val leagueRepo = FakeLeagueRepo()
 
     init {
         // Un miércoles, las semanas anteriores ya están cerradas.
@@ -41,7 +42,8 @@ class SeasonServiceTest {
         val notifier = GamificationNotifier(streaks, FakeUsers(emptyMap()), FakeFcm(), clock)
         val badges = BadgeService(badgeRepo, points, quests, notifier, clock)
         val cards = CardService(cardRepo, badgeRepo, points, GameRules.PRODUCTION, clock)
-        return SeasonService(points, streaks, TrustPointsService(points, clock), quests, badges, cards, clock)
+        val league = LeagueService(leagueRepo, notifier, clock)
+        return SeasonService(points, streaks, TrustPointsService(points, clock), quests, badges, cards, league, clock)
     }
 
     private fun closeWeeks(at: LocalDateTime): Int {
@@ -281,6 +283,22 @@ class SeasonServiceTest {
         cardRepo.broken = true
         val season = service().season(user)
         assertNull(season.discipline)
+        assertEquals(SeasonService.WEEKS_SHOWN, season.weeks.size)
+    }
+
+    @Test
+    fun la_temporada_trae_el_resumen_de_la_liga() {
+        val league = assertNotNull(service().season(user).league)
+        assertEquals(LeagueStatus.NOT_JOINED, league.status)
+        assertEquals(LeagueDivision.BRONZE, league.division)
+        assertNull(league.rank)
+    }
+
+    @Test
+    fun si_falla_la_liga_la_temporada_sale_con_league_null() {
+        leagueRepo.broken = true
+        val season = service().season(user)
+        assertNull(season.league)
         assertEquals(SeasonService.WEEKS_SHOWN, season.weeks.size)
     }
 }

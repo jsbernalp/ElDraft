@@ -8,6 +8,7 @@ import com.eldraft.backend.service.DisciplineView
 import com.eldraft.backend.service.MatchBadgesView
 import com.eldraft.backend.service.MatchPointsView
 import com.eldraft.backend.service.QuestView
+import com.eldraft.backend.service.SeasonLeague
 import com.eldraft.backend.service.SeasonService
 import com.eldraft.backend.service.SeasonStreakView
 import com.eldraft.backend.service.SeasonView
@@ -103,6 +104,23 @@ data class SeasonDto(
     val unseenBadges: List<String>,
     /** Capa 3c. Null si la consulta de tarjetas falló (el cliente no muestra la sección). */
     val discipline: DisciplineDto? = null,
+    /** Capa 3d. Null si la consulta de la liga falló (el cliente no muestra el bloque). */
+    val league: SeasonLeagueDto? = null,
+)
+
+/**
+ * Liga en "Tu temporada". `division`: LeagueDivision.key. `status`: active |
+ * not_joined | pending | outside_area. `rank` y `members` solo con status
+ * active (si no, null y 0). `unseenOutcome`: promoted | demoted sin celebrar.
+ */
+@Serializable
+data class SeasonLeagueDto(
+    val division: String,
+    val status: String,
+    val rank: Int?,
+    val members: Int,
+    val zoneName: String?,
+    val unseenOutcome: String?,
 )
 
 /** Tarjetas activas (sin limpiar ni revocar) de quien llama, la más antigua primero. */
@@ -201,6 +219,16 @@ private fun SeasonView.toDto() = SeasonDto(
     badgesTotal = badges.total,
     unseenBadges = badges.unseen.map { it.key },
     discipline = discipline?.toDto(),
+    league = league?.toDto(),
+)
+
+private fun SeasonLeague.toDto() = SeasonLeagueDto(
+    division = division.key,
+    status = status.key,
+    rank = rank,
+    members = members,
+    zoneName = zoneName,
+    unseenOutcome = unseenOutcome?.key,
 )
 
 private fun DisciplineView.toDto() = DisciplineDto(cards = cards.map { it.toDto() })

@@ -346,3 +346,50 @@ object GamificationMetaTable : Table("gamification_meta") {
 
     override val primaryKey = PrimaryKey(key)
 }
+
+/**
+ * Grupos de la liga del barrio (capa 3d): uno por semana + zona + división +
+ * número de grupo (índice único; un grupo lleno abre el siguiente número).
+ * `zone_key` es la celda `"<i>:<j>"` de LeagueRules; `zone_name` el nombre
+ * derivado de las direcciones (null si no hay ninguna). `closed_at` null =
+ * abierta o con el cierre a medias (se retoma).
+ */
+object LeaguesTable : UUIDTable("leagues") {
+    val weekStart = date("week_start")
+    val zoneKey = varchar("zone_key", 24)
+    val zoneName = varchar("zone_name", 80).nullable()
+    val division = varchar("division", 10)
+    val groupNumber = integer("group_number")
+    val createdAt = datetime("created_at")
+    val closedAt = datetime("closed_at").nullable()
+
+    init {
+        uniqueIndex(weekStart, zoneKey, division, groupNumber)
+        index(false, weekStart)
+    }
+}
+
+/**
+ * Jugadores de cada grupo de la liga. Índice único jugador+semana: un jugador
+ * está en un solo grupo por semana (se asigna con insertIgnore). Los campos
+ * `final_*`, `outcome` (promoted | demoted | stayed | void) y `division_after`
+ * se escriben al cerrar el grupo. `notified_at` null = falta el aviso de
+ * ascenso/descenso; `seen_at` null = la app todavía no mostró el resultado.
+ */
+object LeagueMembersTable : UUIDTable("league_members") {
+    val leagueId = reference("league_id", LeaguesTable)
+    val playerId = reference("player_id", UsersTable)
+    val weekStart = date("week_start")
+    val joinedAt = datetime("joined_at")
+    val finalRank = integer("final_rank").nullable()
+    val finalPoints = integer("final_points").nullable()
+    val outcome = varchar("outcome", 10).nullable()
+    val divisionAfter = varchar("division_after", 10).nullable()
+    val notifiedAt = datetime("notified_at").nullable()
+    val seenAt = datetime("seen_at").nullable()
+
+    init {
+        uniqueIndex(playerId, weekStart)
+        index(false, leagueId)
+    }
+}
