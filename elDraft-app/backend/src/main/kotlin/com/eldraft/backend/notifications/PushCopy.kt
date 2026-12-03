@@ -1,5 +1,6 @@
 package com.eldraft.backend.notifications
 
+import com.eldraft.backend.service.LeagueDivision
 import com.eldraft.backend.service.parseSchedule
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -15,9 +16,10 @@ data class PushText(val title: String, val body: String)
  * Ningún servicio arma título o cuerpo a mano: todos pasan por aquí, así el
  * tono se cambia en un solo sitio.
  *
- * Los títulos no llevan datos variables y miden como mucho [MAX_TITLE_LENGTH]
- * caracteres: el cliente Android les antepone un emoji y un espacio, y más
- * largo se corta en la bandeja. Lo fija `PushCopyTest`.
+ * Los títulos no llevan datos variables (salvo la división de la liga, de un
+ * catálogo cerrado) y miden como mucho [MAX_TITLE_LENGTH] caracteres: el
+ * cliente Android les antepone un emoji y un espacio, y más largo se corta en
+ * la bandeja. Lo fija `PushCopyTest`.
  */
 object PushCopy {
 
@@ -186,6 +188,36 @@ object PushCopy {
                     "suba a la cabeza.",
             )
         }
+
+    // ── Liga del barrio ──────────────────────────────────────────────────────
+
+    /**
+     * `league_promoted` → a quien subió en el cierre semanal. [rank] es su puesto
+     * final y [zone] el nombre de la zona del grupo (null: «tu barrio»). El
+     * título lleva la división: es un catálogo cerrado y cabe con la más larga.
+     */
+    fun leaguePromoted(division: LeagueDivision, rank: Int, zone: String?) = PushText(
+        title = "¡Subiste a ${divisionName(division)}!",
+        body = "Quedaste $rank.º en la liga de ${zoneOrDefault(zone)}. Ahora a defender el puesto… " +
+            "que abajo ya te están buscando.",
+    )
+
+    /** `league_demoted` → a quien bajó en el cierre semanal. [division] es a la que bajó. */
+    fun leagueDemoted(division: LeagueDivision, zone: String?) = PushText(
+        title = "Bajaste a ${divisionName(division)}",
+        body = "La semana no dio en ${zoneOrDefault(zone)}. Nada que un par de partidos no arreglen: ya arrancó otra.",
+    )
+
+    /** Nombre de la división en español, como lo ve el jugador. */
+    fun divisionName(division: LeagueDivision): String = when (division) {
+        LeagueDivision.BRONZE -> "Bronce"
+        LeagueDivision.SILVER -> "Plata"
+        LeagueDivision.GOLD -> "Oro"
+        LeagueDivision.PLATINUM -> "Platino"
+        LeagueDivision.DIAMOND -> "Diamante"
+    }
+
+    private fun zoneOrDefault(zone: String?) = zone?.takeIf { it.isNotBlank() } ?: "tu barrio"
 
     private val MATCH_DATE = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", Locale.forLanguageTag("es-CO"))
 

@@ -7,12 +7,14 @@ import com.eldraft.data.models.PlayerCard
 import com.eldraft.data.models.Quest
 import com.eldraft.data.models.Season
 import com.eldraft.data.models.SeasonDiscipline
+import com.eldraft.data.models.SeasonLeague
 import com.eldraft.data.models.SeasonStreak
 import com.eldraft.domain.repository.SeasonRepository
 import com.eldraft.domain.season.BadgeCelebrations
 import com.eldraft.domain.season.BadgeKey
 import com.eldraft.domain.season.CardColor
 import com.eldraft.domain.season.CardReason
+import com.eldraft.domain.season.LeagueStatus
 import com.eldraft.domain.season.QuestKey
 import com.eldraft.domain.season.QuestTier
 import com.eldraft.domain.season.StreakStatus
@@ -66,6 +68,7 @@ class SeasonViewModelTest {
         badgesTotal: Int = 9,
         unseen: List<String> = emptyList(),
         discipline: SeasonDiscipline? = null,
+        league: SeasonLeague? = null,
     ) = Season(
         totalPoints = 120,
         weekPoints = 30,
@@ -80,6 +83,7 @@ class SeasonViewModelTest {
         badgesTotal = badgesTotal,
         unseenBadges = unseen,
         discipline = discipline,
+        league = league,
     )
 
     @Test
@@ -351,6 +355,33 @@ class SeasonViewModelTest {
         assertNull(vm.state.value.discipline)
         assertNull(vm.state.value.error)
         assertTrue(vm.state.value.season != null)
+    }
+
+    @Test
+    fun backend_viejo_sin_liga_no_hay_tarjeta() = runTest {
+        val vm = seasonVm(FakeSeasonRepository(season = temporada(league = null)))
+
+        vm.load()
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.league)
+        assertNull(vm.state.value.error)
+        assertTrue(vm.state.value.season != null)
+    }
+
+    @Test
+    fun con_liga_publica_el_resumen_desde_shared() = runTest {
+        val liga = SeasonLeague(division = "gold", status = "active", rank = 2, members = 18)
+        val vm = seasonVm(FakeSeasonRepository(season = temporada(league = liga)))
+
+        vm.load()
+        advanceUntilIdle()
+
+        val summary = vm.state.value.league
+        assertTrue(summary != null)
+        assertEquals(LeagueStatus.ACTIVE, summary.status)
+        assertEquals(2, summary.rank)
+        assertEquals(18, summary.members)
     }
 
     // -----------------------------------------------------------------------

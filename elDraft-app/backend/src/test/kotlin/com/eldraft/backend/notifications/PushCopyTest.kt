@@ -1,5 +1,7 @@
 package com.eldraft.backend.notifications
 
+import com.eldraft.backend.service.LeagueDivision
+import com.eldraft.backend.service.LeagueRules
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -18,6 +20,7 @@ class PushCopyTest {
     private val longWhen = "mié. 31 a las 12:59 p. m."
     private val longHour = "12:59 p. m."
     private val position = "Mediocampista"
+    private val longZone = "Z".repeat(LeagueRules.ZONE_NAME_MAX)
 
     private val all: Map<String, PushText> = mapOf(
         "new_postulation" to PushCopy.newPostulation(longName, longFormat),
@@ -42,7 +45,14 @@ class PushCopyTest {
         "streak_at_risk/comodin" to PushCopy.streakAtRisk(weeks = 999, hasFreeze = true),
         "badge_earned/una" to PushCopy.badgeEarned(listOf("Organizador de hierro")),
         "badge_earned/varias" to PushCopy.badgeEarned(BADGE_NAMES),
-    )
+    ) + LeagueDivision.entries.flatMap { d ->
+        listOf(
+            "league_promoted/${d.key}" to PushCopy.leaguePromoted(d, 20, longZone),
+            "league_promoted/${d.key}/sin_zona" to PushCopy.leaguePromoted(d, 20, null),
+            "league_demoted/${d.key}" to PushCopy.leagueDemoted(d, longZone),
+            "league_demoted/${d.key}/sin_zona" to PushCopy.leagueDemoted(d, null),
+        )
+    }
 
     @Test
     fun `los titulos caben con el emoji del cliente aun con argumentos maximos`() {
@@ -130,5 +140,26 @@ class PushCopyTest {
     private companion object {
         /** Los nombres de todo el catálogo de insignias (capa 3b). */
         val BADGE_NAMES = com.eldraft.backend.service.BadgeKey.entries.map { it.pushName }
+    }
+
+    @Test
+    fun `la liga nombra la division en el titulo y el puesto y la zona en el cuerpo`() {
+        assertEquals(
+            listOf("Bronce", "Plata", "Oro", "Platino", "Diamante"),
+            LeagueDivision.entries.map { PushCopy.divisionName(it) },
+        )
+        val up = PushCopy.leaguePromoted(LeagueDivision.PLATINUM, 2, "Cancha El Campín")
+        assertEquals("¡Subiste a Platino!", up.title)
+        assertTrue("Quedaste 2.º en la liga de Cancha El Campín." in up.body)
+        val down = PushCopy.leagueDemoted(LeagueDivision.SILVER, "Cancha El Campín")
+        assertEquals("Bajaste a Plata", down.title)
+        assertTrue("La semana no dio en Cancha El Campín." in down.body)
+    }
+
+    @Test
+    fun `sin nombre de zona la liga dice tu barrio`() {
+        assertTrue("la liga de tu barrio." in PushCopy.leaguePromoted(LeagueDivision.GOLD, 1, null).body)
+        assertTrue("no dio en tu barrio." in PushCopy.leagueDemoted(LeagueDivision.BRONZE, null).body)
+        assertTrue("tu barrio" in PushCopy.leagueDemoted(LeagueDivision.BRONZE, "  ").body)
     }
 }

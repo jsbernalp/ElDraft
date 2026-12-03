@@ -71,6 +71,12 @@ class GameRulesTest {
         // 24-25. Tarjetas: la amarilla se limpia con 2 partidos, la roja con 4.
         assertEquals(2, p.yellowCardClearMatches)
         assertEquals(4, p.redCardClearMatches)
+        // 26-30. Liga: grupos de 20, mínimo 6, suben 3, bajan 2, área piloto Tunja.
+        assertEquals(20, p.leagueGroupMax)
+        assertEquals(6, p.leagueMinMembers)
+        assertEquals(3, p.leaguePromote)
+        assertEquals(2, p.leagueDemote)
+        assertEquals(GeoBox(minLat = 5.48, maxLat = 5.61, minLng = -73.41, maxLng = -73.31), p.leagueArea)
     }
 
     @Test
@@ -104,6 +110,11 @@ class GameRulesTest {
         assertEquals(listOf(1, 1, 2, 2, 2, 2, 2, 2, 2), BadgeKey.entries.map { t.badgeGoal(it) })
         assertEquals(1, t.yellowCardClearMatches)
         assertEquals(2, t.redCardClearMatches)
+        assertEquals(5, t.leagueGroupMax)
+        assertEquals(2, t.leagueMinMembers)
+        assertEquals(1, t.leaguePromote)
+        assertEquals(1, t.leagueDemote)
+        assertEquals(null, t.leagueArea)
     }
 
     @Test
@@ -135,6 +146,10 @@ class GameRulesTest {
             assertTrue(r.yellowCardClearMatches in 1..p.yellowCardClearMatches, name)
             assertTrue(r.redCardClearMatches in 1..p.redCardClearMatches, name)
             assertTrue(r.yellowCardClearMatches < r.redCardClearMatches, name)
+            // Liga: el mínimo cabe en el grupo, y en un grupo mínimo subir y bajar no se pisan.
+            assertTrue(r.leagueMinMembers <= r.leagueGroupMax, name)
+            assertTrue(r.leaguePromote + r.leagueDemote <= r.leagueMinMembers, name)
+            assertTrue(r.leaguePromote >= 1 && r.leagueDemote >= 1, name)
         }
     }
 

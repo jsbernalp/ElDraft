@@ -70,6 +70,7 @@ import com.eldraft.android.ui.components.badgeCelebrationTitle
 import com.eldraft.android.ui.components.ElDraftButton
 import com.eldraft.android.ui.components.ElDraftButtonVariant
 import com.eldraft.android.ui.components.EmptyState
+import com.eldraft.android.ui.components.LeagueSeasonCard
 import com.eldraft.android.ui.components.LoadingState
 import com.eldraft.android.ui.components.MascotView
 import com.eldraft.android.ui.components.PointLineRow
@@ -92,6 +93,7 @@ import com.eldraft.data.models.SeasonWeek
 import com.eldraft.domain.mascot.MascotMoment
 import com.eldraft.domain.mascot.momentForStreak
 import com.eldraft.domain.season.DisciplineView
+import com.eldraft.domain.season.LeagueSummaryView
 import com.eldraft.domain.season.PointReason
 import com.eldraft.domain.season.SeasonBadgesView
 import com.eldraft.domain.season.SeasonQuestsView
@@ -114,6 +116,7 @@ import java.util.Locale
 fun SeasonScreen(
     onBack: () -> Unit,
     onOpenBadges: () -> Unit,
+    onOpenLeague: () -> Unit,
     viewModel: SeasonViewModel = koinViewModel(),
     devToolsViewModel: DevToolsViewModel = koinViewModel(),
 ) {
@@ -165,6 +168,7 @@ fun SeasonScreen(
                 state = state,
                 onRetry = viewModel::load,
                 onOpenBadges = onOpenBadges,
+                onOpenLeague = onOpenLeague,
                 devTools = {
                     // Solo con el perfil de pruebas del backend.
                     if (isTesting) {
@@ -187,6 +191,7 @@ private fun SeasonContent(
     state: SeasonUiState,
     onRetry: () -> Unit,
     onOpenBadges: () -> Unit,
+    onOpenLeague: () -> Unit,
     devTools: @Composable () -> Unit = {},
 ) {
     val season = state.season
@@ -211,7 +216,7 @@ private fun SeasonContent(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        else -> SeasonBody(season, streak, state.quests, state.badges, state.discipline, onOpenBadges, devTools)
+        else -> SeasonBody(season, streak, state.quests, state.badges, state.discipline, state.league, onOpenBadges, onOpenLeague, devTools)
     }
 }
 
@@ -222,7 +227,9 @@ private fun SeasonBody(
     quests: SeasonQuestsView?,
     badges: SeasonBadgesView?,
     discipline: DisciplineView?,
+    league: LeagueSummaryView?,
     onOpenBadges: () -> Unit,
+    onOpenLeague: () -> Unit,
     devTools: @Composable () -> Unit,
 ) {
     Column(
@@ -244,6 +251,11 @@ private fun SeasonBody(
         badges?.let {
             Spacer(Modifier.height(ElDraftTheme.spacing.md))
             BadgesRow(it, onOpenBadges)
+        }
+        // Null = backend anterior a la Liga del barrio: no hay tarjeta.
+        league?.let {
+            Spacer(Modifier.height(ElDraftTheme.spacing.md))
+            LeagueSeasonCard(it, onOpenLeague)
         }
         // Null = backend anterior a las tarjetas: no hay sección.
         discipline?.let {
@@ -834,6 +846,7 @@ private fun SeasonPreview() {
             ),
             onRetry = {},
             onOpenBadges = {},
+            onOpenLeague = {},
         )
     }
 }

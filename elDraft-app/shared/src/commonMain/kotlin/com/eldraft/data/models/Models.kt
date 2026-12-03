@@ -391,6 +391,11 @@ data class Season(
      * anterior a la capa 3c: `DisciplineView.of` devuelve null y no se pinta nada.
      */
     val discipline: SeasonDiscipline? = null,
+    /**
+     * Liga de la temporada (capa 3d). Null si el backend es anterior a la capa 3d
+     * o no hay liga: la UI no pinta la tarjeta de liga.
+     */
+    val league: SeasonLeague? = null,
 )
 
 /** Línea de puntos de un partido (proyectada si el estado es pending). */
@@ -533,6 +538,12 @@ data class DevCycleReport(
     val weeksClosed: Int = 0,
     /** Avisos de "racha en peligro" enviados. */
     val streakReminders: Int = 0,
+    /** Ligas cerradas por el ciclo (capa 3d). */
+    val leaguesClosed: Int = 0,
+    /** Jugadores asignados a una liga (capa 3d). */
+    val leagueMembersAssigned: Int = 0,
+    /** Avisos push de resultado de liga enviados (capa 3d). */
+    val leaguePushes: Int = 0,
     val failures: List<DevCycleFailure> = emptyList(),
 ) {
     /** True si algún paso lanzó. */
@@ -745,6 +756,65 @@ data class PlayerCard(
 @Serializable
 data class SeasonDiscipline(
     val cards: List<PlayerCard> = emptyList(),
+)
+
+/** Liga (capa 3d) dentro de `GET /api/v1/me/season`. Puede venir null. */
+@Serializable
+data class SeasonLeague(
+    val division: String = "",
+    val status: String = "",
+    val rank: Int? = null,
+    val members: Int = 0,
+    val zoneName: String? = null,
+    /** promoted|demoted, o null: solo un ascenso o descenso aún no visto (stayed/void no se avisan). */
+    val unseenOutcome: String? = null,
+)
+
+/** GET /api/v1/leagues/current (capa 3d). Todo viaja; fechas yyyy-MM-dd. */
+@Serializable
+data class LeagueCurrent(
+    /** active|not_joined|pending|outside_area */
+    val status: String = "",
+    /** bronze|silver|gold|platinum|diamond */
+    val division: String = "",
+    val today: String = "",
+    val weekStart: String = "",
+    val weekEnd: String = "",
+    val zoneName: String? = null,
+    val minMembers: Int = 0,
+    val promoteCount: Int = 0,
+    val demoteCount: Int = 0,
+    val standings: List<LeagueStanding> = emptyList(),
+    val lastResult: LeagueResult? = null,
+)
+
+/** Fila de la clasificación de la liga. */
+@Serializable
+data class LeagueStanding(
+    val playerId: String = "",
+    val name: String = "",
+    val avatarUrl: String? = null,
+    val points: Int = 0,
+    val rank: Int = 0,
+    val isMe: Boolean = false,
+)
+
+/** Resultado de la última semana de liga. outcome: promoted|demoted|stayed|void. */
+@Serializable
+data class LeagueResult(
+    val weekStart: String = "",
+    val outcome: String = "",
+    val divisionBefore: String = "",
+    val divisionAfter: String = "",
+    val rank: Int? = null,
+    val zoneName: String? = null,
+    val seen: Boolean = false,
+)
+
+/** POST /api/v1/leagues/result/seen → 204. */
+@Serializable
+data class MarkLeagueResultSeenRequest(
+    val weekStart: String = "",
 )
 
 /** POST /api/v1/me/cards/seen → 204. */

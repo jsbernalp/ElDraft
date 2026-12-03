@@ -32,6 +32,7 @@ fun Application.configureRouting(rules: GameRules) {
             teamRoutes()
             seasonRoutes()
             badgeRoutes()
+            leagueRoutes()
             // Reglas vigentes para la app (pública: hace falta antes del login).
             rulesRoutes()
             // Herramientas del perfil de pruebas. Sin el perfil ni se montan: 404.
