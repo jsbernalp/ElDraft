@@ -30,6 +30,10 @@ data class MyPostulationRecord(
     val convocatory: ConvocatoryRecord,
     /** True si el jugador ya registró su asistencia a este partido (escaneó el QR). */
     val attended: Boolean = false,
+    /** Estado de asistencia del partido para el jugador ("pending" | "recorded" | "unrecorded"). */
+    val attendanceRecord: String? = null,
+    /** True si el jugador puede calificar en el partido. */
+    val canRate: Boolean = false,
 )
 
 /** Resumen del postulante (datos del usuario + ficha técnica) para el organizador. */

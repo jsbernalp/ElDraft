@@ -3,6 +3,7 @@ package com.eldraft.data.remote
 import com.eldraft.core.config.ApiConfig
 import com.eldraft.core.network.AuthTokenProvider
 import com.eldraft.core.network.BaseApi
+import com.eldraft.data.models.ApprovalResponse
 import com.eldraft.data.models.MyPostulation
 import com.eldraft.data.models.Postulation
 import io.ktor.client.*
@@ -34,7 +35,8 @@ class PostulationApi(
     suspend fun getMine(): List<MyPostulation> =
         client.get("$baseUrl/api/v1/postulations/mine") { auth() }.body()
 
-    suspend fun approve(postulationId: String): Postulation =
+    /** Aprueba y devuelve la postulación en plano más `slotsLeft` / `filledMatch`. */
+    suspend fun approve(postulationId: String): ApprovalResponse =
         client.put("$baseUrl/api/v1/postulations/$postulationId/approve") { auth() }.body()
 
     suspend fun reject(postulationId: String): Postulation =

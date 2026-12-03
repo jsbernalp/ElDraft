@@ -89,6 +89,10 @@ data class ConvocatoryDto(
     /** Solo para el organizador. */
     val teamResponded: Int? = null,
     val teamInvited: Int? = null,
+    /** Solo en `/convocatories/mine`: "pending" | "recorded" | "unrecorded". Null en el resto. */
+    val attendanceRecord: String? = null,
+    /** Solo en `/convocatories/mine`: true si quien consulta puede calificar. */
+    val canRate: Boolean = false,
 )
 
 fun Route.convocatoryRoutes() {
@@ -147,6 +151,7 @@ fun Route.convocatoryRoutes() {
 
         authenticate("firebase-auth") {
             // "Voy" / "No puedo" de un miembro del equipo durante la prioridad.
+            // El "Voy" entra aprobado directamente (sin revisión del organizador).
             post("/{id}/team-response") {
                 val playerId = call.currentUserId()
                 val id = parseConvocatoryId(call.parameters["id"])
@@ -225,4 +230,6 @@ private fun ConvocatoryRecord.toDto() = ConvocatoryDto(
     freeSlots = freeSlots,
     teamResponded = teamResponded,
     teamInvited = teamInvited,
+    attendanceRecord = attendanceRecord,
+    canRate = canRate,
 )

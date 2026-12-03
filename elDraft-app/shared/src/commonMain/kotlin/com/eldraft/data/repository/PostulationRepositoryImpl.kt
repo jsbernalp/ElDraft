@@ -1,5 +1,6 @@
 package com.eldraft.data.repository
 
+import com.eldraft.data.models.ApprovalOutcome
 import com.eldraft.data.models.MyPostulation
 import com.eldraft.data.models.Postulation
 import com.eldraft.data.remote.PostulationApi
@@ -18,8 +19,8 @@ class PostulationRepositoryImpl(
     override suspend fun getApplicants(convocatoryId: String): List<Postulation> =
         postulationApi.getApplicants(convocatoryId)
 
-    override suspend fun approve(postulationId: String): Postulation =
-        postulationApi.approve(postulationId)
+    override suspend fun approve(postulationId: String): ApprovalOutcome =
+        postulationApi.approve(postulationId).toOutcome()
 
     override suspend fun reject(postulationId: String): Postulation =
         postulationApi.reject(postulationId)

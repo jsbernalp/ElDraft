@@ -1,6 +1,9 @@
 package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.FcmService
+import com.eldraft.backend.notifications.OrganizerReleaseNotifier
+import com.eldraft.backend.notifications.ReleaseReason
+import com.eldraft.backend.repository.ConvocatoryRecord
 import com.eldraft.backend.repository.ConvocatoryRepository
 import com.eldraft.backend.repository.MyPostulationRecord
 import com.eldraft.backend.repository.PostulationRecord
@@ -17,8 +20,24 @@ class PostulationNotFound(message: String) : RuntimeException(message)
 class PostulationWithdrawForbidden(message: String) : RuntimeException(message)
 
 /**
+ * Resultado de aprobar: la postulación más lo que la app necesita para celebrar.
+ *
+ * - [slotsLeft]: cupos libres con la fórmula de [SlotMath.freeByPosition]
+ *   (aprobados restan; también las pendientes de miembros del equipo que
+ *   quedaron de antes de que el "Voy" entrara aprobado).
+ * - [filledMatch]: esta aprobación cambió el estado (no estaba aprobada) y con
+ *   ella los cupos libres contando SOLO aprobados quedaron en 0.
+ */
+data class ApprovalResult(
+    val record: PostulationRecord,
+    val slotsLeft: Int,
+    val filledMatch: Boolean,
+)
+
+/**
  * Lógica de postulaciones (El Draft, lado jugador y organizador):
- * postularse, listar postulantes y aprobar/rechazar.
+ * postularse, listar postulantes y aprobar/rechazar (la decisión en sí la
+ * aplica [PostulationDecider]).
  *
  * Las notificaciones push (FcmService) son best-effort: si fallan o están
  * deshabilitadas, la acción principal se completa igual.
@@ -30,8 +49,12 @@ class PostulationService(
     private val fcm: FcmService,
     private val lifecycle: MatchLifecycle,
     private val teamPriority: TeamPriorityHooks = NoTeamPriorityHooks,
+    private val rules: GameRules = GameRules.PRODUCTION,
+    private val cards: CardHooks = NoCardHooks,
 ) {
-    private val creator = PostulationCreator(postulations, convocatories, users, fcm)
+    private val creator = PostulationCreator(postulations, convocatories, users, fcm, rules)
+    private val releases = OrganizerReleaseNotifier(postulations, convocatories, users, fcm, teamPriority)
+    private val decider = PostulationDecider(postulations, convocatories, users, fcm, teamPriority, rules, releases)
 
     /**
      * Un jugador se postula a una convocatoria.
@@ -66,7 +89,13 @@ class PostulationService(
             p.status == "approved" && lifecycle.playerHasPending(p.convocatory.id, playerId, now)
         }
             // Para que la card deje de ofrecer "Ya llegué" a quien ya llegó.
-            .map { it.copy(attended = lifecycle.hasAttended(it.convocatory.id, playerId)) }
+            .map {
+                it.copy(
+                    attended = lifecycle.hasAttended(it.convocatory.id, playerId),
+                    attendanceRecord = lifecycle.attendanceRecord(it.convocatory.id, now).key,
+                    canRate = lifecycle.canRate(it.convocatory.id, playerId),
+                )
+            }
     }
 
     /** Lista los postulantes de una convocatoria. Solo el organizador puede verlos. */
@@ -79,16 +108,25 @@ class PostulationService(
         return postulations.findByConvocatory(convocatoryId)
     }
 
-    fun approve(postulationId: UUID, requesterId: UUID): PostulationRecord =
-        decide(postulationId, requesterId, "approved")
+    /**
+     * Aprueba la postulación y calcula los cupos que quedan. Solo el organizador
+     * puede decidir; las reglas de aprobar viven en [PostulationDecider].
+     */
+    fun approve(postulationId: UUID, requesterId: UUID): ApprovalResult {
+        val (postulation, convocatory) = loadForOrganizer(postulationId, requesterId)
+        return decider.approve(postulation, convocatory, notifyPlayer = true)
+    }
 
-    fun reject(postulationId: UUID, requesterId: UUID): PostulationRecord =
-        decide(postulationId, requesterId, "rejected")
+    fun reject(postulationId: UUID, requesterId: UUID): PostulationRecord {
+        val (postulation, convocatory) = loadForOrganizer(postulationId, requesterId)
+        return decider.reject(postulation, convocatory)
+    }
 
     /**
      * El jugador retira su propia postulación. Solo se puede si aún está
      * pendiente o aprobada, y antes de que comience el partido.
-     * Penalización si retira con menos de 1 hora de anticipación y estaba aprobado.
+     * Penalización si retira con menos de [GameRules.withdrawPenaltyMinutes]
+     * minutos de anticipación (1 hora en producción) y estaba aprobado.
      */
     fun withdraw(postulationId: UUID, callerId: UUID) {
         val postulation = postulations.findById(postulationId)
@@ -118,15 +156,17 @@ class PostulationService(
             throw PostulationWithdrawForbidden("Ya registraste tu asistencia a este partido")
         }
 
-        // Penalización si se retira con menos de 1 hora y estaba aprobado.
+        // Penalización si se retira con poca anticipación y estaba aprobado.
         if (postulation.status == "approved") {
             val minutesLeft = Duration.between(now, scheduledAt).toMinutes()
-            if (minutesLeft < 60) {
+            if (minutesLeft < rules.withdrawPenaltyMinutes) {
                 try {
                     users.incrementCancelPenalty(callerId)
                 } catch (e: Exception) {
                     // best-effort
                 }
+                // Amarilla con la misma regla que la penalización. El hook no lanza.
+                cards.onLateWithdraw(callerId, postulation.convocatoryId)
             }
         }
 
@@ -135,25 +175,16 @@ class PostulationService(
         // puede tocar publicar.
         teamPriority.onPostulationReleased(convocatory.id, postulationId, declineInvite = true)
 
-        // Notifica al organizador (best-effort).
-        val playerName = users.findById(callerId)?.name ?: "Un jugador"
-        fcm.sendToToken(
-            token = users.getFcmToken(convocatory.organizerId),
-            title = "Jugador se retiró",
-            body = "$playerName retiró su postulación de ${convocatory.format}.",
-            data = mapOf(
-                "type" to "postulation_withdrawn",
-                "convocatoryId" to convocatory.id.toString(),
-                "postulationId" to postulationId.toString(),
-            ),
+        // Notifica al organizador (best-effort). Ya liberado el cupo, para que
+        // "quedan N" lo cuente.
+        releases.notify(
+            convocatory.id, postulationId, callerId,
+            wasApproved = postulation.status == "approved", reason = ReleaseReason.WITHDREW,
         )
     }
 
-    /**
-     * Aprueba o rechaza una postulación. Solo el organizador de la convocatoria
-     * asociada puede decidir. Idempotente sobre el mismo estado.
-     */
-    private fun decide(postulationId: UUID, requesterId: UUID, newStatus: String): PostulationRecord {
+    /** Carga postulación y convocatoria y verifica que quien decide es el organizador. */
+    private fun loadForOrganizer(postulationId: UUID, requesterId: UUID): Pair<PostulationRecord, ConvocatoryRecord> {
         val postulation = postulations.findById(postulationId)
             ?: throw PostulationNotFound("Postulación no encontrada")
         val convocatory = convocatories.findById(postulation.convocatoryId)
@@ -161,65 +192,6 @@ class PostulationService(
         if (convocatory.organizerId != requesterId) {
             throw PostulationForbidden("Solo el organizador puede decidir la postulación")
         }
-        postulations.updateStatus(postulationId, newStatus)
-        val updated = postulations.findById(postulationId)
-            ?: throw PostulationNotFound("Postulación no encontrada tras actualizar")
-
-        // Al aprobar: el jugador ya no puede estar en otro partido a esa hora,
-        // así que se cancelan automáticamente sus demás postulaciones PENDIENTES
-        // que se solapen con el horario recién aprobado.
-        if (newStatus == "approved") {
-            cancelConflictingPending(updated.playerId, convocatory.scheduledAt, exclude = postulationId)
-        }
-        // Rechazar libera el cupo: si ya está abierta y no se había publicado, se
-        // publica ahora. (En team_only la invitación sigue aceptada: ya respondió.)
-        if (newStatus == "rejected") {
-            teamPriority.onPostulationReleased(convocatory.id, postulationId, declineInvite = false)
-        }
-
-        // Notifica al jugador la decisión (best-effort).
-        val (title, body) = when (newStatus) {
-            "approved" -> "¡Te aceptaron!" to "Fuiste seleccionado para la convocatoria de ${convocatory.format}."
-            "rejected" -> "Postulación no seleccionada" to "Esta vez no quedaste en la convocatoria de ${convocatory.format}."
-            else -> "Actualización de tu postulación" to "El estado de tu postulación cambió."
-        }
-        fcm.sendToToken(
-            token = users.getFcmToken(updated.playerId),
-            title = title,
-            body = body,
-            data = mapOf(
-                "type" to "postulation_$newStatus",
-                "convocatoryId" to updated.convocatoryId.toString(),
-                "postulationId" to updated.id.toString(),
-            ),
-        )
-        return updated
-    }
-
-    /**
-     * Marca como "cancelled" las postulaciones PENDIENTES del jugador que se
-     * solapen con [approvedSchedule] (excluyendo [exclude], la recién aprobada).
-     * Best-effort en notificaciones.
-     */
-    private fun cancelConflictingPending(playerId: UUID, approvedSchedule: String, exclude: UUID) {
-        val approvedStart = parseSchedule(approvedSchedule) ?: return
-        postulations.findByPlayer(playerId)
-            .filter { it.id != exclude && it.status == "pending" }
-            .filter { parseSchedule(it.convocatory.scheduledAt)?.let { s -> overlaps(s, approvedStart) } == true }
-            .forEach { conflicting ->
-                postulations.updateStatus(conflicting.id, "cancelled")
-                teamPriority.onPostulationReleased(conflicting.convocatory.id, conflicting.id, declineInvite = true)
-                fcm.sendToToken(
-                    token = users.getFcmToken(playerId),
-                    title = "Postulación cancelada",
-                    body = "Cancelamos tu postulación a ${conflicting.convocatory.format}: " +
-                        "se cruzaba con otro partido en el que te aceptaron.",
-                    data = mapOf(
-                        "type" to "postulation_cancelled",
-                        "convocatoryId" to conflicting.convocatory.id.toString(),
-                        "postulationId" to conflicting.id.toString(),
-                    ),
-                )
-            }
+        return postulation to convocatory
     }
 }

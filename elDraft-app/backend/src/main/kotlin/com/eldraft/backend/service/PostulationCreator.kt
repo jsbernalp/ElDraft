@@ -1,6 +1,7 @@
 package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.FcmService
+import com.eldraft.backend.notifications.PushCopy
 import com.eldraft.backend.repository.ConvocatoryRepository
 import com.eldraft.backend.repository.PostulationRecord
 import com.eldraft.backend.repository.PostulationRepository
@@ -15,18 +16,23 @@ import java.util.UUID
  *
  * [allowTeamOnly]: solo la vía interna del equipo la pone en true; la
  * postulación pública sigue exigiendo `status == "active"`.
+ *
+ * [notifyOrganizer]: false omite la push `new_postulation` (la vía del equipo
+ * avisa al organizador por su cuenta, porque esa postulación no queda por revisar).
  */
 class PostulationCreator(
     private val postulations: PostulationRepository,
     private val convocatories: ConvocatoryRepository,
     private val users: UserRepository,
     private val fcm: FcmService,
+    private val rules: GameRules = GameRules.PRODUCTION,
 ) {
     fun create(
         convocatoryId: UUID,
         playerId: UUID,
         position: String,
         allowTeamOnly: Boolean = false,
+        notifyOrganizer: Boolean = true,
     ): PostulationRecord {
         val convocatory = convocatories.findById(convocatoryId)
             ?: throw PostulationNotFound("Convocatoria no encontrada")
@@ -49,7 +55,7 @@ class PostulationCreator(
         if (newStart != null) {
             val clash = postulations.findByPlayer(playerId).any { mine ->
                 mine.status == "approved" &&
-                    parseSchedule(mine.convocatory.scheduledAt)?.let { overlaps(it, newStart) } == true
+                    parseSchedule(mine.convocatory.scheduledAt)?.let { rules.overlaps(it, newStart) } == true
             }
             if (clash) {
                 throw PostulationConflict("Ya tienes un partido aprobado a esa hora")
@@ -58,12 +64,17 @@ class PostulationCreator(
         val created = postulations.create(convocatoryId, playerId, position)
             ?: throw PostulationConflict("Ya te postulaste a esta convocatoria")
 
+        // El "Voy" del equipo entra aprobado y avisa con su propia push
+        // (team_member_joined / match_filled): aquí no se pide revisar nada.
+        if (!notifyOrganizer) return created
+
         // Notifica al organizador (best-effort).
         val playerName = users.findById(playerId)?.name ?: "Un jugador"
+        val copy = PushCopy.newPostulation(playerName, convocatory.format)
         fcm.sendToToken(
             token = users.getFcmToken(convocatory.organizerId),
-            title = "Nueva postulación",
-            body = "$playerName se postuló a tu convocatoria de ${convocatory.format}.",
+            title = copy.title,
+            body = copy.body,
             data = mapOf(
                 "type" to "new_postulation",
                 "convocatoryId" to convocatoryId.toString(),

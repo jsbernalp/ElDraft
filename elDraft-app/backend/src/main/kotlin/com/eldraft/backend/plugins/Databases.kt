@@ -4,9 +4,43 @@ import com.eldraft.backend.db.tables.*
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import io.ktor.server.application.*
+import com.eldraft.backend.repository.TrustPointsRepository
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SchemaUtils
+import org.jetbrains.exposed.sql.Table
+import org.jetbrains.exposed.sql.Transaction
+import org.jetbrains.exposed.sql.insertIgnore
 import org.jetbrains.exposed.sql.transactions.transaction
+import java.time.LocalDateTime
+
+/**
+ * Todas las tablas del esquema, en orden de dependencias (FK). Una tabla nueva
+ * va aquí; si tiene columnas de fecha, ShiftTablesTest obliga además a decidir si
+ * "pasar semana" (perfil de pruebas) la mueve o no ([com.eldraft.backend.repository.WeekShift]).
+ */
+val ALL_TABLES: List<Table> = listOf(
+    UsersTable,
+    PlayerProfilesTable,
+    ConvocatoriesTable,
+    PostulationsTable,
+    AttendanceRecordsTable,
+    RatingsTable,
+    OrganizerNoShowReportsTable,
+    PlayerNoShowMarksTable,
+    TeamsTable,
+    TeamMembersTable,
+    TeamPriorityInvitesTable,
+    TrustPointsTable,
+    StreakWeeksTable,
+    WeeklyClosuresTable,
+    GamificationPushesTable,
+    GamificationMetaTable,
+    PlayerBadgesTable,
+    PlayerCardsTable,
+    WeeklyQuestsTable,
+    LeaguesTable,
+    LeagueMembersTable,
+)
 
 fun Application.configureDatabases() {
     // La URL puede llegar en formato JDBC (dev, application.conf) o como URI de
@@ -56,8 +90,8 @@ fun Application.configureDatabases() {
 
     if (resetOnStart) {
         log.warn(
-            "database.resetOnStart=true -> BORRANDO ratings, asistencias, postulaciones y " +
-                "convocatorias. Esto es solo para desarrollo; nunca lo actives en producción."
+            "database.resetOnStart=true -> BORRANDO ratings, asistencias, postulaciones, " +
+                "convocatorias y gamificación. Esto es solo para desarrollo; nunca lo actives en producción."
         )
         // Borramos en orden de dependencias (FK).
         transaction {
@@ -82,6 +116,27 @@ fun Application.configureDatabases() {
                 END ${'$'}${'$'};
                 """.trimIndent()
             )
+            // Gamificación (capa 3a). trust_points referencia convocatories, así
+            // que va antes; las demás se vacían para que la temporada arranque
+            // de cero (gamification_meta incluida: points_since se reescribe abajo).
+            deleteAllIfExists("trust_points")
+            deleteAllIfExists("streak_weeks")
+            deleteAllIfExists("weekly_closures")
+            deleteAllIfExists("gamification_pushes")
+            deleteAllIfExists("gamification_meta")
+            // Insignias y retos (capa 3b): sin FK a convocatories, pero se
+            // vacían con el resto para que la temporada arranque de cero.
+            deleteAllIfExists("player_badges")
+            deleteAllIfExists("weekly_quests")
+            // Tarjetas (capa 3c): tampoco tienen FK a convocatories.
+            deleteAllIfExists("player_cards")
+            // Liga del barrio (capa 3d): los miembros referencian el grupo, así
+            // que van primero.
+            deleteAllIfExists("league_members")
+            deleteAllIfExists("leagues")
+            // Invitaciones de prioridad de equipo: FK a convocatories sin cascada,
+            // así que también van antes.
+            deleteAllIfExists("team_priority_invites")
             exec("DELETE FROM attendance_records;")
             exec("DELETE FROM postulations;")
             exec("DELETE FROM convocatories;")
@@ -92,19 +147,14 @@ fun Application.configureDatabases() {
         // Habilitar extensión PostGIS
         exec("CREATE EXTENSION IF NOT EXISTS postgis;")
         // Crear tablas
-        SchemaUtils.createMissingTablesAndColumns(
-            UsersTable,
-            PlayerProfilesTable,
-            ConvocatoriesTable,
-            PostulationsTable,
-            AttendanceRecordsTable,
-            RatingsTable,
-            OrganizerNoShowReportsTable,
-            PlayerNoShowMarksTable,
-            TeamsTable,
-            TeamMembersTable,
-            TeamPriorityInvitesTable
-        )
+        SchemaUtils.createMissingTablesAndColumns(*ALL_TABLES.toTypedArray())
+
+        // Lanzamiento de la temporada (capa 3a): se escribe UNA vez y nunca se
+        // pisa. Nada anterior da puntos ni racha (sin retroactividad).
+        GamificationMetaTable.insertIgnore {
+            it[GamificationMetaTable.key] = TrustPointsRepository.POINTS_SINCE_KEY
+            it[GamificationMetaTable.value] = TrustPointsRepository.formatSince(LocalDateTime.now())
+        }
 
         // Columna geoespacial PostGIS (Exposed no la modela nativamente).
         // Se gestiona vía SQL crudo: GEOGRAPHY(POINT,4326) + índice GIST.
@@ -153,6 +203,38 @@ fun Application.configureDatabases() {
             """.trimIndent()
         )
 
+        // total_matches = partidos distintos con asistencia validada por QR (antes
+        // contaba aprobaciones). Backfill idempotente: recalcula todas las fichas
+        // en cada arranque con la misma regla que
+        // AttendanceRepository.recomputeAttendancePct, y solo escribe las filas
+        // cuyo valor cambia. attendance_records se agrega en una sola pasada
+        // (GROUP BY) y las fichas sin registros quedan en 0 por el LEFT JOIN.
+        exec(
+            """
+            UPDATE player_profiles p
+            SET total_matches = s.played
+            FROM (
+                SELECT pp.user_id, COALESCE(a.played, 0)::int AS played
+                FROM player_profiles pp
+                LEFT JOIN (
+                    SELECT player_id, COUNT(DISTINCT convocatory_id) AS played
+                    FROM attendance_records
+                    WHERE validated = true
+                    GROUP BY player_id
+                ) a ON a.player_id = pp.user_id
+            ) s
+            WHERE p.user_id = s.user_id AND p.total_matches IS DISTINCT FROM s.played;
+            """.trimIndent()
+        )
+        // recomputeAttendancePct filtra attendance_records por jugador en cada
+        // escaneo; sin índice es un recorrido completo de la tabla.
+        exec(
+            """
+            CREATE INDEX IF NOT EXISTS attendance_records_player_idx
+            ON attendance_records (player_id);
+            """.trimIndent()
+        )
+
         // Los atributos derivados de la calificación solo se reinician junto con
         // el borrado de `ratings`: sin esa tabla vacía, este UPDATE destruiría las
         // reputaciones acumuladas de todos los jugadores en cada arranque.
@@ -165,8 +247,33 @@ fun Application.configureDatabases() {
                     responsibility_score = 5.0;
                 """.trimIndent()
             )
+            // Con streak_weeks vacía, la racha de las fichas vuelve al arranque.
+            exec(
+                """
+                UPDATE player_profiles
+                SET current_streak = 0,
+                    best_streak = 0,
+                    streak_freezes = 1;
+                """.trimIndent()
+            )
         }
     }
 
     log.info("Database connected and schema synchronized (PostGIS location + GIST index)")
+}
+
+/**
+ * DELETE de una tabla que puede no existir todavía (el reset corre antes de crear
+ * el esquema). [table] es siempre un nombre fijo del código, nunca dato externo.
+ */
+private fun Transaction.deleteAllIfExists(table: String) {
+    exec(
+        """
+        DO ${'$'}${'$'} BEGIN
+            IF to_regclass('public.$table') IS NOT NULL THEN
+                DELETE FROM $table;
+            END IF;
+        END ${'$'}${'$'};
+        """.trimIndent()
+    )
 }

@@ -1,5 +1,10 @@
 package com.eldraft.android.ui.screens
 
+import com.eldraft.android.ui.feedback.Sfx
+import com.eldraft.android.ui.feedback.LocalFeedback
+import com.eldraft.android.ui.components.ElDraftButton
+import com.eldraft.android.ui.components.ElDraftButtonVariant
+import com.eldraft.android.ui.rules.LocalGameRules
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -54,12 +59,14 @@ import java.util.concurrent.Executors
 fun QRScannerScreen(
     convocatoryId: String,
     isOrganizer: Boolean,
-    onScanComplete: () -> Unit,
+    /** Escaneo validado: recibe la convocatoria del QR para abrir su resumen. */
+    onScanComplete: (convocatoryId: String) -> Unit,
     onBack: () -> Unit,
     viewModel: AttendanceViewModel = koinViewModel(),
 ) {
     val context = LocalContext.current
     val scanState by viewModel.scanState.collectAsStateWithLifecycle()
+    val isTesting = LocalGameRules.current.isTesting
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -75,12 +82,13 @@ fun QRScannerScreen(
         if (!hasCameraPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
     }
 
-    // Al validar con éxito, espera un momento y vuelve atrás.
+    // Al validar con éxito suena "QR", espera un momento y abre el resumen del partido.
+    val feedback = LocalFeedback.current
     LaunchedEffect(scanState) {
-        if (scanState is ScanUiState.Success) {
-            kotlinx.coroutines.delay(1200)
-            onScanComplete()
-        }
+        val success = scanState as? ScanUiState.Success ?: return@LaunchedEffect
+        feedback.play(Sfx.QR)
+        kotlinx.coroutines.delay(1200)
+        onScanComplete(success.convocatoryId)
     }
 
     // Color del marco según el estado del escaneo.
@@ -102,7 +110,7 @@ fun QRScannerScreen(
                         Icons.Filled.QrCodeScanner,
                         contentDescription = null,
                         tint = Color.White.copy(alpha = ElDraftTheme.alpha.textSecondary),
-                        modifier = Modifier.size(56.dp),
+                        modifier = Modifier.size(ElDraftTheme.size.iconXl),
                     )
                     Spacer(Modifier.height(ElDraftTheme.spacing.lg))
                     Text(
@@ -166,15 +174,26 @@ fun QRScannerScreen(
                 is ScanUiState.Success -> StatusPill(stringResource(R.string.qr_scanner_success), color = ElDraftTheme.colors.success)
                 is ScanUiState.Error -> {
                     StatusPill(s.message, color = MaterialTheme.colorScheme.error)
-                    Button(
+                    ElDraftButton(
+                        text = stringResource(R.string.qr_scanner_retry),
                         onClick = { viewModel.resetScan() },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(R.string.qr_scanner_retry)) }
+                    )
                 }
                 // Mientras escanea, mostrar la guía paso a paso.
                 ScanUiState.Scanning -> ScanInstructions(
                     otherRole = if (isOrganizer) stringResource(R.string.qr_scanner_role_player)
                         else stringResource(R.string.qr_scanner_role_organizer),
+                )
+            }
+            // Perfil de pruebas: el emulador no tiene cámara que lea el QR. Registra la
+            // llegada de quien usa la app con las mismas reglas que el escaneo.
+            if (isTesting && (scanState is ScanUiState.Scanning || scanState is ScanUiState.Error)) {
+                ElDraftButton(
+                    text = stringResource(R.string.qr_scanner_without_qr),
+                    onClick = { viewModel.registerWithoutQr(convocatoryId) },
+                    variant = ElDraftButtonVariant.Secondary,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -283,6 +302,7 @@ private fun StepLine(number: String, text: String) {
     ) {
         Box(
             modifier = Modifier
+                // Diámetro de la insignia numerada del paso (one-off).
                 .size(26.dp)
                 .clip(androidx.compose.foundation.shape.CircleShape)
                 .background(MaterialTheme.colorScheme.primary),

@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.eldraft.android.R
 import com.eldraft.android.ui.attendance.AttendanceViewModel
 import com.eldraft.android.ui.components.BackTopBar
+import com.eldraft.android.ui.components.ElDraftButton
 import com.eldraft.android.ui.components.ScreenHeader
 import com.eldraft.android.util.generateQrBitmap
 import org.koin.androidx.compose.koinViewModel
@@ -30,6 +31,7 @@ fun QRGeneratorScreen(
     viewModel: AttendanceViewModel = koinViewModel(),
 ) {
     val state by viewModel.qrState.collectAsStateWithLifecycle()
+    val error = state.error
 
     LaunchedEffect(convocatoryId) { viewModel.loadQr(convocatoryId) }
 
@@ -57,6 +59,7 @@ fun QRGeneratorScreen(
 
         Box(
             modifier = Modifier
+                // Lado fijo del QR: tamaño de escaneo, no escala con el tema.
                 .size(280.dp)
                 .clip(ElDraftTheme.shape.md)
                 .background(Color.White)
@@ -65,8 +68,8 @@ fun QRGeneratorScreen(
         ) {
             val qr = state.qrCode
             when {
-                state.error != null -> Text(
-                    state.error!!,
+                error != null -> Text(
+                    error,
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -88,7 +91,14 @@ fun QRGeneratorScreen(
 
         Spacer(Modifier.height(ElDraftTheme.spacing.xl))
 
-        if (state.qrCode != null) {
+        if (error != null) {
+            // La renovación (o la primera carga) falló: nada se renueva solo, así
+            // que en lugar de la cuenta regresiva se ofrece reintentar a mano.
+            ElDraftButton(
+                text = stringResource(R.string.qr_generator_retry),
+                onClick = { viewModel.loadQr(convocatoryId) },
+            )
+        } else if (state.qrCode != null) {
             Text(
                 stringResource(R.string.qr_generator_expires_in, formatMmSs(state.secondsLeft)),
                 style = MaterialTheme.typography.titleLarge,

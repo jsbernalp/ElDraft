@@ -6,6 +6,7 @@ import com.eldraft.domain.repository.ProfileRepository
 import com.eldraft.domain.usecase.attendance.DeclareAttendanceUseCase
 import com.eldraft.domain.usecase.attendance.GenerateAttendanceQrUseCase
 import com.eldraft.domain.usecase.attendance.GetAttendanceListUseCase
+import com.eldraft.domain.usecase.attendance.GetMatchSummaryUseCase
 import com.eldraft.domain.usecase.attendance.GetNoShowStatusUseCase
 import com.eldraft.domain.usecase.attendance.ReportOrganizerNoShowUseCase
 import com.eldraft.domain.usecase.attendance.ScanAttendanceUseCase
@@ -27,6 +28,14 @@ import com.eldraft.domain.usecase.postulation.RejectApplicantUseCase
 import com.eldraft.domain.usecase.postulation.WithdrawPostulationUseCase
 import com.eldraft.domain.usecase.profile.SaveProfileUseCase
 import com.eldraft.domain.usecase.rating.GetTeammatesToRateUseCase
+import com.eldraft.domain.season.BadgeCelebrations
+import com.eldraft.domain.usecase.season.GetBadgesUseCase
+import com.eldraft.domain.usecase.season.GetCurrentLeagueUseCase
+import com.eldraft.domain.usecase.season.GetMatchCelebrationUseCase
+import com.eldraft.domain.usecase.season.GetSeasonUseCase
+import com.eldraft.domain.usecase.season.MarkBadgesSeenUseCase
+import com.eldraft.domain.usecase.season.MarkCardsSeenUseCase
+import com.eldraft.domain.usecase.season.MarkLeagueResultSeenUseCase
 import com.eldraft.domain.usecase.rating.SubmitRatingUseCase
 import com.eldraft.domain.usecase.team.CreateTeamUseCase
 import com.eldraft.domain.usecase.team.DeleteTeamUseCase
@@ -43,6 +52,12 @@ import com.eldraft.domain.usecase.team.RemoveTeamMemberUseCase
 import com.eldraft.domain.usecase.team.RenameTeamUseCase
 import com.eldraft.domain.usecase.team.RespondTeamInvitationUseCase
 import com.eldraft.domain.usecase.team.RespondTeamPriorityUseCase
+import com.eldraft.domain.usecase.devtools.AdvanceWeekUseCase
+import com.eldraft.domain.usecase.devtools.RegisterArrivalWithoutQrUseCase
+import com.eldraft.domain.usecase.devtools.RerollQuestsUseCase
+import com.eldraft.domain.usecase.devtools.RunGamificationCycleUseCase
+import com.eldraft.domain.usecase.rules.ObserveGameRulesUseCase
+import com.eldraft.domain.usecase.rules.SyncGameRulesUseCase
 import org.koin.mp.KoinPlatformTools
 
 /**
@@ -74,6 +89,7 @@ object IosKoin {
     val scanAttendance: ScanAttendanceUseCase get() = KoinPlatformTools.defaultContext().get().get()
     val getAttendanceList: GetAttendanceListUseCase get() = KoinPlatformTools.defaultContext().get().get()
     val declareAttendance: DeclareAttendanceUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val getMatchSummary: GetMatchSummaryUseCase get() = KoinPlatformTools.defaultContext().get().get()
     val profileRepository: ProfileRepository get() = KoinPlatformTools.defaultContext().get().get()
     val getMyAccount: GetMyAccountUseCase get() = KoinPlatformTools.defaultContext().get().get()
     val updateAccount: UpdateAccountUseCase get() = KoinPlatformTools.defaultContext().get().get()
@@ -95,4 +111,23 @@ object IosKoin {
     val getTeamPriorityInvites: GetTeamPriorityInvitesUseCase get() = KoinPlatformTools.defaultContext().get().get()
     val respondTeamPriority: RespondTeamPriorityUseCase get() = KoinPlatformTools.defaultContext().get().get()
     val openConvocatoryToPublic: OpenConvocatoryToPublicUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val getSeason: GetSeasonUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val getBadges: GetBadgesUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val markBadgesSeen: MarkBadgesSeenUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val markCardsSeen: MarkCardsSeenUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val getCurrentLeague: GetCurrentLeagueUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val markLeagueResultSeen: MarkLeagueResultSeenUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val getMatchCelebration: GetMatchCelebrationUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val badgeCelebrations: BadgeCelebrations get() = KoinPlatformTools.defaultContext().get().get()
+
+    // Reglas del backend: llamar a syncGameRules al arrancar y al volver al frente.
+    // Lo vigente se lee en ActiveGameRules.shared.current (isTesting = perfil de pruebas).
+    val syncGameRules: SyncGameRulesUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val observeGameRules: ObserveGameRulesUseCase get() = KoinPlatformTools.defaultContext().get().get()
+
+    // Herramientas del perfil de pruebas (solo con ActiveGameRules.shared.isTesting).
+    val runGamificationCycle: RunGamificationCycleUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val advanceWeek: AdvanceWeekUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val rerollQuests: RerollQuestsUseCase get() = KoinPlatformTools.defaultContext().get().get()
+    val registerArrivalWithoutQr: RegisterArrivalWithoutQrUseCase get() = KoinPlatformTools.defaultContext().get().get()
 }

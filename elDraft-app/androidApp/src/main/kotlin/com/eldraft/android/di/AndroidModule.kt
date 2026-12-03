@@ -7,19 +7,28 @@ import com.eldraft.android.data.GoogleAuthClient
 import com.eldraft.android.data.GoogleSignInProviderImpl
 import com.eldraft.android.data.IdentitySessionCleanerImpl
 import com.eldraft.android.data.SessionManager
+import com.eldraft.android.data.SettingsStore
+import com.eldraft.android.data.TierSeenStore
 import com.eldraft.android.notifications.FcmTokenSync
 import com.eldraft.android.notifications.NotificationRefreshBus
 import com.eldraft.android.ui.auth.AuthViewModel
 import com.eldraft.android.ui.attendance.AttendanceDeclarationViewModel
 import com.eldraft.android.ui.attendance.AttendanceViewModel
+import com.eldraft.android.ui.attendance.MatchSummaryViewModel
 import com.eldraft.android.ui.attendance.NoShowViewModel
 import com.eldraft.android.ui.draft.CancelConvocatoryViewModel
 import com.eldraft.android.ui.draft.CreateDraftViewModel
 import com.eldraft.android.ui.draft.MyMatchesViewModel
+import com.eldraft.android.ui.feedback.Feedback
 import com.eldraft.android.ui.map.MapViewModel
 import com.eldraft.android.ui.postulation.ApplyViewModel
 import com.eldraft.android.ui.postulation.MyPostulationsViewModel
 import com.eldraft.android.ui.rating.RatingViewModel
+import com.eldraft.android.ui.rules.AppRulesViewModel
+import com.eldraft.android.ui.season.BadgesViewModel
+import com.eldraft.android.ui.season.DevToolsViewModel
+import com.eldraft.android.ui.season.LeagueViewModel
+import com.eldraft.android.ui.season.SeasonViewModel
 import com.eldraft.android.ui.postulation.ApplicantsViewModel
 import com.eldraft.android.ui.profile.ProfileEditViewModel
 import com.eldraft.android.ui.profile.ProfileViewModel
@@ -56,6 +65,13 @@ val androidModule = module {
     // Se expone como SessionManager y como SessionStore (abstracción común).
     single { SessionManager(androidContext()) }
     single<SessionStore> { get<SessionManager>() }
+
+    // Preferencias del dispositivo (DataStore aparte: sobreviven al logout) y el
+    // reproductor de sonidos y vibración que las lee.
+    single { SettingsStore(androidContext()) }
+    // Último nivel del Cromo visto (vive en SettingsStore: sobrevive al logout).
+    single<TierSeenStore> { get<SettingsStore>() }
+    single { Feedback(androidContext(), get()) }
 
     // El token de auth siempre se lee de la sesión (fuente de verdad).
     // Reemplaza el antiguo ElDraftApi.setToken() manual.
@@ -98,6 +114,7 @@ val androidModule = module {
     viewModelOf(::ApplyViewModel)
     viewModelOf(::ApplicantsViewModel)
     viewModelOf(::AttendanceViewModel)
+    viewModelOf(::MatchSummaryViewModel)
     viewModelOf(::AttendanceDeclarationViewModel)
     viewModelOf(::NoShowViewModel)
     viewModelOf(::RatingViewModel)
@@ -105,4 +122,10 @@ val androidModule = module {
     viewModelOf(::TeamsViewModel)
     viewModelOf(::TeamDetailViewModel)
     viewModelOf(::TeamPriorityViewModel)
+    viewModelOf(::SeasonViewModel)
+    viewModelOf(::BadgesViewModel)
+    viewModelOf(::LeagueViewModel)
+    // Reglas de juego del backend (raíz de la app) y herramientas del perfil de pruebas.
+    viewModelOf(::AppRulesViewModel)
+    viewModelOf(::DevToolsViewModel)
 }

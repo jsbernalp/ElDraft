@@ -123,6 +123,38 @@ class AttendanceDeclarationServiceTest {
         assertFailsWith<DeclarationWindowClosed> { svc.declare(convocatoryId, organizerId, setOf(p.playerId)) }
     }
 
+    // --- Plazo de declaración (inicio + 48 h) ---
+
+    @Test
+    fun declarar_justo_antes_del_plazo_se_acepta() {
+        val p = row()
+        val repo = FakeRepo(organizerId, scheduledAt, listOf(p))
+        val svc = AttendanceDeclarationService(repo, clockAt(scheduledAt.plusHours(48).minusMinutes(1)))
+        svc.declare(convocatoryId, organizerId, setOf(p.playerId))
+        assertTrue(repo.confirmed)
+    }
+
+    @Test
+    fun declarar_pasado_el_plazo_falla_sin_tocar_nada() {
+        val p = row()
+        val repo = FakeRepo(organizerId, scheduledAt, listOf(p))
+        val svc = AttendanceDeclarationService(repo, clockAt(scheduledAt.plusHours(48).plusMinutes(1)))
+        val e = assertFailsWith<DeclarationWindowClosed> { svc.declare(convocatoryId, organizerId, setOf(p.playerId)) }
+        assertEquals("El plazo para declarar la asistencia ya cerró", e.message)
+        assertTrue(repo.marks.isEmpty())
+        assertFalse(repo.confirmed)
+    }
+
+    @Test
+    fun re_declarar_pasado_el_plazo_tampoco_se_puede_pero_la_lista_se_sigue_leyendo() {
+        val previo = row(markedNoShow = true)
+        val repo = FakeRepo(organizerId, scheduledAt, listOf(previo))
+        val svc = AttendanceDeclarationService(repo, clockAt(scheduledAt.plusHours(48)))
+        assertFailsWith<DeclarationWindowClosed> { svc.declare(convocatoryId, organizerId, emptySet()) }
+        assertTrue(repo.recomputedAttendance.isEmpty())
+        assertEquals(1, svc.attendanceList(convocatoryId, organizerId).size)
+    }
+
     // --- Validación de la lista ---
 
     @Test
@@ -206,5 +238,87 @@ class AttendanceDeclarationServiceTest {
         }
         // El organizador sí.
         assertEquals(1, svc.attendanceList(convocatoryId, organizerId).size)
+    }
+
+    // --- perfil de pruebas (GameRules.TESTING) ---
+
+    @Test
+    fun con_el_perfil_de_pruebas_se_declara_a_mas_5_y_no_antes() {
+        val p = row()
+        val early = AttendanceDeclarationService(
+            FakeRepo(organizerId, scheduledAt, listOf(p)),
+            clockAt(scheduledAt.plusMinutes(4).plusSeconds(59)),
+            GameRules.TESTING,
+        )
+        assertFailsWith<DeclarationWindowClosed> { early.declare(convocatoryId, organizerId, setOf(p.playerId)) }
+
+        val repo = FakeRepo(organizerId, scheduledAt, listOf(p))
+        val onTime = AttendanceDeclarationService(repo, clockAt(scheduledAt.plusMinutes(5)), GameRules.TESTING)
+        onTime.declare(convocatoryId, organizerId, setOf(p.playerId))
+        assertTrue(repo.confirmed)
+    }
+
+    @Test
+    fun con_el_perfil_de_pruebas_el_plazo_de_declarar_cierra_a_mas_30() {
+        val p = row()
+        val late = AttendanceDeclarationService(
+            FakeRepo(organizerId, scheduledAt, listOf(p)),
+            clockAt(scheduledAt.plusMinutes(30)),
+            GameRules.TESTING,
+        )
+        assertFailsWith<DeclarationWindowClosed> { late.declare(convocatoryId, organizerId, setOf(p.playerId)) }
+    }
+    // --- Tarjetas (capa 3c): rojas por ausencia ---
+
+    @Test
+    fun declarar_avisa_a_las_tarjetas_el_conjunto_exacto_de_ausentes_con_la_hora_del_partido() {
+        val ausente = row()
+        val otroAusente = row()
+        val presente = row(scanned = true)
+        val llego = row()
+        val repo = FakeRepo(organizerId, scheduledAt, listOf(ausente, otroAusente, presente, llego))
+        val cards = RecordingCardHooks()
+        val svc = AttendanceDeclarationService(repo, clockAt(afterClose), cards = cards)
+
+        svc.declare(convocatoryId, organizerId, setOf(ausente.playerId, otroAusente.playerId))
+
+        assertEquals(
+            listOf(RecordingCardHooks.AbsencesCall(convocatoryId, scheduledAt, setOf(ausente.playerId, otroAusente.playerId))),
+            cards.absences,
+        )
+    }
+
+    @Test
+    fun redeclarar_sin_ausentes_avisa_el_conjunto_vacio_para_revocar() {
+        val p = row()
+        val repo = FakeRepo(organizerId, scheduledAt, listOf(p))
+        val cards = RecordingCardHooks()
+        val svc = AttendanceDeclarationService(repo, clockAt(afterClose), cards = cards)
+
+        svc.declare(convocatoryId, organizerId, setOf(p.playerId))
+        svc.declare(convocatoryId, organizerId, emptySet())
+
+        assertEquals(listOf(setOf(p.playerId), emptySet()), cards.absences.map { it.absentIds })
+        assertTrue(cards.absences.all { it.scheduledAt == scheduledAt && it.convocatoryId == convocatoryId })
+    }
+
+    @Test
+    fun declaracion_rechazada_no_avisa_a_las_tarjetas() {
+        val presente = row(scanned = true)
+        val p = row()
+        val repo = FakeRepo(organizerId, scheduledAt, listOf(presente, p))
+        val cards = RecordingCardHooks()
+
+        // Marca a quien escaneó: se rechaza.
+        assertFailsWith<DeclarationForbidden> {
+            AttendanceDeclarationService(repo, clockAt(afterClose), cards = cards)
+                .declare(convocatoryId, organizerId, setOf(presente.playerId))
+        }
+        // Antes del cierre: ventana cerrada.
+        assertFailsWith<DeclarationWindowClosed> {
+            AttendanceDeclarationService(repo, clockAt(scheduledAt.plusMinutes(5)), cards = cards)
+                .declare(convocatoryId, organizerId, setOf(p.playerId))
+        }
+        assertEquals(emptyList(), cards.absences)
     }
 }

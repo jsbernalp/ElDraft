@@ -4,6 +4,8 @@
 
     <!-- Comunes -->
     <string name="action_open_settings">Abrir ajustes</string>
+    <string name="splash_tagline">ENCUENTRA TU PARTIDO</string>
+    <string name="splash_logo_content_description">elDraft</string>
     <string name="action_back">Volver</string>
     <string name="location_picker_marker">Cancha</string>
     <string name="action_logout">Cerrar sesión</string>
@@ -69,6 +71,8 @@
     <string name="profile_complete_card_title">Completa tu ficha técnica</string>
     <string name="profile_complete_card_message">Añade tu posición y datos para mostrar tu Cromo.</string>
     <string name="profile_app_version">Versión %1$s</string>
+    <string name="profile_sounds_toggle">Sonidos y vibración</string>
+    <string name="profile_sounds_toggle_desc">Los botones suenan y vibran. Con el teléfono en silencio no suena nada.</string>
     <string name="cromo_reputation">Reputación entre pares</string>
     <string name="cromo_dominant_foot">Pierna hábil</string>
     <string name="cromo_avatar_content_description">Foto de perfil</string>
@@ -86,6 +90,10 @@
     <string name="cromo_value_none">—</string>
     <string name="cromo_attendance_value">%1$d%%</string>
     <string name="cromo_initial_fallback">?</string>
+    <!-- Subida de nivel del Cromo (celebración en el tab Perfil) -->
+    <string name="cromo_level_up_title">¡Subiste de nivel!</string>
+    <string name="cromo_level_up_message">Ahora eres %1$s. Que se note en la cancha.</string>
+    <string name="cromo_level_up_action">Ver mi Cromo</string>
 
     <!-- Crear convocatoria -->
     <string name="create_location_title">📍  Ubicación</string>
@@ -228,6 +236,10 @@
     <string name="applicants_status_rejected">Rechazado</string>
     <string name="applicants_status_cancelled">Cancelado</string>
     <string name="applicants_status_pending">Pendiente</string>
+    <!-- Celebración al aprobar al último cupo -->
+    <string name="applicants_full_title">¡Partido completo!</string>
+    <string name="applicants_full_message">No queda ni un cupo libre. Ahora sí: que nadie te deje plantado.</string>
+    <string name="applicants_full_action">¡A jugar!</string>
 
     <!-- Conmutador de las listas de partidos (Organizo y Juego).
          "Cerrados" y no "Terminados": en Juego también guarda las postulaciones
@@ -261,14 +273,19 @@
     <string name="organize_header_subtitle">Lo que organizas</string>
     <string name="convocatory_cancelled_snackbar">Convocatoria cancelada</string>
     <string name="cancel_match_title">Cancelar convocatoria</string>
-    <string name="cancel_match_message">¿Por qué cancelás el partido? Tus jugadores serán notificados.</string>
+    <string name="cancel_match_message">¿Por qué cancelas el partido? Tus jugadores serán notificados.\nOjo: si cancelas faltando 20 minutos o menos y ya hay jugadores aprobados, te llevas una tarjeta amarilla.</string>
     <string name="cancel_match_confirm">Confirmar cancelación</string>
     <string name="match_card_fallback_title">Convocatoria</string>
     <string name="match_slots_summary">%1$d cupos · %2$s</string>
     <string name="organize_view_applicants">Ver postulantes</string>
     <string name="action_show_qr">Mostrar QR</string>
     <string name="action_attendance">Asistencia</string>
+    <string name="attendance_editable_until">Puedes revisar la asistencia hasta el %1$s</string>
     <string name="action_rate">Calificar</string>
+    <string name="match_unrecorded_title">Partido sin registro</string>
+    <string name="match_unrecorded_message">Nadie registró la asistencia a tiempo, así que este partido no se califica.</string>
+    <string name="rating_locked_player">Podrás calificar cuando el organizador registre la asistencia</string>
+    <string name="rating_locked_organizer">Declara la asistencia para poder calificar</string>
     <string name="cancel_match_button">Cancelar partido</string>
     <string name="fab_add">+</string>
 
@@ -276,7 +293,7 @@
     <string name="play_empty_title">Aún no te has postulado</string>
     <string name="play_empty_message">Busca un cupo en el mapa y postúlate para jugar.</string>
     <string name="withdraw_dialog_title">¿Retirar postulación?</string>
-    <string name="withdraw_dialog_message">Si te retiras con menos de 1 hora de anticipación y estás aprobado, se registrará una penalización en tu perfil.</string>
+    <string name="withdraw_dialog_message">Si te retiras con menos de 1 hora de anticipación y estás aprobado, te llevas una tarjeta amarilla.</string>
     <string name="withdraw_confirm">Retirar postulación</string>
     <string name="postulation_withdrawn">Postulación retirada</string>
     <string name="postulation_sent">¡Postulación enviada! El organizador la revisará.</string>
@@ -330,6 +347,10 @@
     <string name="qr_generator_renews">Se renueva automáticamente</string>
     <string name="qr_generator_draw_error">No se pudo dibujar el QR</string>
     <string name="qr_generator_expires_in">Expira en %1$s</string>
+    <string name="qr_generator_retry">Reintentar</string>
+    <!-- Ventana del QR (60 min antes .. 45 min después del inicio): pista bajo "Ya llegué" / "Mostrar QR" -->
+    <string name="qr_window_opens_at">Disponible desde las %1$s</string>
+    <string name="qr_window_cancelled">Partido cancelado: no hay QR</string>
 
     <!-- QR escáner -->
     <string name="qr_scanner_permission_message">Necesitamos permiso de cámara para escanear el código.</string>
@@ -340,6 +361,8 @@
     <string name="qr_scanner_step2">Apunta la cámara al código</string>
     <string name="qr_scanner_validating">Validando…</string>
     <string name="qr_scanner_retry">Reintentar</string>
+    <!-- Solo con el perfil de pruebas del backend: el emulador no tiene cámara que lea el QR. -->
+    <string name="qr_scanner_without_qr">Registrar llegada sin QR (pruebas)</string>
     <string name="qr_scanner_role_player">un jugador convocado</string>
     <string name="qr_scanner_role_organizer">el organizador</string>
 
@@ -450,6 +473,11 @@
     <string name="team_window_60">1 h</string>
     <string name="team_window_120">2 h</string>
     <string name="team_window_360">6 h</string>
+    <!-- Ventanas fuera de 30/60/120/360 (perfil de pruebas: 1, 2, 5, 10). -->
+    <plurals name="team_window_minutes">
+        <item quantity="one">%d min</item>
+        <item quantity="other">%d min</item>
+    </plurals>
     <string name="team_priority_summary">Tu equipo tendrá %1$s para responder; luego se abre al público si faltan cupos</string>
     <string name="team_priority_card_title">Tu equipo «%1$s» juega</string>
     <plurals name="team_priority_closes_in">
@@ -463,11 +491,13 @@
     <string name="team_priority_go">Voy</string>
     <string name="team_priority_cant">No puedo</string>
     <string name="team_priority_position_title">¿En qué posición juegas?</string>
+    <string name="team_priority_position_hint">Entras directo: no tienes que esperar a que te aprueben.</string>
     <string name="team_priority_position_confirm">Apartar mi cupo</string>
     <string name="team_priority_cant_title">¿No puedes ir?</string>
     <string name="team_priority_cant_message">Dejas pasar tu prioridad en este partido y no podrás cambiarlo después.</string>
     <string name="team_priority_cant_confirm">No puedo ir</string>
     <string name="team_priority_responded_snackbar">Respuesta enviada</string>
+    <string name="team_priority_joined_snackbar">¡Estás dentro! Ya tienes tu cupo, nos vemos en la cancha.</string>
     <string name="team_phase_priority">Prioridad del equipo · %1$s · %2$d/%3$d respondieron</string>
     <plurals name="team_phase_open">
         <item quantity="one">Abierta al público · falta %d cupo</item>
@@ -479,4 +509,378 @@
     <string name="team_open_now_message">Los jugadores de tu equipo que no han respondido pierden la prioridad y la convocatoria se publica con los cupos que queden libres.</string>
     <string name="team_open_now_confirm">Abrir</string>
     <string name="team_open_now_done">Convocatoria abierta al público</string>
+
+    <!-- Celebraciones (CelebrationOverlay) -->
+    <string name="celebration_continue">Seguir</string>
+    <string name="celebration_close">Cerrar la celebración</string>
+
+    <!-- Resumen del partido (tras escanear el QR) -->
+    <string name="summary_title">¡Llegaste y quedó registrado!</string>
+    <string name="summary_match_line">%1$s · %2$s</string>
+    <string name="summary_arrival_on_time">Llegaste justo a la hora. Puntualidad de reloj suizo.</string>
+    <plurals name="summary_arrival_early">
+        <item quantity="one">Llegaste %d minuto antes. Así da gusto.</item>
+        <item quantity="other">Llegaste %d minutos antes. Así da gusto.</item>
+    </plurals>
+    <plurals name="summary_arrival_late">
+        <item quantity="one">Llegaste %d minuto tarde. Casi, casi.</item>
+        <item quantity="other">Llegaste %d minutos tarde. La próxima, más temprano.</item>
+    </plurals>
+    <string name="summary_matches_label">Partidos jugados</string>
+    <string name="summary_attendance_label">Asistencia</string>
+    <string name="summary_level">Nivel %1$s</string>
+    <plurals name="summary_progress_matches">
+        <item quantity="one">Te falta %1$d partido para ser %2$s.</item>
+        <item quantity="other">Te faltan %1$d partidos para ser %2$s.</item>
+    </plurals>
+    <plurals name="summary_progress_matches_attendance">
+        <item quantity="one">Te falta %1$d partido y llegar al 95%% de asistencia para ser %2$s.</item>
+        <item quantity="other">Te faltan %1$d partidos y llegar al 95%% de asistencia para ser %2$s.</item>
+    </plurals>
+    <string name="summary_progress_attendance">Sube tu asistencia al 95%% para ser %1$s.</string>
+    <string name="summary_progress_max">Ya eres %1$s: el nivel más alto. Ahora a no aflojar.</string>
+    <string name="summary_done">Listo</string>
+    <string name="summary_retry">Reintentar</string>
+    <string name="summary_error_hint">Si ya escaneaste el QR, revisa tu conexión y vuelve a intentarlo.</string>
+    <string name="summary_open">Resumen</string>
+    <!-- Resumen: puntos de confianza (capa 3a) -->
+    <string name="summary_points_awarded_label">puntos de confianza</string>
+    <string name="summary_points_pending_label">puntos en juego</string>
+    <plurals name="summary_points_pending_missing">
+        <item quantity="one">Van %1$d de %2$d asistencias verificadas. Falta %3$d para que el partido dé puntos: que escaneen todos.</item>
+        <item quantity="other">Van %1$d de %2$d asistencias verificadas. Faltan %3$d para que el partido dé puntos: que escaneen todos.</item>
+    </plurals>
+    <string name="summary_points_pending_ready">Van %1$d de %2$d asistencias verificadas. Los puntos se confirman cuando cierre el escaneo del partido.</string>
+    <string name="summary_points_not_enough">Este partido no dio puntos: se verificaron %1$d de %2$d asistencias. Sin QR no hay prueba.</string>
+    <string name="summary_points_daily_cap">Hoy ya sumaste puntos en todos los partidos que cuentan. Este va para tu racha, no para tus puntos.</string>
+    <string name="summary_points_cancelled">El partido se canceló, así que no da puntos.</string>
+    <plurals name="summary_streak_title">
+        <item quantity="one">Racha de %d semana</item>
+        <item quantity="other">Racha de %d semanas</item>
+    </plurals>
+    <string name="summary_streak_none">Todavía sin racha</string>
+
+    <!-- Niveles del Cromo (CromoTier). Los usan el resumen del partido y el Cromo. -->
+    <string name="cromo_tier_novato">Novato</string>
+    <string name="cromo_tier_titular">Titular</string>
+    <string name="cromo_tier_crack">Crack</string>
+    <string name="cromo_tier_idolo">Ídolo</string>
+
+    <!-- Mascota: descripción para TalkBack, una por gesto (mascot_cd_<key> de MascotGesture). -->
+    <string name="mascot_cd_parpadeo">Mascota de elDraft parpadeando</string>
+    <string name="mascot_cd_tranquilo">Mascota de elDraft tranquila</string>
+    <string name="mascot_cd_preocupado">Mascota de elDraft preocupada</string>
+    <string name="mascot_cd_celebrando">Mascota de elDraft celebrando</string>
+    <string name="mascot_cd_triste">Mascota de elDraft triste</string>
+    <string name="mascot_cd_picaro">Mascota de elDraft con cara pícara</string>
+    <string name="mascot_cd_guino">Mascota de elDraft guiñando un ojo</string>
+    <string name="mascot_cd_sorprendido">Mascota de elDraft sorprendida</string>
+    <string name="mascot_cd_esperando">Mascota de elDraft esperando</string>
+    <string name="mascot_cd_bravo">Mascota de elDraft brava</string>
+    <string name="mascot_cd_dormido">Mascota de elDraft dormida</string>
+    <!-- Puntos de confianza: un motivo por PointReason. Deportividad reutiliza cromo_metric_sportsmanship. -->
+    <string name="points_value">+%1$d</string>
+    <string name="points_reason_attendance">Asistencia verificada</string>
+    <string name="points_reason_early_arrival">Llegaste antes de la hora</string>
+    <string name="points_reason_organized">Organizaste el partido</string>
+    <string name="points_reason_quest">Reto de la semana</string>
+    <string name="points_reason_unknown">Otros puntos</string>
+
+    <!-- Racha (chip del Perfil, Tu temporada y resumen) -->
+    <plurals name="streak_chip_weeks">
+        <item quantity="one">%d semana seguida</item>
+        <item quantity="other">%d semanas seguidas</item>
+    </plurals>
+    <string name="streak_chip_start">Arranca tu racha</string>
+    <string name="streak_chip_at_risk">¡En peligro!</string>
+    <string name="streak_chip_open">Abrir Tu temporada</string>
+    <string name="streak_chip_flame_lit_cd">Racha encendida: esta semana ya jugaste</string>
+    <string name="streak_chip_flame_off_cd">Racha: esta semana todavía no juegas</string>
+    <string name="streak_msg_secured">Esta semana ya cuenta. Ahora no la vayas a soltar.</string>
+    <string name="streak_msg_at_risk_covered">Esta semana no has jugado. Tu comodín te cubre al cerrar, pero no abuses, ¿ah?</string>
+    <plurals name="streak_msg_at_risk">
+        <item quantity="one">Juega esta semana o tu racha de %d semana vuelve a cero. El sofá no cuenta como cancha.</item>
+        <item quantity="other">Juega esta semana o tu racha de %d semanas vuelve a cero. El sofá no cuenta como cancha.</item>
+    </plurals>
+    <string name="streak_msg_start">Juega un partido con QR esta semana y arranca tu racha.</string>
+    <plurals name="streak_best">
+        <item quantity="one">Tu récord: %d semana</item>
+        <item quantity="other">Tu récord: %d semanas</item>
+    </plurals>
+
+    <!-- Comodines de la racha (se gastan solos al cerrar la semana) -->
+    <plurals name="freeze_title">
+        <item quantity="one">%1$d comodín de %2$d</item>
+        <item quantity="other">%1$d comodines de %2$d</item>
+    </plurals>
+    <string name="freeze_rule">Se gasta solo al cerrar la semana si no jugaste: la racha no sube, pero tampoco se rompe.</string>
+    <plurals name="freeze_next">
+        <item quantity="one">Juega %d semana más para ganar otro.</item>
+        <item quantity="other">Juega %d semanas más para ganar otro.</item>
+    </plurals>
+    <string name="freeze_next_secured">Esta semana te ganaste uno: te llega al cerrar la semana.</string>
+    <string name="freeze_max">Tienes el máximo de comodines. Guárdalos para cuando llueva.</string>
+
+    <!-- Tu temporada -->
+    <string name="season_title">Tu temporada</string>
+    <string name="season_subtitle">Racha y puntos de confianza</string>
+    <string name="season_week">Semana %1$d</string>
+    <plurals name="season_week_days">
+        <item quantity="one">Semana %1$d · queda %2$d día</item>
+        <item quantity="other">Semana %1$d · quedan %2$d días</item>
+    </plurals>
+    <plurals name="season_streak_label">
+        <item quantity="one">semana seguida jugando</item>
+        <item quantity="other">semanas seguidas jugando</item>
+    </plurals>
+    <string name="season_week_short">S%1$d</string>
+    <string name="season_week_cd_played">Semana %1$d: jugada</string>
+    <string name="season_week_cd_frozen">Semana %1$d: salvada con un comodín</string>
+    <string name="season_week_cd_missed">Semana %1$d: sin jugar</string>
+    <string name="season_week_cd_none">Semana %1$d: antes de la temporada</string>
+    <string name="season_week_cd_current_played">Semana %1$d, en curso: ya jugaste</string>
+    <string name="season_week_cd_current_pending">Semana %1$d, en curso: todavía no juegas</string>
+    <string name="season_points_title">Puntos de confianza</string>
+    <string name="season_points_total">Total</string>
+    <string name="season_points_week">Esta semana</string>
+    <string name="season_points_pending">En juego</string>
+    <string name="season_points_recent">Últimos puntos</string>
+    <string name="season_line_meta">%1$s · %2$s</string>
+    <string name="season_points_empty_title">Todavía no tienes puntos</string>
+    <string name="season_points_empty_message">Escanea el QR en tu próximo partido y empieza a sumar.</string>
+    <string name="season_points_empty_pending">Tus primeros puntos están en juego: se confirman cuando cierre el escaneo del partido.</string>
+    <string name="season_how_title">¿Cómo se gana?</string>
+    <string name="season_rule">Solo suma lo que verifica el QR o califican tus compañeros.</string>
+    <string name="season_rule_adds">Suma</string>
+    <string name="season_rule_not_adds">No suma</string>
+    <string name="season_rule_attendance">Asistencia verificada con QR: +20</string>
+    <string name="season_rule_early">Escanear antes de la hora de inicio: +10</string>
+    <string name="season_rule_organized">Organizar un partido que se juega: +15</string>
+    <string name="season_rule_sportsmanship">Deportividad de 4,5 o más: +10 (desde 4: +5)</string>
+    <string name="season_rule_quest">Completar los retos de la semana: +5, +10 y +15 (hasta +30 por semana)</string>
+    <string name="season_rule_apply">Postularte</string>
+    <string name="season_rule_open_app">Abrir la app</string>
+    <string name="season_rule_fine_print">Un partido da puntos cuando se verifican al menos 4 asistencias, y cuentan hasta 2 partidos por día. La racha sube con una semana jugada.</string>
+    <string name="season_error_title">No se pudo cargar tu temporada</string>
+    <string name="season_error_hint">Revisa tu conexión y vuelve a intentarlo.</string>
+    <string name="season_retry">Reintentar</string>
+
+    <!-- Tu temporada: retos de la semana (capa 3b) -->
+    <string name="season_quests_title">Retos de la semana</string>
+    <string name="season_quests_points">+%1$d de %2$d</string>
+    <plurals name="season_quests_days_left">
+        <item quantity="one">Queda %d día para cerrarlos</item>
+        <item quantity="other">Quedan %d días para cerrarlos</item>
+    </plurals>
+    <string name="season_quests_hint">Se completan solos cuando juegas con QR. Tú pon las piernas, yo llevo la cuenta.</string>
+    <string name="season_quests_all_done">¡Semana coronada! Los tres retos son tuyos. El lunes te tengo otros, no te me relajes.</string>
+    <string name="season_quests_progress">%1$d/%2$d · %3$s</string>
+    <string name="season_quests_cd_done">%1$s, nivel %2$s, %3$d puntos: completado</string>
+    <string name="season_quests_cd_progress">%1$s, nivel %2$s, %3$d puntos: vas %4$d de %5$d</string>
+    <string name="quest_tier_easy">Fácil</string>
+    <string name="quest_tier_medium">Media</string>
+    <string name="quest_tier_hard">Difícil</string>
+    <string name="quest_tier_unknown">Reto</string>
+    <plurals name="quest_play">
+        <item quantity="one">Juega %d partido con QR</item>
+        <item quantity="other">Juega %d partidos con QR</item>
+    </plurals>
+    <plurals name="quest_early">
+        <item quantity="one">Escanea antes de la hora en %d partido</item>
+        <item quantity="other">Escanea antes de la hora en %d partidos</item>
+    </plurals>
+    <plurals name="quest_new_venue">
+        <item quantity="one">Juega en %d cancha nueva para ti</item>
+        <item quantity="other">Juega en %d canchas nuevas para ti</item>
+    </plurals>
+    <plurals name="quest_fair_play">
+        <item quantity="one">Saca 4,5 o más de Deportividad en %d partido</item>
+        <item quantity="other">Saca 4,5 o más de Deportividad en %d partidos</item>
+    </plurals>
+    <plurals name="quest_unknown">
+        <item quantity="one">Reto especial: %d paso</item>
+        <item quantity="other">Reto especial: %d pasos</item>
+    </plurals>
+
+    <!-- Tu temporada: fila de insignias (capa 3b) -->
+    <string name="season_badges_title">Insignias</string>
+    <string name="season_badges_count">%1$d/%2$d</string>
+    <string name="season_badges_see_all">Ver todas</string>
+    <string name="season_badges_none">Todavía ninguna. La primera cae con tu primer partido verificado.</string>
+    <plurals name="season_badges_left">
+        <item quantity="one">Te falta %d para tenerlas todas. ¡Ya casi!</item>
+        <item quantity="other">Te faltan %d para tenerlas todas.</item>
+    </plurals>
+    <string name="season_badges_all">Las tienes todas. Ya puedes presumir en el grupo.</string>
+    <string name="season_badges_open_cd">Insignias: %1$d de %2$d. Ver todas</string>
+
+    <!-- Insignias (pantalla, hoja de detalle y celebración) -->
+    <string name="badges_title">Insignias</string>
+    <string name="badges_subtitle">%1$d de %2$d desbloqueadas</string>
+    <string name="badges_fine_print">Cuentan los partidos que te dieron puntos desde que arrancó la temporada.</string>
+    <string name="badges_progress">%1$d/%2$d</string>
+    <string name="badges_earned_on">Ganada el %1$s</string>
+    <string name="badges_earned">Ganada</string>
+    <string name="badges_earned_cd">%1$s, ganada</string>
+    <string name="badges_locked_cd">%1$s, bloqueada: %2$d de %3$d</string>
+    <string name="badges_detail_how_title">Cómo se gana</string>
+    <plurals name="badges_detail_remaining">
+        <item quantity="one">Te falta %d. ¡La tienes en la punta del guayo!</item>
+        <item quantity="other">Te faltan %d. Sigue jugando, que yo te aviso.</item>
+    </plurals>
+    <string name="badges_detail_close">Listo</string>
+    <string name="badges_empty_title">No se pudieron cargar tus insignias</string>
+    <string name="badges_empty_hint">Revisa tu conexión y vuelve a intentarlo.</string>
+    <string name="badges_retry">Reintentar</string>
+    <string name="badges_names_join">%1$s y %2$s</string>
+    <string name="badges_names_separator">", "</string>
+    <string name="badges_celebration_title_one">¡Insignia nueva!</string>
+    <plurals name="badges_celebration_title_many">
+        <item quantity="one">¡Ganaste %d insignia!</item>
+        <item quantity="other">¡Te llovieron %d insignias!</item>
+    </plurals>
+    <string name="badges_celebration_message_one">%1$s ya es tuya. %2$s</string>
+    <string name="badges_celebration_message_many">%1$s ya brillan en tu colección. Así sí da gusto.</string>
+    <string name="badges_celebration_action">Ver mis insignias</string>
+
+    <!-- Insignias: nombre, cómo se gana y frase de la mascota (badge_<key>_*) -->
+    <string name="badge_debut_name">Debut</string>
+    <string name="badge_debut_how">Debut en la temporada: juega tu primer partido verificado.</string>
+    <string name="badge_debut_quote">¡Arrancó la función! Ya no eres el que mira desde la tribuna.</string>
+    <string name="badge_salvavidas_name">Salvavidas</string>
+    <string name="badge_salvavidas_how">Entra a un partido ajeno menos de una hora antes de que empiece (vale el Voy de tu equipo).</string>
+    <string name="badge_salvavidas_quote">Llegaste cuando nadie contestaba. Héroe sin capa, pero con guayos.</string>
+    <string name="badge_trotamundos_name">Trotamundos</string>
+    <string name="badge_trotamundos_how">Juega en 5 canchas distintas (a más de 300 m una de otra).</string>
+    <string name="badge_trotamundos_quote">Cancha que ves, cancha que pisas. ¿Tienes pasaporte de potrero o qué?</string>
+    <string name="badge_recochero_name">Recochero</string>
+    <string name="badge_recochero_how">Juega 10 partidos de ambiente Recocha.</string>
+    <string name="badge_recochero_quote">Aquí se viene a gozar. El marcador es lo de menos… casi.</string>
+    <string name="badge_puntual_name">Puntual</string>
+    <string name="badge_puntual_how">Escanea el QR antes de la hora de inicio en 5 partidos.</string>
+    <string name="badge_puntual_quote">Llegas antes que el balón. Tu mamá estaría orgullosa.</string>
+    <string name="badge_muro_name">Muro</string>
+    <string name="badge_muro_how">Juega 10 partidos ajenos postulado como Arquero.</string>
+    <string name="badge_muro_quote">Por aquí no pasa ni el aire. Los delanteros ya te tienen pique.</string>
+    <string name="badge_organizador_de_hierro_name">Organizador de hierro</string>
+    <string name="badge_organizador_de_hierro_how">Organiza 10 partidos que se jueguen (y escanea tú también).</string>
+    <string name="badge_organizador_de_hierro_quote">Diez partidos armados. Sin ti, esto sería una recocha sin cancha.</string>
+    <string name="badge_companero_de_oro_name">Compañero de oro</string>
+    <string name="badge_companero_de_oro_how">En 10 partidos, recibe 4,8 o más de Deportividad de al menos 2 compañeros.</string>
+    <string name="badge_companero_de_oro_quote">Juegas duro pero limpio. Todo el mundo te quiere en su equipo.</string>
+    <string name="badge_madrugador_name">Madrugador</string>
+    <string name="badge_madrugador_how">Juega 3 partidos que empiecen antes de las 8:00 a. m.</string>
+    <string name="badge_madrugador_quote">Mientras otros apagan la alarma, tú ya vas por el segundo gol.</string>
+    <string name="badge_unknown_name">Insignia</string>
+    <string name="badge_unknown_how">Actualiza la app para ver cómo se gana.</string>
+    <string name="badge_unknown_quote">Esta es nueva hasta para mí.</string>
+
+    <!-- Resumen del partido: insignias en juego o ganadas (capa 3b) -->
+    <string name="summary_badges_pending_title">Insignias en juego</string>
+    <string name="summary_badges_pending_hint">Son tuyas si el partido llega a 4 asistencias verificadas.</string>
+    <plurals name="summary_badges_awarded_title">
+        <item quantity="one">Ganaste %d insignia con este partido</item>
+        <item quantity="other">Ganaste %d insignias con este partido</item>
+    </plurals>
+
+    <!-- Cromo: franja de insignias ganadas -->
+    <string name="cromo_badges_title">Insignias</string>
+    <string name="cromo_badges_cd">Insignias ganadas: %1$s</string>
+    <string name="cromo_badges_open">Ver insignias</string>
+
+    <!-- Tarjetas (capa 3c): conteo en Cromo y postulantes, y Disciplina en Tu temporada -->
+    <string name="card_yellow">Amarilla</string>
+    <string name="card_red">Roja</string>
+    <string name="cards_count">×%1$d</string>
+    <plurals name="cards_yellow_cd">
+        <item quantity="one">%d tarjeta amarilla activa</item>
+        <item quantity="other">%d tarjetas amarillas activas</item>
+    </plurals>
+    <plurals name="cards_red_cd">
+        <item quantity="one">%d tarjeta roja activa</item>
+        <item quantity="other">%d tarjetas rojas activas</item>
+    </plurals>
+    <string name="cromo_cards_title">Tarjetas</string>
+    <string name="discipline_title">Disciplina</string>
+    <string name="discipline_empty">Hoja limpia: cero tarjetas. Así da gusto jugar contigo.</string>
+    <string name="discipline_hint">Las tarjetas no te bloquean: se limpian solas con partidos que te den puntos. Pero ojo, que el resto las ve en tu Cromo.</string>
+    <string name="discipline_reason_late_cancel">Cancelaste a última hora un partido que organizabas</string>
+    <string name="discipline_reason_late_withdraw">Te bajaste a última hora de un partido en el que ya estabas</string>
+    <string name="discipline_reason_no_show">El organizador dijo que no llegaste al partido</string>
+    <string name="discipline_reason_organizer_no_show">Los jugadores dijeron que no llegaste a tu propio partido</string>
+    <plurals name="discipline_remaining">
+        <item quantity="one">Se limpia con %d partido más</item>
+        <item quantity="other">Se limpia con %d partidos más</item>
+    </plurals>
+    <!-- Aviso de tarjeta nueva en el Perfil: la mascota brava, una sola vez -->
+    <string name="card_notice_title_yellow">¡Amarilla, parce!</string>
+    <string name="card_notice_title_red">¡Roja directa!</string>
+    <string name="card_notice_message_late_cancel">Cancelaste a última hora un partido que organizabas, y la gente ya tenía los guayos puestos. No te bloquea: se limpia jugando partidos. Pero que no se repita, ¿sí?</string>
+    <string name="card_notice_message_late_withdraw">Te bajaste a última hora de un partido en el que ya estabas. No te bloquea: se limpia jugando partidos. Pero la próxima avisa con tiempo, ¿listo?</string>
+    <string name="card_notice_message_no_show">El organizador dice que no llegaste al partido. Te esperaron, ¿eh? No te bloquea: se limpia jugando partidos. A ponerse las pilas.</string>
+    <string name="card_notice_message_organizer_no_show">Los jugadores dicen que no llegaste a tu propio partido. ¡Al tuyo! No te bloquea: se limpia jugando partidos. Pero que no vuelva a pasar.</string>
+    <string name="card_notice_action">Listo, me porto bien</string>
+
+    <!-- Perfil de pruebas del backend (solo backend local con -PtestProfile) -->
+    <string name="testing_profile_banner">Perfil de pruebas: plazos de minutos. No usar con datos reales.</string>
+    <string name="devtools_title">Herramientas de prueba</string>
+    <string name="devtools_subtitle">Solo aparecen con el backend local en perfil de pruebas.</string>
+    <string name="devtools_run_cycle">Correr el ciclo ahora</string>
+    <string name="devtools_advance_week">Pasar una semana</string>
+    <string name="devtools_reroll_quests">Sortear otros retos</string>
+    <string name="devtools_pick_quests">Elegir mis retos</string>
+    <string name="devtools_pick_quests_hide">Ocultar</string>
+    <string name="devtools_pick_quests_hint">Uno de cada nivel y de familias distintas.</string>
+    <string name="devtools_apply_quests">Usar estos retos</string>
+    <string name="devtools_week_confirm_title">¿Pasar una semana?</string>
+    <string name="devtools_week_confirm_message">Mueve 7 días al pasado los partidos, puntos, rachas, insignias y retos de la base local, y corre el ciclo. Un partido futuro o en curso se da por jugado. No se puede deshacer.</string>
+    <string name="devtools_week_confirm_action">Pasar semana</string>
+    <string name="devtools_result_cycle">Ciclo: %1$d liquidados, %2$d con insignias, %3$d con compañerismo, %4$d con insignias de compañerismo, %5$d semanas cerradas, %6$d avisos de racha · liga: %7$d cerradas, %8$d asignados, %9$d avisos.</string>
+    <string name="devtools_result_failures">Fallaron: %1$s</string>
+    <string name="devtools_result_week">Pasó una semana (%1$d filas movidas). Semana actual desde el %2$s.</string>
+    <string name="devtools_result_quests">Retos nuevos: %1$s</string>
+
+    <!-- Liga del barrio (capa 3d) -->
+    <string name="league_title">Liga del barrio</string>
+    <string name="league_division_bronze">Bronce</string>
+    <string name="league_division_silver">Plata</string>
+    <string name="league_division_gold">Oro</string>
+    <string name="league_division_platinum">Platino</string>
+    <string name="league_division_diamond">Diamante</string>
+    <string name="league_zone_fallback">Tu barrio</string>
+    <plurals name="league_days_left">
+        <item quantity="one">Queda %d día de la semana</item>
+        <item quantity="other">Quedan %d días de la semana</item>
+    </plurals>
+    <plurals name="league_points">
+        <item quantity="one">%d punto</item>
+        <item quantity="other">%d puntos</item>
+    </plurals>
+    <plurals name="league_missing_rivals">
+        <item quantity="one">Falta %d rival para que la tabla cuente. Mientras tanto, nadie sube ni baja.</item>
+        <item quantity="other">Faltan %d rivales para que la tabla cuente. Mientras tanto, nadie sube ni baja.</item>
+    </plurals>
+    <string name="league_you">Tú</string>
+    <string name="league_row_cd">%1$s, puesto %2$d, %3$s</string>
+    <string name="league_row_me_cd">%1$s, puesto %2$d, %3$s. Eres tú.</string>
+    <string name="league_zone_promotion">Zona de ascenso</string>
+    <string name="league_zone_demotion">Zona de descenso</string>
+    <string name="league_not_joined_title">Aún no estás en la liga</string>
+    <string name="league_not_joined_hint">Suma tu primer punto de la semana y te cuelas en la tabla.</string>
+    <string name="league_pending_title">Ya casi entras</string>
+    <string name="league_pending_hint">Entras en unos minutos. Aprovecha y calienta.</string>
+    <string name="league_outside_area_title">La liga aún no llega a tu zona</string>
+    <string name="league_outside_area_hint">Por ahora la liga se juega solo en Tunja. Pronto llega a más barrios.</string>
+    <string name="league_result_promoted_title">¡Subiste a %1$s!</string>
+    <string name="league_result_promoted_message">Le ganaste la semana a todo el barrio. Ahora toca defender el puesto.</string>
+    <string name="league_result_demoted_title">Bajaste a %1$s</string>
+    <string name="league_result_demoted_message">Semana dura, pasa hasta en las mejores canchas. Juega un poco más y vuelves a subir, que yo te espero.</string>
+    <string name="league_result_stayed">La semana pasada te quedaste en %1$s. Ni sube ni baja: a seguir dándole.</string>
+    <string name="league_result_void">La semana pasada el grupo no se completó, así que nadie subió ni bajó.</string>
+    <string name="league_error_title">No se pudo cargar la liga</string>
+    <string name="league_error_hint">Revisa tu conexión y vuelve a intentarlo.</string>
+    <string name="league_retry">Reintentar</string>
+    <string name="season_league_rank">%1$s · puesto %2$d de %3$d</string>
+    <string name="season_league_open_cd">%1$s, %2$s. Abrir la liga.</string>
+    <string name="season_league_unseen_cd">Resultado nuevo</string>
 </resources>

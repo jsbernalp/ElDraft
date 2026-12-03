@@ -1,6 +1,9 @@
 package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.FcmService
+import com.eldraft.backend.notifications.OrganizerReleaseNotifier
+import com.eldraft.backend.notifications.PushCopy
+import com.eldraft.backend.notifications.ReleaseReason
 import com.eldraft.backend.repository.ConvocatoryCreate
 import com.eldraft.backend.repository.ConvocatoryRecord
 import com.eldraft.backend.repository.ConvocatoryRepository
@@ -9,10 +12,10 @@ import com.eldraft.backend.repository.PostulationRepository
 import com.eldraft.backend.repository.UserRepository
 import com.eldraft.backend.websocket.NoopPinBroadcaster
 import com.eldraft.backend.websocket.PinBroadcaster
-import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.UUID
+import org.slf4j.LoggerFactory
 
 /**
  * El organizador ya organiza OTRA convocatoria a esa hora: bloqueo duro (no
@@ -45,6 +48,10 @@ class ConvocatoryService(
     private val notifier: NearbyNotifier = NearbyNotifier(users, fcm, nearbyRadiusKm),
     private val broadcaster: PinBroadcaster = NoopPinBroadcaster,
     private val teamPriority: TeamPriorityHooks = NoTeamPriorityHooks,
+    private val rules: GameRules = GameRules.PRODUCTION,
+    private val cards: CardHooks = NoCardHooks,
+    private val releases: OrganizerReleaseNotifier =
+        OrganizerReleaseNotifier(postulations, repository, users, fcm, teamPriority),
 ) {
     private val log = LoggerFactory.getLogger(ConvocatoryService::class.java)
 
@@ -79,11 +86,16 @@ class ConvocatoryService(
             postulations.updateStatus(p.id, "cancelled")
             // Libera su cupo en la convocatoria de la que se retira (si era con equipo).
             teamPriority.onPostulationReleased(p.convocatory.id, p.id, declineInvite = true)
+            // Al organizador de ESA convocatoria, ya liberado el cupo (si ocupaba uno).
+            releases.notify(
+                p.convocatory.id, p.id, data.organizerId,
+                wasApproved = p.status == "approved", reason = ReleaseReason.OWN_CONVOCATORY,
+            )
+            val copy = PushCopy.postulationCancelledByOwnConvocatory(p.convocatory.format)
             fcm.sendToToken(
                 token = users.getFcmToken(data.organizerId),
-                title = "Postulación cancelada",
-                body = "Cancelamos tu postulación a ${p.convocatory.format}: " +
-                    "creaste una convocatoria que se cruza con ese horario.",
+                title = copy.title,
+                body = copy.body,
                 data = mapOf(
                     "type" to "postulation_cancelled",
                     "convocatoryId" to p.convocatory.id.toString(),
@@ -96,8 +108,7 @@ class ConvocatoryService(
         } else {
             notifier.notify(
                 c = created,
-                title = "Nueva convocatoria cerca de ti",
-                body = "Partido ${created.format} cerca de tu zona. ¡Postúlate!",
+                text = PushCopy.newConvocatory(created.format),
                 type = "new_convocatory",
             )
             // No le reenvíes el pin a su propio mapa.
@@ -119,8 +130,8 @@ class ConvocatoryService(
 
     /**
      * Convocatorias del organizador: las que aún no han terminado, más las
-     * terminadas en las que todavía le queda algo por hacer (declarar la
-     * asistencia o calificar). Ver [MatchLifecycle]: antes no se retiraba
+     * terminadas en las que todavía le queda algo por hacer (declarar o corregir la
+     * asistencia, o calificar). Ver [MatchLifecycle]: antes no se retiraba
      * ninguna nunca y la lista crecía sin fin.
      */
     fun getMine(organizerId: UUID): List<ConvocatoryRecord> {
@@ -136,17 +147,24 @@ class ConvocatoryService(
                 // que sobre una tarjeta es mejor que esconder un partido que sí
                 // se juega.
                     ?: return@filter true
-                !lifecycle.isOver(scheduled, now) || lifecycle.organizerHasPending(c.id, organizerId)
+                !lifecycle.isOver(scheduled, now) || lifecycle.organizerHasPending(c.id, organizerId, now)
             }
             // Para que la card deje de ofrecer "Ya llegué" a quien ya llegó.
             .map { teamPriority.decorate(it, forOrganizer = true) }
-            .map { it.copy(attended = lifecycle.hasAttended(it.id, organizerId)) }
+            .map {
+                it.copy(
+                    attended = lifecycle.hasAttended(it.id, organizerId),
+                    attendanceRecord = lifecycle.attendanceRecord(it.id, now).key,
+                    canRate = lifecycle.canRate(it.id, organizerId),
+                )
+            }
     }
 
     /**
      * Cancela una convocatoria. Solo el organizador puede hacerlo y únicamente
-     * antes de que empiece. Si faltan 20 minutos o menos y hay jugadores
-     * aprobados, se registra una penalización en el perfil del organizador.
+     * antes de que empiece. Si faltan [GameRules.cancelPenaltyMinutes] minutos o
+     * menos y hay jugadores aprobados, se registra una penalización en el perfil
+     * del organizador.
      * Notifica a todos los jugadores aprobados.
      */
     fun cancel(convocatoryId: UUID, callerId: UUID, reason: String) {
@@ -170,19 +188,21 @@ class ConvocatoryService(
             throw ConvocatoryCancelForbidden("No se puede cancelar un partido que ya comenzó")
         }
 
-        // Penalización si cancela con 20 minutos o menos de anticipación
-        // y hay al menos un jugador aprobado.
+        // Penalización si cancela con poca anticipación (20 minutos o menos en
+        // producción) y hay al menos un jugador aprobado.
         val approvedPlayers = postulations.findByConvocatory(convocatoryId)
             .filter { it.status == "approved" }
 
         val minutesLeft = Duration.between(now, scheduledAt).toMinutes()
-        if (minutesLeft <= 20 && approvedPlayers.isNotEmpty()) {
+        if (minutesLeft <= rules.cancelPenaltyMinutes && approvedPlayers.isNotEmpty()) {
             try {
                 users.incrementCancelPenalty(callerId)
                 log.info("Penalización registrada al organizador $callerId por cancelación tardía (${minutesLeft}min antes)")
             } catch (e: Exception) {
                 log.warn("No se pudo registrar penalización al organizador $callerId: ${e.message}")
             }
+            // Amarilla con la misma regla que la penalización. El hook no lanza.
+            cards.onLateCancel(callerId, convocatoryId)
         }
 
         // Cancelar la convocatoria en BD
@@ -195,17 +215,20 @@ class ConvocatoryService(
         }
 
         // Cancelar todas las postulaciones pendientes y aprobadas
-        postulations.findByConvocatory(convocatoryId)
+        // Los pendientes se calculan antes del update masivo: después ya no lo son.
+        val live = postulations.findByConvocatory(convocatoryId)
             .filter { it.status in listOf("pending", "approved") }
-            .forEach { postulations.updateStatus(it.id, "cancelled") }
+        val pendingPlayers = live.filter { it.status == "pending" }
+        live.forEach { postulations.updateStatus(it.id, "cancelled") }
 
         // Notificar a los jugadores aprobados
         approvedPlayers.forEach { p ->
             val token = users.getFcmToken(p.playerId) ?: return@forEach
+            val copy = PushCopy.convocatoryCancelled(convocatory.format, convocatory.scheduledAt)
             fcm.sendToToken(
                 token = token,
-                title = "Partido cancelado",
-                body = "El partido ${convocatory.format} del ${convocatory.scheduledAt.take(10)} fue cancelado por el organizador.",
+                title = copy.title,
+                body = copy.body,
                 data = mapOf(
                     "type" to "convocatory_cancelled",
                     "convocatoryId" to convocatoryId.toString(),
@@ -213,7 +236,26 @@ class ConvocatoryService(
             )
         }
 
-        log.info("Convocatoria $convocatoryId cancelada por $callerId. Motivo: $reason. Aprobados notificados: ${approvedPlayers.size}")
+        // Los pendientes también se quedan sin partido: aviso propio, con el id de su postulación.
+        pendingPlayers.forEach { p ->
+            val token = users.getFcmToken(p.playerId) ?: return@forEach
+            val copy = PushCopy.postulationCancelledByConvocatory(convocatory.format, convocatory.scheduledAt)
+            fcm.sendToToken(
+                token = token,
+                title = copy.title,
+                body = copy.body,
+                data = mapOf(
+                    "type" to "postulation_cancelled",
+                    "convocatoryId" to convocatoryId.toString(),
+                    "postulationId" to p.id.toString(),
+                ),
+            )
+        }
+
+        log.info(
+            "Convocatoria $convocatoryId cancelada por $callerId. Motivo: $reason. " +
+                "Aprobados notificados: ${approvedPlayers.size}. Pendientes notificados: ${pendingPlayers.size}",
+        )
     }
 
     fun getNearby(
@@ -247,8 +289,7 @@ class ConvocatoryService(
         pending.forEach { c ->
             notifier.notify(
                 c = c,
-                title = "Aún hay cupos cerca de ti",
-                body = "El partido ${c.format} sigue buscando jugadores. ¡Postúlate!",
+                text = PushCopy.convocatoryReminder(c.format),
                 type = "convocatory_reminder",
             )
         }
@@ -264,7 +305,7 @@ class ConvocatoryService(
         val newStart = parseSchedule(scheduledAt) ?: return false
         val now = LocalDateTime.now()
         return repository.findByOrganizer(organizerId).any { c ->
-            parseSchedule(c.scheduledAt)?.let { it.isAfter(now) && overlaps(it, newStart) } == true
+            parseSchedule(c.scheduledAt)?.let { it.isAfter(now) && rules.overlaps(it, newStart) } == true
         }
     }
 
@@ -277,7 +318,7 @@ class ConvocatoryService(
         val newStart = parseSchedule(scheduledAt) ?: return emptyList()
         return postulations.findByPlayer(organizerId).filter { p ->
             (p.status == "pending" || p.status == "approved") &&
-                parseSchedule(p.convocatory.scheduledAt)?.let { overlaps(it, newStart) } == true
+                parseSchedule(p.convocatory.scheduledAt)?.let { rules.overlaps(it, newStart) } == true
         }
     }
 

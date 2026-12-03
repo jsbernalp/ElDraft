@@ -29,8 +29,8 @@ data class NoShowStatus(
  * Reporte por consenso de "el organizador no se presentó".
  *
  * Ventana de reporte:
- *  - Apertura: scheduled_at + [OPEN_AFTER_MINUTES] (margen de tolerancia).
- *  - Cierre:   scheduled_at + [CLOSE_AFTER_HOURS].
+ *  - Apertura: scheduled_at + [GameRules.noShowOpensAfter] (margen de tolerancia).
+ *  - Cierre:   scheduled_at + [GameRules.noShowClosesAfter].
  *
  * Solo los asistentes validados pueden reportar (1 voto c/u). Cuando los reportes
  * superan la mayoría de asistentes, se marca el no-show y se penaliza al
@@ -41,6 +41,8 @@ class NoShowService(
     private val declarations: AttendanceDeclarationRepository,
     private val lifecycle: MatchLifecycle,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val rules: GameRules = GameRules.PRODUCTION,
+    private val cards: CardHooks = NoCardHooks,
 ) {
     /** Registra el voto del solicitante y, si se alcanza consenso, aplica efectos. */
     fun report(convocatoryId: UUID, reporterId: UUID): NoShowStatus {
@@ -90,6 +92,9 @@ class NoShowService(
             // El organizador no estuvo: las ausencias que él hubiera declarado de
             // sus convocados dejan de ser válidas. Se revierten y se recalculan.
             declarations.clearMarksAndRecompute(convocatoryId)
+            // Roja para el organizador; revoca las rojas de las ausencias que
+            // declaró. Solo aquí, en la transición. El hook no lanza.
+            cards.onOrganizerNoShow(convocatoryId, ctx.organizerId, ctx.scheduledAt)
         }
 
         return buildStatus(ctx.scheduledAt, now, tally, alreadyReported = true)
@@ -148,20 +153,14 @@ class NoShowService(
     private enum class WindowState { NOT_YET, OPEN, CLOSED }
 
     private fun windowState(scheduledAt: LocalDateTime, now: LocalDateTime): WindowState {
-        val opensAt = scheduledAt.plusMinutes(OPEN_AFTER_MINUTES)
-        val closesAt = scheduledAt.plusHours(CLOSE_AFTER_HOURS)
+        // El cierre también decide hasta cuándo sigue visible el partido en la
+        // lista del jugador (MatchLifecycle): ambos leen las mismas reglas.
+        val opensAt = scheduledAt.plus(rules.noShowOpensAfter)
+        val closesAt = scheduledAt.plus(rules.noShowClosesAfter)
         return when {
             now.isBefore(opensAt) -> WindowState.NOT_YET
             now.isAfter(closesAt) -> WindowState.CLOSED
             else -> WindowState.OPEN
         }
-    }
-
-    private companion object {
-        // Margen de tolerancia tras el inicio antes de poder reportar.
-        // Viven en MatchWindows: el cierre también decide hasta cuándo sigue
-        // visible el partido en la lista del jugador.
-        const val OPEN_AFTER_MINUTES = MatchWindows.NO_SHOW_OPEN_AFTER_MINUTES
-        const val CLOSE_AFTER_HOURS = MatchWindows.NO_SHOW_CLOSE_AFTER_HOURS
     }
 }

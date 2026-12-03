@@ -1,6 +1,7 @@
 package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.FcmService
+import com.eldraft.backend.notifications.PushCopy
 import com.eldraft.backend.repository.ANONYMIZED_UID_PREFIX
 import com.eldraft.backend.repository.TeamInvitationRecord
 import com.eldraft.backend.repository.TeamMemberRecord
@@ -57,6 +58,7 @@ class TeamService(
     private val rateLimiter: TeamInviteRateLimiter,
     private val clock: Clock = Clock.systemDefaultZone(),
     private val teamPriority: TeamPriorityHooks = NoTeamPriorityHooks,
+    private val rules: GameRules = GameRules.PRODUCTION,
 ) {
     private fun now(): LocalDateTime = LocalDateTime.now(clock)
 
@@ -155,10 +157,11 @@ class TeamService(
             ?: throw TeamConflict("Ese jugador ya tiene una invitación pendiente")
 
         // Solo las invitaciones nuevas notifican (best-effort).
+        val copy = PushCopy.teamInvite(team.ownerName, team.name)
         fcm.sendToToken(
             token = users.getFcmToken(target.id),
-            title = "Te invitaron a un equipo",
-            body = "${team.ownerName} te agregó a «${team.name}»",
+            title = copy.title,
+            body = copy.body,
             data = mapOf(
                 "type" to "team_invite",
                 "teamId" to teamId.toString(),
@@ -219,7 +222,7 @@ class TeamService(
 
         // Sin tope aquí: el corte se aplica después de filtrar, para no devolver
         // menos de los que caben por culpa de candidatos descartados.
-        val counts = coPlayCounts(teams.coPlayRows(requesterId), requesterId, now(), limit = Int.MAX_VALUE)
+        val counts = coPlayCounts(teams.coPlayRows(requesterId), requesterId, now(), limit = Int.MAX_VALUE, rules = rules)
             .filter { it.playerId !in exclude }
         if (counts.isEmpty()) return emptyList()
 

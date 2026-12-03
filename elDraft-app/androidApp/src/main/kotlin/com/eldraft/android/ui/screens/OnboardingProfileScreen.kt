@@ -1,5 +1,6 @@
 package com.eldraft.android.ui.screens
 
+import com.eldraft.android.ui.components.ElDraftButton
 import com.eldraft.android.ui.theme.ElDraftTheme
 
 import androidx.compose.foundation.background
@@ -133,7 +134,8 @@ fun OnboardingProfileScreen(
 
             Spacer(Modifier.height(ElDraftTheme.spacing.xxl))
 
-            Button(
+            ElDraftButton(
+                text = stringResource(R.string.profile_save_continue),
                 onClick = {
                     viewModel.saveProfile(
                         positionPrimary = positionPrimary,
@@ -145,18 +147,9 @@ fun OnboardingProfileScreen(
                     )
                 },
                 enabled = canSave,
+                loading = isSaving,
                 modifier = Modifier.fillMaxWidth()
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(ElDraftTheme.size.iconLg),
-                        strokeWidth = ElDraftTheme.size.stroke,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                } else {
-                    Text(stringResource(R.string.profile_save_continue))
-                }
-            }
+            )
         }
     }
 }

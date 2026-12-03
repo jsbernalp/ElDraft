@@ -1,5 +1,9 @@
 package com.eldraft.android.ui.screens
 
+import com.eldraft.android.ui.feedback.Sfx
+import com.eldraft.android.ui.feedback.LocalFeedback
+import com.eldraft.android.ui.components.ElDraftButtonVariant
+import com.eldraft.android.ui.components.ElDraftButton
 import com.eldraft.android.ui.theme.ElDraftTheme
 
 import androidx.compose.foundation.background
@@ -7,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -15,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Directions
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Star
@@ -56,8 +62,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.eldraft.android.R
 import com.eldraft.android.ui.attendance.NoShowViewModel
@@ -71,10 +80,15 @@ import com.eldraft.android.ui.components.LoadingState
 import com.eldraft.android.ui.components.MatchListTab
 import com.eldraft.android.ui.components.MatchListTabs
 import com.eldraft.android.ui.components.MetaItem
+import com.eldraft.android.ui.components.ScanWindowHint
 import com.eldraft.android.ui.components.ScheduleBanner
+import com.eldraft.android.ui.components.rememberScanWindow
+import com.eldraft.android.ui.components.scanWindowHintText
+import com.eldraft.android.ui.rules.LocalGameRules
 import com.eldraft.android.ui.components.ScreenHeader
 import com.eldraft.android.ui.components.TeamPriorityCard
 import com.eldraft.android.ui.components.rememberMinutesLeft
+import com.eldraft.android.ui.team.TeamPriorityReply
 import com.eldraft.android.ui.team.TeamPriorityViewModel
 import com.eldraft.domain.convocatory.ConvocatoryPhase
 import com.eldraft.domain.convocatory.canCancel
@@ -82,10 +96,15 @@ import com.eldraft.domain.convocatory.canOpenNow
 import com.eldraft.domain.convocatory.phase
 import androidx.compose.ui.res.pluralStringResource
 import com.eldraft.android.ui.components.MatchStateBadge
+import com.eldraft.android.ui.components.formatCardDateTime
 import com.eldraft.android.ui.components.formatFee
+import com.eldraft.domain.mascot.MascotMoment
+import com.eldraft.domain.match.ScanWindow
 import com.eldraft.domain.match.canReportNoShowByTime
 import com.eldraft.domain.match.hasMatchStarted
 import com.eldraft.domain.match.isMatchOver
+import com.eldraft.domain.match.organizerPostMatchActions
+import com.eldraft.domain.match.playerPostMatchActions
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -121,6 +140,19 @@ import org.koin.androidx.compose.koinViewModel
  */
 private val FAB_CLEARANCE = 68.dp
 
+/**
+ * Estado a pantalla completa (carga o vacío) que sí es desplazable: el pull-to-refresh
+ * solo arranca con un gesto que un contenedor desplazable le reporte, y un `Column`/`Box`
+ * estático no lo hace. Ocupa el resto de la columna (`weight`) para que el swipe valga
+ * desde cualquier punto bajo las pestañas.
+ */
+@Composable
+private fun ColumnScope.PullableFill(content: @Composable LazyItemScope.() -> Unit) {
+    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        item { content() }
+    }
+}
+
 /** Sección "Organizo": convocatorias que el usuario ha creado. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,6 +163,7 @@ fun OrganizoScreen(
     onOpenQrScanner: (String) -> Unit,
     onOpenRating: (String) -> Unit,
     onOpenAttendance: (String) -> Unit,
+    onOpenMatchSummary: (String) -> Unit,
     viewModel: MyMatchesViewModel = koinViewModel(),
     cancelViewModel: CancelConvocatoryViewModel = koinViewModel(),
 ) {
@@ -140,11 +173,17 @@ fun OrganizoScreen(
     var cancelTargetId by remember { mutableStateOf<String?>(null) }
     var openTargetId by remember { mutableStateOf<String?>(null) }
     val cancelledMessage = stringResource(R.string.convocatory_cancelled_snackbar)
+    val feedback = LocalFeedback.current
     val openedMessage = stringResource(R.string.team_open_now_done)
     // rememberSaveable: la pestaña sobrevive a rotar y a salir y volver al tab.
     var tab by rememberSaveable { mutableStateOf(MatchListTab.PROXIMOS) }
 
-    LaunchedEffect(Unit) { viewModel.load() }
+    // Cargar al entrar al primer plano (también al volver de Asistencia, Calificar
+    // o de otra app) y armar el refresco por tiempo; al salir se cancela el timer.
+    LifecycleStartEffect(Unit) {
+        viewModel.onStart()
+        onStopOrDispose { viewModel.onStop() }
+    }
     LaunchedEffect(state.error) {
         state.error?.let { snackbarHostState.showSnackbar(it) }
     }
@@ -153,6 +192,8 @@ fun OrganizoScreen(
     // el sheet para leerlo). Se muestra dentro del sheet, junto a los botones.
     LaunchedEffect(cancelState.success) {
         if (cancelState.success) {
+            // Suena cuando el backend confirmó, no al tocar "Confirmar cancelación".
+            feedback.play(Sfx.CANCELLED)
             cancelTargetId = null
             cancelViewModel.resetSuccess()
             viewModel.load()
@@ -211,17 +252,19 @@ fun OrganizoScreen(
             // (declarar asistencia o calificar): el backend ya retiró los que no
             // piden nada. Van en su propia pestaña para no mezclarse con los que
             // aún no se juegan, y el badge dice cuántos son.
-            val (finished, upcoming) = state.matches.partition { isMatchOver(it.scheduledAt) }
+            val (finished, upcoming) = state.matches.partition { isMatchOver(it.scheduledAt, LocalGameRules.current) }
 
             if (state.isLoading && state.matches.isEmpty()) {
-                LoadingState()
+                PullableFill { LoadingState(Modifier.fillParentMaxHeight()) }
             } else if (state.matches.isEmpty()) {
                 // Sin nada que conmutar, el conmutador estorba.
-                EmptyState(
-                    icon = "⚽",
-                    title = stringResource(R.string.organize_empty_title),
-                    message = stringResource(R.string.organize_empty_message),
-                )
+                PullableFill {
+                    EmptyState(
+                        title = stringResource(R.string.organize_empty_title),
+                        message = stringResource(R.string.organize_empty_message),
+                        modifier = Modifier.fillParentMaxHeight(),
+                    )
+                }
             } else {
                 MatchListTabs(
                     selected = tab,
@@ -232,6 +275,7 @@ fun OrganizoScreen(
 
                 val shown = if (tab == MatchListTab.PROXIMOS) upcoming else finished
                 LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md),
                     contentPadding = floatingTabBarPadding(extra = FAB_CLEARANCE),
                 ) {
@@ -241,14 +285,12 @@ fun OrganizoScreen(
                                 // No es "aún no has creado": creaste, pero ya se
                                 // jugaron y están en la otra pestaña.
                                 EmptyState(
-                                    icon = "⚽",
                                     title = stringResource(R.string.upcoming_empty_title),
                                     message = stringResource(R.string.organize_upcoming_empty_message),
                                     modifier = Modifier.fillParentMaxHeight(),
                                 )
                             } else {
                                 EmptyState(
-                                    icon = "✅",
                                     title = stringResource(R.string.closed_empty_title),
                                     message = stringResource(R.string.closed_empty_message),
                                     modifier = Modifier.fillParentMaxHeight(),
@@ -275,6 +317,7 @@ fun OrganizoScreen(
                                 onOpenQrScanner = { onOpenQrScanner(match.id) },
                                 onOpenRating = { onOpenRating(match.id) },
                                 onOpenAttendance = { onOpenAttendance(match.id) },
+                                onOpenSummary = { onOpenMatchSummary(match.id) },
                                 onCancelMatch = { cancelTargetId = match.id },
                                 onOpenNow = { openTargetId = match.id },
                             )
@@ -386,29 +429,22 @@ private fun CancelConvocatorySheet(
                 Spacer(Modifier.height(ElDraftTheme.spacing.sm))
             }
 
-            Button(
+            ElDraftButton(
+                text = stringResource(R.string.cancel_match_confirm),
                 onClick = { selectedReason?.let { onConfirm(it) } },
+                variant = ElDraftButtonVariant.Danger,
                 enabled = selectedReason != null && !isLoading,
+                loading = isLoading,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(ElDraftTheme.size.iconMd),
-                        strokeWidth = ElDraftTheme.size.stroke,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                } else {
-                    Text(stringResource(R.string.cancel_match_confirm))
-                }
-            }
+            )
             Spacer(Modifier.height(ElDraftTheme.spacing.sm))
-            OutlinedButton(
+            ElDraftButton(
+                text = stringResource(R.string.action_back_short),
                 onClick = onDismiss,
+                variant = ElDraftButtonVariant.Secondary,
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !isLoading,
-            ) {
-                Text(stringResource(R.string.action_back_short))
-            }
+            )
         }
     }
 }
@@ -515,6 +551,7 @@ private fun MyMatchCard(
     onOpenQrScanner: () -> Unit,
     onOpenRating: () -> Unit,
     onOpenAttendance: () -> Unit,
+    onOpenSummary: () -> Unit,
     onCancelMatch: () -> Unit,
     onOpenNow: () -> Unit,
 ) {
@@ -604,42 +641,78 @@ private fun MyMatchCard(
                 Spacer(Modifier.height(ElDraftTheme.spacing.xs))
             }
 
+            // "Ya llegué" y "Mostrar QR" solo dentro de la ventana del QR (regla en
+            // shared); fuera de ella, deshabilitados con el motivo debajo.
+            val scanWindow = rememberScanWindow(match.scheduledAt, match.status)
+            val scanHint = scanWindowHintText(scanWindow)
+            // Ya cerró: el QR no vuelve a abrirse, así que no se ofrecen sus acciones.
+            val qrClosed = scanWindow == ScanWindow.Closed
+            val post = organizerPostMatchActions(
+                match.scheduledAt, match.attendanceRecord, match.canRate, match.organizerNoShow,
+                LocalGameRules.current,
+            )
+            val rateHint = if (post.showRate && !post.rateEnabled) stringResource(R.string.rating_locked_organizer) else null
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceAround,
             ) {
                 // El organizador marca su propia presencia escaneando el QR que le
                 // genere un aprobado: ya no se asume presente.
-                if (!match.attended) {
+                // Ya escaneó: en lugar de "Ya llegué", su resumen del partido.
+                if (match.attended) {
+                    QuickAction(
+                        icon = Icons.Filled.EmojiEvents,
+                        label = stringResource(R.string.summary_open),
+                        onClick = onOpenSummary,
+                    )
+                } else if (!qrClosed) {
                     QuickAction(
                         icon = Icons.Filled.WhereToVote,
                         label = stringResource(R.string.action_arrived),
                         onClick = onOpenQrScanner,
                         primary = true,
+                        enabled = scanWindow.allowsQr,
+                        disabledReason = scanHint,
                     )
                 }
-                QuickAction(
-                    icon = Icons.Filled.QrCode2,
-                    label = stringResource(R.string.action_show_qr),
-                    onClick = onOpenQrGenerator,
-                )
-                // Tras el cierre del partido (inicio + 45 min): el organizador
-                // declara quién no llegó y puede calificar a los presentes.
-                if (isMatchOver(match.scheduledAt)) {
-                    // Si el consenso lo marcó ausente, no puede declarar asistencia.
+                if (!qrClosed) {
+                    QuickAction(
+                        icon = Icons.Filled.QrCode2,
+                        label = stringResource(R.string.action_show_qr),
+                        onClick = onOpenQrGenerator,
+                        enabled = scanWindow.allowsQr,
+                        disabledReason = scanHint,
+                    )
+                }
+                // Tras el cierre del partido: la regla (qué se ve, qué se habilita, si el
+                // partido quedó sin registro) vive en shared; aquí solo se lee.
+                if (post.showAttendance) {
                     QuickAction(
                         icon = Icons.Filled.Checklist,
                         label = stringResource(R.string.action_attendance),
                         onClick = onOpenAttendance,
-                        enabled = !match.organizerNoShow,
+                        enabled = post.attendanceEnabled,
                     )
+                }
+                if (post.showRate) {
                     QuickAction(
                         icon = Icons.Filled.Star,
                         label = stringResource(R.string.action_rate),
                         onClick = onOpenRating,
+                        enabled = post.rateEnabled,
+                        disabledReason = rateHint,
                     )
                 }
             }
+            ScanWindowHint(scanHint)
+            ScanWindowHint(rateHint)
+            // Dentro del plazo de declaración: avisa hasta cuándo se puede revisar la asistencia.
+            val attendanceUntil = post.attendanceUntil
+            if (attendanceUntil != null && rateHint == null) {
+                ScanWindowHint(stringResource(R.string.attendance_editable_until, formatCardDateTime(attendanceUntil)))
+            }
+            if (post.unrecorded) UnrecordedMatchNotice()
 
             // Botón cancelar: solo visible si el partido aún no comenzó y está
             // activo. Una vez arrancado ya no hay nada que cancelar —la gente está
@@ -688,6 +761,17 @@ private fun AttendanceRegistered() {
     }
 }
 
+/** Partido que nadie registró a tiempo: reemplaza a las acciones post-partido. */
+@Composable
+private fun UnrecordedMatchNotice() {
+    EmptyState(
+        title = stringResource(R.string.match_unrecorded_title),
+        message = stringResource(R.string.match_unrecorded_message),
+        moment = MascotMoment.MATCH_UNRECORDED,
+        compact = true,
+    )
+}
+
 @Composable
 private fun QuickAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -695,6 +779,7 @@ private fun QuickAction(
     onClick: () -> Unit,
     primary: Boolean = false,
     enabled: Boolean = true,
+    disabledReason: String? = null,
 ) {
     val baseContainer = if (primary) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.primaryContainer
@@ -710,10 +795,14 @@ private fun QuickAction(
         modifier = Modifier
             .clip(ElDraftTheme.shape.sm)
             .clickable(enabled = enabled, onClick = onClick)
+            // Deshabilitado con motivo: TalkBack lo anuncia junto a la acción
+            // ("Mostrar QR, Disponible desde las 6:00 p. m.").
+            .semantics { if (!enabled && disabledReason != null) stateDescription = disabledReason }
             .padding(horizontal = ElDraftTheme.spacing.sm, vertical = ElDraftTheme.spacing.xs),
     ) {
         Box(
             modifier = Modifier
+                // Disco del ícono de acceso rápido (one-off de este layout).
                 .size(46.dp)
                 .clip(CircleShape)
                 .background(container),
@@ -724,7 +813,7 @@ private fun QuickAction(
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else ElDraftTheme.alpha.disabled),
         )
     }
 }
@@ -736,6 +825,7 @@ fun JuegoScreen(
     onOpenQrScanner: (String) -> Unit,
     onOpenQrGenerator: (String) -> Unit,
     onOpenRating: (String) -> Unit,
+    onOpenMatchSummary: (String) -> Unit,
     viewModel: MyPostulationsViewModel = koinViewModel(),
     noShowViewModel: NoShowViewModel = koinViewModel(),
     priorityViewModel: TeamPriorityViewModel = koinViewModel(),
@@ -743,16 +833,19 @@ fun JuegoScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val priority by priorityViewModel.state.collectAsStateWithLifecycle()
     val respondedMessage = stringResource(R.string.team_priority_responded_snackbar)
+    val joinedMessage = stringResource(R.string.team_priority_joined_snackbar)
     val snackbarHostState = remember { SnackbarHostState() }
 
     var withdrawTargetId by remember { mutableStateOf<String?>(null) }
     val withdrawnMessage = stringResource(R.string.postulation_withdrawn)
+    val feedback = LocalFeedback.current
     var tab by rememberSaveable { mutableStateOf(MatchListTab.PROXIMOS) }
 
-    LaunchedEffect(Unit) {
-        viewModel.load()
-        priorityViewModel.load()
+    LifecycleStartEffect(Unit) {
+        viewModel.onStart()
+        onStopOrDispose { viewModel.onStop() }
     }
+    LaunchedEffect(Unit) { priorityViewModel.load() }
     LaunchedEffect(state.error) {
         state.error?.let {
             snackbarHostState.showSnackbar(it)
@@ -765,14 +858,25 @@ fun JuegoScreen(
             priorityViewModel.clearError()
         }
     }
-    LaunchedEffect(priority.responded) {
-        if (priority.responded) {
-            priorityViewModel.clearResponded()
-            snackbarHostState.showSnackbar(respondedMessage)
+    LaunchedEffect(priority.reply) {
+        when (priority.reply) {
+            // "Voy" entra aprobado: suena como una aprobación y se lo decimos sin rodeos.
+            TeamPriorityReply.JOINED -> {
+                feedback.play(Sfx.APPROVED)
+                priorityViewModel.clearReply()
+                snackbarHostState.showSnackbar(joinedMessage)
+            }
+            TeamPriorityReply.DECLINED -> {
+                priorityViewModel.clearReply()
+                snackbarHostState.showSnackbar(respondedMessage)
+            }
+            null -> Unit
         }
     }
     LaunchedEffect(state.withdrawSuccess) {
         if (state.withdrawSuccess) {
+            // Suena cuando el backend confirmó el retiro, no al tocar el botón.
+            feedback.play(Sfx.CANCELLED)
             withdrawTargetId = null
             viewModel.clearWithdrawSuccess()
             snackbarHostState.showSnackbar(withdrawnMessage)
@@ -814,20 +918,22 @@ fun JuegoScreen(
             // el organizador no llegó) y los rechazos, que no piden nada pero
             // tampoco son "próximos" — ese partido se juega sin él.
             val (closed, upcoming) = state.postulations.partition {
-                isMatchOver(it.convocatory.scheduledAt) || it.status == "rejected"
+                isMatchOver(it.convocatory.scheduledAt, LocalGameRules.current) || it.status == "rejected"
             }
             // El badge cuenta SOLO lo accionable: sumar rechazos lo convertiría en
             // un aviso de nada, y esos se aprenden a ignorar.
-            val pendingCount = closed.count { isMatchOver(it.convocatory.scheduledAt) }
+            val pendingCount = closed.count { isMatchOver(it.convocatory.scheduledAt, LocalGameRules.current) }
 
             if (state.isLoading && state.postulations.isEmpty()) {
-                LoadingState()
+                PullableFill { LoadingState(Modifier.fillParentMaxHeight()) }
             } else if (state.postulations.isEmpty() && priority.invites.isEmpty()) {
-                EmptyState(
-                    icon = "🏃",
-                    title = stringResource(R.string.play_empty_title),
-                    message = stringResource(R.string.play_empty_message),
-                )
+                PullableFill {
+                    EmptyState(
+                        title = stringResource(R.string.play_empty_title),
+                        message = stringResource(R.string.play_empty_message),
+                        modifier = Modifier.fillParentMaxHeight(),
+                    )
+                }
             } else {
                 MatchListTabs(
                     selected = tab,
@@ -838,6 +944,7 @@ fun JuegoScreen(
 
                 val shown = if (tab == MatchListTab.PROXIMOS) upcoming else closed
                 LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md),
                     contentPadding = floatingTabBarPadding(),
                 ) {
@@ -858,14 +965,12 @@ fun JuegoScreen(
                         item {
                             if (tab == MatchListTab.PROXIMOS) {
                                 EmptyState(
-                                    icon = "🏃",
                                     title = stringResource(R.string.upcoming_empty_title),
                                     message = stringResource(R.string.play_empty_message),
                                     modifier = Modifier.fillParentMaxHeight(),
                                 )
                             } else {
                                 EmptyState(
-                                    icon = "✅",
                                     title = stringResource(R.string.closed_empty_title),
                                     message = stringResource(R.string.closed_empty_message),
                                     modifier = Modifier.fillParentMaxHeight(),
@@ -889,6 +994,7 @@ fun JuegoScreen(
                                 onScanQr = { onOpenQrScanner(p.convocatory.id) },
                                 onGenerateQr = { onOpenQrGenerator(p.convocatory.id) },
                                 onRate = { onOpenRating(p.convocatory.id) },
+                                onOpenSummary = { onOpenMatchSummary(p.convocatory.id) },
                                 noShowViewModel = noShowViewModel,
                                 onWithdraw = { withdrawTargetId = p.id },
                             )
@@ -942,25 +1048,21 @@ private fun WithdrawPostulationDialog(
             }
         },
         confirmButton = {
-            Button(
+            ElDraftButton(
+                text = stringResource(R.string.withdraw_confirm_short),
                 onClick = onConfirm,
+                variant = ElDraftButtonVariant.Danger,
                 enabled = !isLoading,
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(ElDraftTheme.size.iconMd),
-                        strokeWidth = ElDraftTheme.size.stroke,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                } else {
-                    Text(stringResource(R.string.withdraw_confirm_short))
-                }
-            }
+                loading = isLoading,
+            )
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss, enabled = !isLoading) {
-                Text(stringResource(R.string.action_cancel))
-            }
+            ElDraftButton(
+                text = stringResource(R.string.action_cancel),
+                onClick = onDismiss,
+                variant = ElDraftButtonVariant.Secondary,
+                enabled = !isLoading,
+            )
         },
     )
 }
@@ -971,6 +1073,7 @@ private fun MyGameCard(
     onScanQr: () -> Unit,
     onGenerateQr: () -> Unit,
     onRate: () -> Unit,
+    onOpenSummary: () -> Unit,
     noShowViewModel: NoShowViewModel,
     onWithdraw: () -> Unit,
 ) {
@@ -1030,10 +1133,13 @@ private fun MyGameCard(
                     MarkedNoShowBanner()
                 }
 
-                // "Calificar" solo tras el fin estimado del partido (inicio + 45 min)
-                // o si ya se confirmó que el organizador no llegó (no hubo partido
-                // que esperar).
-                val showRate = isMatchOver(c.scheduledAt) || consensusNoShow
+                // "Calificar" y el aviso de partido sin registro los decide shared
+                // (playerPostMatchActions); aquí solo se leen.
+                val post = playerPostMatchActions(
+                    c.scheduledAt, postulation.attendanceRecord, postulation.canRate, consensusNoShow,
+                    LocalGameRules.current,
+                )
+                val rateHint = if (post.showRate && !post.rateEnabled) stringResource(R.string.rating_locked_player) else null
 
                 Spacer(Modifier.height(ElDraftTheme.spacing.sm))
                 HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.divider))
@@ -1044,6 +1150,13 @@ private fun MyGameCard(
                     AttendanceRegistered()
                     Spacer(Modifier.height(ElDraftTheme.spacing.xs))
                 }
+
+                // "Ya llegué" y "Mostrar QR" solo dentro de la ventana del QR (regla
+                // en shared); fuera de ella, deshabilitados con el motivo debajo.
+                val scanWindow = rememberScanWindow(c.scheduledAt, c.status)
+                val scanHint = scanWindowHintText(scanWindow)
+                // Ya cerró: el QR no vuelve a abrirse, así que no se ofrecen sus acciones.
+                val qrClosed = scanWindow == ScanWindow.Closed
 
                 // Accesos rápidos del día del partido. "Calificar" aparece según la fase.
                 Row(
@@ -1071,28 +1184,46 @@ private fun MyGameCard(
                             },
                         )
                     }
-                    if (!postulation.attended) {
+                    // Ya escaneó: en lugar de "Ya llegué", su resumen del partido.
+                    if (postulation.attended) {
+                        QuickAction(
+                            icon = Icons.Filled.EmojiEvents,
+                            label = stringResource(R.string.summary_open),
+                            onClick = onOpenSummary,
+                        )
+                    } else if (!qrClosed) {
                         QuickAction(
                             icon = Icons.Filled.WhereToVote,
                             label = stringResource(R.string.action_arrived),
                             onClick = onScanQr,
                             primary = true,
+                            enabled = scanWindow.allowsQr,
+                            disabledReason = scanHint,
                         )
                     }
                     // Un aprobado puede generar el QR para que el organizador lo escane.
-                    QuickAction(
-                        icon = Icons.Filled.QrCode2,
-                        label = stringResource(R.string.action_show_qr),
-                        onClick = onGenerateQr,
-                    )
-                    if (showRate) {
+                    if (!qrClosed) {
+                        QuickAction(
+                            icon = Icons.Filled.QrCode2,
+                            label = stringResource(R.string.action_show_qr),
+                            onClick = onGenerateQr,
+                            enabled = scanWindow.allowsQr,
+                            disabledReason = scanHint,
+                        )
+                    }
+                    if (post.showRate) {
                         QuickAction(
                             icon = Icons.Filled.Star,
                             label = stringResource(R.string.action_rate),
                             onClick = onRate,
+                            enabled = post.rateEnabled,
+                            disabledReason = rateHint,
                         )
                     }
                 }
+                ScanWindowHint(scanHint)
+                ScanWindowHint(rateHint)
+                if (post.unrecorded) UnrecordedMatchNotice()
 
                 // Reporte "el organizador no llegó": visible tras la tolerancia de
                 // inicio (+15 min) para que el convocado no se quede atascado en el
@@ -1220,7 +1351,7 @@ private fun NoShowSection(
     var showConfirm by remember { mutableStateOf(false) }
     val status = uiState.status ?: return
 
-    val canReportNow = status.canReport && canReportNoShowByTime(scheduledAt)
+    val canReportNow = status.canReport && canReportNoShowByTime(scheduledAt, LocalGameRules.current)
     val visible = status.consensusReached || status.alreadyReported || canReportNow
     if (!visible) return
 
@@ -1244,16 +1375,15 @@ private fun NoShowSection(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary),
         )
-        canReportNow -> OutlinedButton(
+        canReportNow -> ElDraftButton(
+            text = stringResource(R.string.organizer_no_show_button),
             onClick = { showConfirm = true },
+            variant = ElDraftButtonVariant.Secondary,
             enabled = !uiState.isReporting,
+            icon = Icons.Filled.ReportProblem,
+            contentColor = MaterialTheme.colorScheme.error,
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-        ) {
-            Icon(Icons.Filled.ReportProblem, contentDescription = null, modifier = Modifier.size(ElDraftTheme.size.iconMd))
-            Spacer(Modifier.width(ElDraftTheme.spacing.sm))
-            Text(stringResource(R.string.organizer_no_show_button))
-        }
+        )
     }
 
     if (showConfirm) {

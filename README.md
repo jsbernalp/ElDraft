@@ -151,7 +151,7 @@ Base: `/api/v1`
 |---|---|---|
 | `POST` | `/auth/login` | Verifica token Firebase, crea/retorna usuario, emite JWT |
 | `PUT` | `/auth/phone` | Guarda número de teléfono |
-| `GET` | `/players/:id/profile` | Ficha técnica (El Cromo) |
+| `GET` | `/players/:id/profile` | Ficha técnica (El Cromo), con las insignias ganadas |
 | `PUT` | `/players/:id/profile` | Actualiza datos técnicos |
 | `POST` | `/convocatories` | Crea convocatoria |
 | `GET` | `/convocatories/nearby?lat=&lng=&radius=5000` | Pines cercanos (PostGIS `ST_DWithin`) |
@@ -164,7 +164,29 @@ Base: `/api/v1`
 | `PUT` | `/postulations/:id/reject` | Rechazar postulante |
 | `POST` | `/attendance/generate-qr` | Genera QR (expira en 10 min) |
 | `POST` | `/attendance/scan` | Valida asistencia |
+| `GET` | `/attendance/:id/summary` | Resumen del partido para quien escaneó (incluye puntos de confianza, racha e insignias en juego o ganadas) |
+| `GET` | `/me/season` | Tu temporada: puntos de confianza, racha, comodines, últimas 8 semanas, retos de la semana e insignias sin celebrar |
+| `GET` | `/me/badges` | Las 9 insignias con su avance, fecha en que se ganaron y si ya se celebraron |
+| `POST` | `/me/badges/seen` | Marca insignias como ya celebradas (`{"keys": ["debut"]}`, responde 204) |
 | `POST` | `/ratings` | Calificación post-partido |
+| `GET` | `/rules` | Reglas vigentes para la app (pública, sin auth): ventanas del QR, fin del partido, no-show, opciones de la ventana de equipo, mínimo de asistentes y `profile` (`production` \| `testing`) |
+
+#### Solo con el perfil de pruebas
+
+Se montan únicamente con `./gradlew -PbackendOnly -PtestProfile :backend:run`
+(backend local, base de datos local); sin el perfil responden **404**. Todas
+exigen JWT. El perfil acorta todas las ventanas (QR de −2 a +5 min, liquidación
+a +5:30, compañerismo a +15…) y nunca arranca en Railway ni contra una base
+remota. Detalle en la skill `backend-local`. Para probar a mano con guiones
+paso a paso y un jugador bot, usa la skill `/probar` en Claude Code
+(`/probar ¿en qué me ayudas?` muestra lo que hace).
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/dev/gamification/run` | Corre ya una vuelta del ciclo de gamificación y devuelve qué hizo cada paso |
+| `POST` | `/dev/week/advance` | "Pasar N semanas" (`{"weeks": 1}`, 1..8): mueve al pasado todos los datos con fecha y corre el ciclo. **Destructivo** |
+| `POST` | `/dev/quests` | Reemplaza los 3 retos de la semana (`{"playerId"?, "keys"?: [fácil, media, difícil]}`; sin `keys`, sortea) |
+| `POST` | `/dev/attendance/scan` | Registra una llegada sin QR (`{"convocatoryId", "playerId"?}`), con las mismas reglas que el escaneo |
 
 ### WebSocket
 

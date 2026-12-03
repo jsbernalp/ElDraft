@@ -40,6 +40,8 @@ data class ElDraftAlpha(
     val glass: Float = 0.82f,
     /** Halo pulsante de un puesto faltante en la cancha de alineación (en su punto más visible). */
     val lineupPulse: Float = 0.45f,
+    /** Brillo blanco en la parte alta de las caras con relleno (botones, barra de progreso). */
+    val shine: Float = 0.3f,
 )
 
 val LocalElDraftAlpha = staticCompositionLocalOf { ElDraftAlpha() }

@@ -1,5 +1,9 @@
 package com.eldraft.android.ui.screens
 
+import com.eldraft.android.ui.feedback.Sfx
+import com.eldraft.android.ui.feedback.LocalFeedback
+import com.eldraft.android.ui.components.ElDraftButtonVariant
+import com.eldraft.android.ui.components.ElDraftButton
 import com.eldraft.android.ui.theme.ElDraftTheme
 
 import androidx.compose.foundation.background
@@ -25,13 +29,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.eldraft.android.R
 import com.eldraft.android.ui.components.BackTopBar
+import com.eldraft.android.ui.components.CardTallyRow
+import com.eldraft.android.ui.components.CelebrationOverlay
 import com.eldraft.android.ui.components.EmptyState
 import com.eldraft.android.ui.components.MetricIcons
 import com.eldraft.android.ui.components.ScreenHeader
 import com.eldraft.android.ui.components.LoadingState
 import com.eldraft.android.ui.postulation.ApplicantsViewModel
 import com.eldraft.data.models.Postulation
+import com.eldraft.domain.mascot.MascotMoment
 import com.eldraft.data.models.PostulantSummary
+import com.eldraft.domain.season.CardTally
 import org.koin.androidx.compose.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,13 +52,32 @@ fun ApplicantsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val feedback = LocalFeedback.current
 
     LaunchedEffect(convocatoryId) { viewModel.load(convocatoryId) }
+    // "Aprobado" suena cuando el backend confirma la aprobación, no al tocar.
+    LaunchedEffect(state.approvedConfirmed) {
+        if (state.approvedConfirmed) {
+            feedback.play(Sfx.APPROVED)
+            viewModel.clearApprovedConfirmed()
+        }
+    }
     LaunchedEffect(state.error) {
         state.error?.let {
             snackbarHostState.showSnackbar(it)
             viewModel.clearError()
         }
+    }
+
+    // El último cupo: celebración con silbatazo y fanfarria (suena dentro del overlay).
+    if (state.matchFilled) {
+        CelebrationOverlay(
+            moment = MascotMoment.MATCH_FILLED,
+            title = stringResource(R.string.applicants_full_title),
+            message = stringResource(R.string.applicants_full_message),
+            actionLabel = stringResource(R.string.applicants_full_action),
+            onDismiss = viewModel::clearMatchFilled,
+        )
     }
 
     Scaffold(
@@ -89,7 +116,6 @@ fun ApplicantsScreen(
                     if (state.applicants.isEmpty()) {
                         item {
                             EmptyState(
-                                icon = "📋",
                                 title = stringResource(R.string.applicants_empty_title),
                                 message = stringResource(R.string.applicants_empty_message),
                                 modifier = Modifier.fillParentMaxHeight(),
@@ -175,26 +201,23 @@ private fun ApplicantCard(
             if (postulation.status == "pending") {
                 Spacer(Modifier.height(ElDraftTheme.spacing.lg))
                 Row(horizontalArrangement = Arrangement.spacedBy(ElDraftTheme.spacing.md)) {
-                    OutlinedButton(
+                    ElDraftButton(
+                        text = stringResource(R.string.applicants_reject),
                         onClick = onReject,
+                        variant = ElDraftButtonVariant.Secondary,
                         enabled = !isDeciding,
                         modifier = Modifier.weight(1f),
-                    ) { Text(stringResource(R.string.applicants_reject)) }
-                    Button(
+                    )
+                    // Suena "aprobado" cuando el backend confirma (ver ApplicantsScreen),
+                    // no al tocar: aquí solo el toque.
+                    ElDraftButton(
+                        text = stringResource(R.string.applicants_approve),
                         onClick = onApprove,
+                        variant = ElDraftButtonVariant.Success,
                         enabled = !isDeciding,
+                        loading = isDeciding,
                         modifier = Modifier.weight(1f),
-                    ) {
-                        if (isDeciding) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(ElDraftTheme.size.iconMd),
-                                strokeWidth = ElDraftTheme.size.stroke,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        } else {
-                            Text(stringResource(R.string.applicants_approve))
-                        }
-                    }
+                    )
                 }
             }
         }
@@ -217,6 +240,8 @@ private fun StatsRow(player: PostulantSummary) {
         player.sportsmanshipScore?.let { Stat(MetricIcons.Sportsmanship, stringResource(R.string.cromo_metric_sportsmanship), "%.1f".format(it)) }
         player.responsibilityScore?.let { Stat(MetricIcons.Responsibility, stringResource(R.string.cromo_metric_responsibility), "%.1f".format(it)) }
         player.attendancePct?.let { Stat(MetricIcons.Attendance, stringResource(R.string.cromo_tile_attendance), stringResource(R.string.applicants_attendance_value, it.toInt())) }
+        // Tarjetas activas: solo color y cuántas; no pinta nada si no tiene.
+        CardTallyRow(CardTally.of(player.cards), Modifier.align(Alignment.CenterVertically))
     }
 }
 

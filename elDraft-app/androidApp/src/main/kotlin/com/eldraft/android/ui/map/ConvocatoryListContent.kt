@@ -74,7 +74,6 @@ fun ConvocatoryListContent(
                     EmptyState(
                         title = stringResource(R.string.search_empty_title),
                         message = stringResource(R.string.search_empty_message),
-                        icon = "⚽",
                         modifier = Modifier.fillParentMaxHeight(),
                     )
                 }

@@ -65,6 +65,10 @@ data class ConvocatoryRecord(
     /** Respuestas del equipo (solo se rellenan para el organizador). */
     val teamResponded: Int? = null,
     val teamInvited: Int? = null,
+    /** Estado de asistencia para QUIEN CONSULTA ("pending" | "recorded" | "unrecorded"); lo llena `/convocatories/mine`. */
+    val attendanceRecord: String? = null,
+    /** True si QUIEN CONSULTA puede calificar en esta convocatoria; lo llena `/convocatories/mine`. */
+    val canRate: Boolean = false,
 )
 
 /**
@@ -283,6 +287,24 @@ open class ConvocatoryRepository {
                     notExists
             }
             .map { it.toRecord() }
+    }
+
+    /**
+     * Ejecuta [block] en UNA transacción con la fila de la convocatoria bloqueada
+     * (`SELECT … FOR UPDATE`, como `TrustPointsRepository.settleMatch`). Serializa
+     * por convocatoria el "Voy" del equipo contra otros "Voy" y contra la apertura.
+     *
+     * Los métodos de repositorio que [block] llame se unen a esta transacción (su
+     * `transaction {}` anidado reutiliza la de fuera), así que si [block] lanza se
+     * deshace todo. Exposed puede reintentar [block] ante un error SQL: no debe
+     * tener efectos fuera de la base (pushes, websockets); esos van después.
+     */
+    open fun <T> withRowLock(id: UUID, block: () -> T): T = transaction {
+        ConvocatoriesTable.select(ConvocatoriesTable.id)
+            .where { ConvocatoriesTable.id eq id }
+            .forUpdate()
+            .singleOrNull()
+        block()
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.eldraft.backend.service
 
 import com.eldraft.backend.notifications.FcmService
+import com.eldraft.backend.notifications.PushCopy
 import com.eldraft.backend.repository.ConvocatoryCreate
 import com.eldraft.backend.repository.ConvocatoryRecord
 import com.eldraft.backend.repository.ConvocatoryRepository
@@ -12,13 +13,13 @@ import com.eldraft.backend.repository.TeamPriorityInviteRepository
 import com.eldraft.backend.repository.TeamRepository
 import com.eldraft.backend.repository.UserRepository
 import com.eldraft.backend.websocket.PinBroadcaster
-import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
+import org.slf4j.LoggerFactory
 
 /**
  * Lo que el resto de services necesita de la convocatoria con prioridad. Es una
@@ -49,6 +50,14 @@ interface TeamPriorityHooks {
 
     /** Completa freeSlots (y, para el organizador, el conteo de respuestas). */
     fun decorate(c: ConvocatoryRecord, forOrganizer: Boolean): ConvocatoryRecord
+
+    /**
+     * Jugadores invitados por prioridad de equipo: sus pendientes ocupan cupo (ver
+     * [SlotMath]). El "Voy" ya entra aprobado, así que esa rama solo cubre las
+     * pendientes de antes de ese cambio y a un miembro cuya invitación venció y se
+     * postuló por la vía pública.
+     */
+    fun teamPlayers(convocatoryId: UUID): Set<UUID>
 }
 
 object NoTeamPriorityHooks : TeamPriorityHooks {
@@ -60,6 +69,7 @@ object NoTeamPriorityHooks : TeamPriorityHooks {
     override fun onTeamDeleted(teamId: UUID) = Unit
     override fun maybeOpen(convocatoryId: UUID) = false
     override fun decorate(c: ConvocatoryRecord, forOrganizer: Boolean) = c
+    override fun teamPlayers(convocatoryId: UUID): Set<UUID> = emptySet()
 }
 
 /** Una convocatoria de mis equipos que espera mi respuesta. */
@@ -92,8 +102,12 @@ class TeamPriorityService(
     private val broadcaster: PinBroadcaster,
     private val creator: PostulationCreator,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val rules: GameRules = GameRules.PRODUCTION,
 ) : TeamPriorityHooks {
     private val log = LoggerFactory.getLogger(TeamPriorityService::class.java)
+
+    /** Aprueba el "Voy" con las mismas reglas que una aprobación manual. */
+    private val decider = PostulationDecider(postulations, convocatories, users, fcm, teamPriority = this, rules = rules)
 
     private fun now(): LocalDateTime = LocalDateTime.now(clock)
 
@@ -106,14 +120,14 @@ class TeamPriorityService(
             throw TeamForbidden("Solo puedes avisar a un equipo tuyo")
         }
         val minutes = data.teamWindowMinutes
-        require(minutes != null && minutes in WINDOW_OPTIONS) {
-            "La ventana debe ser de 30 min, 1 h, 2 h o 6 h"
+        require(minutes != null && minutes in rules.teamWindowOptionsMinutes) {
+            rules.teamWindowOptionsMessage()
         }
         val scheduled = parseSchedule(data.scheduledAt)
             ?: throw IllegalArgumentException("Fecha de la convocatoria inválida")
         val endsAt = now().plusMinutes(minutes.toLong())
-        require(!endsAt.isAfter(scheduled.minusMinutes(MIN_LEAD_MINUTES))) {
-            "La ventana debe cerrar al menos 1 h antes del partido"
+        require(!endsAt.isAfter(scheduled.minus(rules.teamWindowMinLead))) {
+            rules.teamWindowLeadMessage()
         }
         require(activeInvitees(teamId, data.organizerId).isNotEmpty()) {
             "Ese equipo no tiene miembros activos a quienes avisar"
@@ -128,13 +142,17 @@ class TeamPriorityService(
 
         val team = teams.findById(teamId)
         val endsAt = c.teamWindowEndsAt?.let(::parseSchedule)
-        val body = "Tu equipo «${team?.name ?: ""}» juega ${c.format} el ${formatWhen(c.scheduledAt)}. " +
-            (endsAt?.let { "Tienes hasta las ${HOUR.format(it)} para apartar tu cupo" } ?: "Apártalo ya")
+        val copy = PushCopy.teamPriority(
+            teamName = team?.name ?: "",
+            format = c.format,
+            whenText = formatWhen(c.scheduledAt),
+            deadline = endsAt?.let { HOUR.format(it) },
+        )
         invitees.forEach { playerId ->
             fcm.sendToToken(
                 token = users.getFcmToken(playerId),
-                title = "Tu equipo juega",
-                body = body,
+                title = copy.title,
+                body = copy.body,
                 data = mapOf(
                     "type" to "team_priority",
                     "convocatoryId" to c.id.toString(),
@@ -145,22 +163,41 @@ class TeamPriorityService(
 
     // ── Responder ────────────────────────────────────────────────────────────
 
-    /** "Voy" ([accept] = true, con [position]) o "No puedo". */
+    /**
+     * "Voy" ([accept] = true, con [position]) o "No puedo".
+     *
+     * El "Voy" entra APROBADO, sin pasar por el organizador: se aplican las
+     * mismas reglas que a una aprobación manual (se cancelan las pendientes del
+     * jugador que chocan de horario; retirarse ya abierta con menos de 1 h cuenta
+     * como tardío). El jugador no recibe push (ya ve "¡Estás dentro!" en
+     * pantalla); el organizador recibe una sola: `match_filled` si con esto se
+     * llenó el partido, si no `team_member_joined`.
+     */
     fun respond(convocatoryId: UUID, playerId: UUID, accept: Boolean, position: String?) {
         // Si la ventana ya venció y el scheduler se atrasó, se abre aquí.
         maybeOpen(convocatoryId)
-        val c = convocatories.findById(convocatoryId)
-            ?: throw PostulationNotFound("Convocatoria no encontrada")
-        if (c.status != "team_only") {
-            throw PostulationConflict("La prioridad del equipo ya terminó")
-        }
-        val invite = invites.find(convocatoryId, playerId)
-            ?: throw PostulationForbidden("Esta convocatoria no es para ti")
-        if (invite.response != PriorityResponse.PENDING) {
-            throw PostulationConflict("Ya respondiste a esta convocatoria")
-        }
-
-        if (accept) {
+        // Todo lo que decide y escribe va bajo el bloqueo de la convocatoria, en
+        // una sola transacción: dos "Voy" por el último cupo, o un "Voy" y la
+        // apertura, no se pisan; y si algo falla no queda nada a medias (ni una
+        // postulación suelta ni una invitación ACCEPTED sin aprobar). Las pushes
+        // salen después del commit.
+        val joined = convocatories.withRowLock(convocatoryId) {
+            val c = convocatories.findById(convocatoryId)
+                ?: throw PostulationNotFound("Convocatoria no encontrada")
+            if (c.status != "team_only") {
+                throw PostulationConflict("La prioridad del equipo ya terminó")
+            }
+            val invite = invites.find(convocatoryId, playerId)
+                ?: throw PostulationForbidden("Esta convocatoria no es para ti")
+            if (invite.response != PriorityResponse.PENDING) {
+                throw PostulationConflict("Ya respondiste a esta convocatoria")
+            }
+            if (!accept) {
+                if (!invites.respond(convocatoryId, playerId, PriorityResponse.DECLINED, now())) {
+                    throw PostulationConflict("Ya respondiste a esta convocatoria")
+                }
+                return@withRowLock null
+            }
             if (position.isNullOrBlank()) {
                 throw PostulationConflict("Elige una de las posiciones que pide la convocatoria")
             }
@@ -169,16 +206,56 @@ class TeamPriorityService(
             if (offered && (free[position] ?: 0) <= 0) {
                 throw PostulationConflict("Ya no quedan cupos para esa posición")
             }
-            val created = creator.create(convocatoryId, playerId, position, allowTeamOnly = true)
+            val created = creator.create(
+                convocatoryId, playerId, position, allowTeamOnly = true, notifyOrganizer = false,
+            )
             if (!invites.respond(convocatoryId, playerId, PriorityResponse.ACCEPTED, now(), created.id)) {
                 throw PostulationConflict("Ya respondiste a esta convocatoria")
             }
-        } else {
-            if (!invites.respond(convocatoryId, playerId, PriorityResponse.DECLINED, now())) {
-                throw PostulationConflict("Ya respondiste a esta convocatoria")
-            }
+            Joined(c, position, decider.approveDeferred(created, c, notifyPlayer = false))
+        }
+        if (joined != null) {
+            joined.approval.runAfterCommit()
+            notifyOrganizerJoined(joined.convocatory, playerId, joined.position, joined.approval.result)
         }
         maybeOpen(convocatoryId)
+    }
+
+    private class Joined(val convocatory: ConvocatoryRecord, val position: String, val approval: DeferredApproval)
+
+    /**
+     * Best-effort de punta a punta: el "Voy" ya quedó guardado, así que ni leer
+     * el nombre o el token ni enviar puede hacer fallar la respuesta (ni saltarse
+     * el `maybeOpen` que viene después).
+     */
+    private fun notifyOrganizerJoined(c: ConvocatoryRecord, playerId: UUID, position: String, approval: ApprovalResult) {
+        bestEffort("avisar al organizador del Voy en ${c.id}") {
+            val playerName = users.findById(playerId)?.name ?: "Un jugador"
+            val (type, copy) = if (approval.filledMatch) {
+                "match_filled" to PushCopy.matchFilled(playerName, position, c.format)
+            } else {
+                "team_member_joined" to PushCopy.teamMemberJoined(playerName, position, c.format)
+            }
+            fcm.sendToToken(
+                token = users.getFcmToken(c.organizerId),
+                title = copy.title,
+                body = copy.body,
+                data = mapOf(
+                    "type" to type,
+                    "convocatoryId" to c.id.toString(),
+                    "postulationId" to approval.record.id.toString(),
+                ),
+            )
+        }
+    }
+
+    /** Corre [block] y, si falla, lo registra y sigue: para pushes tras un commit. */
+    private fun bestEffort(what: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Exception) {
+            log.warn("No se pudo $what: ${e.message}")
+        }
     }
 
     /** Convocatorias de mis equipos que esperan mi respuesta, con la ventana aún abierta. */
@@ -227,21 +304,36 @@ class TeamPriorityService(
     }
 
     private fun open(c: ConvocatoryRecord, notifyOrganizer: Boolean): Boolean {
-        val now = now()
-        if (!convocatories.markOpened(c.id, now)) return false
-        invites.expirePending(c.id, now)
+        // Mismo bloqueo que el "Voy": abrir y expirar las pendientes no puede
+        // colarse a mitad de una respuesta.
+        val opened = convocatories.withRowLock(c.id) {
+            val now = now()
+            if (!convocatories.markOpened(c.id, now)) return@withRowLock false
+            invites.expirePending(c.id, now)
+            true
+        }
+        if (!opened) return false
         val published = maybePublish(c.id)
-        if (notifyOrganizer) {
-            val free = freeSlots(c)
-            fcm.sendToToken(
-                token = users.getFcmToken(c.organizerId),
-                title = "Se abrió tu convocatoria",
-                body = if (published) "Se abrió al público: faltan $free" else "Tu equipo llenó los cupos",
-                data = mapOf(
-                    "type" to "team_window_opened",
-                    "convocatoryId" to c.id.toString(),
-                ),
-            )
+        // La apertura ya quedó guardada: el aviso es best-effort, para que un
+        // fallo leyendo el token no tumbe a quien la disparó (un "Voy", una lectura).
+        if (notifyOrganizer) bestEffort("avisar de la apertura de ${c.id}") {
+            // Si el equipo ya llenó el partido con aprobados, el organizador recibió
+            // `match_filled` en ese "Voy": no se celebra dos veces. (Pendientes del
+            // equipo anteriores al auto-aprobado no cuentan aquí: esos sí avisan.)
+            val alreadyCelebrated = !published &&
+                SlotMath.freeApprovedOnly(c.positionSlots, postulations.findByConvocatory(c.id)) == 0
+            if (!alreadyCelebrated) {
+                val copy = PushCopy.teamWindowOpened(published, freeSlots(c))
+                fcm.sendToToken(
+                    token = users.getFcmToken(c.organizerId),
+                    title = copy.title,
+                    body = copy.body,
+                    data = mapOf(
+                        "type" to "team_window_opened",
+                        "convocatoryId" to c.id.toString(),
+                    ),
+                )
+            }
         }
         return true
     }
@@ -256,8 +348,7 @@ class TeamPriorityService(
 
         notifier.notify(
             c = c,
-            title = "Nueva convocatoria cerca de ti",
-            body = "Partido ${c.format} cerca de tu zona. Faltan $free. ¡Postúlate!",
+            text = PushCopy.newConvocatory(c.format, free),
             type = "new_convocatory",
         )
         broadcaster.newPin(c, slots = free, excludeUserId = c.organizerId.toString())
@@ -299,44 +390,45 @@ class TeamPriorityService(
     }
 
     override fun onCancel(convocatoryId: UUID) {
-        invites.expirePending(convocatoryId, now())
+        convocatories.withRowLock(convocatoryId) { invites.expirePending(convocatoryId, now()) }
     }
 
     override fun onMemberRemoved(teamId: UUID, playerId: UUID) {
         convocatories.findTeamOnlyByTeam(teamId).forEach { c ->
-            val invite = invites.find(c.id, playerId) ?: return@forEach
-            if (invite.response == PriorityResponse.PENDING) {
-                invites.respond(c.id, playerId, PriorityResponse.EXPIRED, now())
-                maybeOpen(c.id)
+            val expired = convocatories.withRowLock(c.id) {
+                val invite = invites.find(c.id, playerId)
+                invite?.response == PriorityResponse.PENDING &&
+                    invites.respond(c.id, playerId, PriorityResponse.EXPIRED, now())
             }
+            if (expired) maybeOpen(c.id)
         }
     }
 
     override fun onTeamDeleted(teamId: UUID) {
         convocatories.findTeamOnlyByTeam(teamId).forEach { c ->
-            val now = now()
-            if (convocatories.markOpened(c.id, now)) {
-                invites.expirePending(c.id, now)
-                maybePublish(c.id)
+            val opened = convocatories.withRowLock(c.id) {
+                val now = now()
+                convocatories.markOpened(c.id, now).also { if (it) invites.expirePending(c.id, now) }
             }
+            if (opened) maybePublish(c.id)
         }
     }
 
     // ── Cupos libres ─────────────────────────────────────────────────────────
 
+    override fun teamPlayers(convocatoryId: UUID): Set<UUID> =
+        invites.findByConvocatory(convocatoryId).map { it.playerId }.toSet()
+
     /**
      * libres(pos) = cupos − aprobados − pendientes de miembros del equipo. Los
      * pendientes del público (tras abrir) no cuentan: el organizador aún no los
-     * aceptó. Rechazar a uno del equipo libera su cupo.
+     * aceptó. El "Voy" entra aprobado, así que los pendientes del equipo son solo
+     * filas anteriores a ese cambio (o un miembro cuya invitación venció y se
+     * postuló por la vía pública). Rechazar a uno del equipo libera su cupo. La
+     * fórmula vive en [SlotMath].
      */
-    fun freeByPosition(c: ConvocatoryRecord): Map<String, Int> {
-        val teamPlayers = invites.findByConvocatory(c.id).map { it.playerId }.toSet()
-        val taken = postulations.findByConvocatory(c.id)
-            .filter { it.status == "approved" || (it.status == "pending" && it.playerId in teamPlayers) }
-            .groupingBy { it.position }
-            .eachCount()
-        return c.positionSlots.associate { it.position to maxOf(0, it.slots - (taken[it.position] ?: 0)) }
-    }
+    fun freeByPosition(c: ConvocatoryRecord): Map<String, Int> =
+        SlotMath.freeByPosition(c.positionSlots, postulations.findByConvocatory(c.id), teamPlayers(c.id))
 
     fun freeSlots(c: ConvocatoryRecord): Int = freeByPosition(c).values.sum()
 
@@ -362,10 +454,8 @@ class TeamPriorityService(
         parseSchedule(scheduledAt)?.let { WHEN.format(it) } ?: scheduledAt
 
     companion object {
-        val WINDOW_OPTIONS = listOf(30, 60, 120, 360)
-
-        /** La ventana debe cerrar al menos esto antes del partido. */
-        const val MIN_LEAD_MINUTES = 60L
+        // Las opciones de ventana y su anticipación mínima viven en GameRules
+        // (teamWindowOptionsMinutes, teamWindowMinLead).
 
         private val ES = Locale.forLanguageTag("es-CO")
         private val WHEN = DateTimeFormatter.ofPattern("EEE d 'a las' h:mm a", ES)

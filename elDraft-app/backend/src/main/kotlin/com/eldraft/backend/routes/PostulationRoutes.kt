@@ -3,6 +3,8 @@ package com.eldraft.backend.routes
 import com.eldraft.backend.plugins.currentUserId
 import com.eldraft.backend.repository.MyPostulationRecord
 import com.eldraft.backend.repository.PostulationRecord
+import com.eldraft.backend.service.ApprovalResult
+import com.eldraft.backend.service.CardService
 import com.eldraft.backend.service.PostulationService
 import com.eldraft.backend.service.PostulationWithdrawForbidden
 import io.ktor.http.*
@@ -13,12 +15,17 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.serialization.Serializable
 import org.koin.ktor.ext.get
+import org.slf4j.LoggerFactory
 import java.util.UUID
 
 /** Cuerpo de la postulación: posición a la que aspira el jugador. */
 @Serializable
 data class ApplyRequest(val position: String)
 
+/**
+ * `cards` (capa 3c): colores (yellow | red) de las tarjetas activas del
+ * postulante, la más antigua primero; vacía si no tiene o si falló la consulta.
+ */
 @Serializable
 data class PostulantSummaryDto(
     val userId: String,
@@ -31,6 +38,7 @@ data class PostulantSummaryDto(
     val responsibilityScore: Double? = null,
     val attendancePct: Double? = null,
     val totalMatches: Int? = null,
+    val cards: List<String> = emptyList(),
 )
 
 @Serializable
@@ -44,6 +52,24 @@ data class PostulationDto(
     val player: PostulantSummaryDto? = null,
 )
 
+/**
+ * Respuesta de aprobar: los mismos campos de [PostulationDto] (plano, para que un
+ * cliente viejo que decodifica PostulationDto con ignoreUnknownKeys siga
+ * funcionando) más los cupos que quedan y si esta aprobación llenó el partido.
+ */
+@Serializable
+data class ApprovalDto(
+    val id: String,
+    val convocatoryId: String,
+    val playerId: String,
+    val position: String? = null,
+    val status: String,
+    val createdAt: String,
+    val player: PostulantSummaryDto? = null,
+    val slotsLeft: Int,
+    val filledMatch: Boolean,
+)
+
 /** Mi postulación con la convocatoria embebida (vista "mis partidos" del jugador). */
 @Serializable
 data class MyPostulationDto(
@@ -52,10 +78,25 @@ data class MyPostulationDto(
     val convocatory: ConvocatoryDto,
     /** True si el jugador ya registró su asistencia (escaneó el QR). */
     val attended: Boolean = false,
+    /** "pending" | "recorded" | "unrecorded" según el estado de asistencia del partido. */
+    val attendanceRecord: String? = null,
+    /** True si el jugador puede calificar en el partido. */
+    val canRate: Boolean = false,
 )
+
+private val log = LoggerFactory.getLogger("PostulationRoutes")
 
 fun Route.postulationRoutes() {
     val service = application.get<PostulationService>()
+    val cardService = application.get<CardService>()
+
+    // Las tarjetas son un añadido de la lista: una consulta para todos, y si falla, ninguna.
+    fun cardsOf(playerIds: Collection<UUID>): Map<UUID, List<String>> = try {
+        cardService.activeColors(playerIds).mapValues { (_, colors) -> colors.map { it.key } }
+    } catch (e: Exception) {
+        log.warn("Postulantes sin tarjetas: ${e.message}")
+        emptyMap()
+    }
 
     authenticate("firebase-auth") {
 
@@ -74,7 +115,9 @@ fun Route.postulationRoutes() {
             get("/applicants") {
                 val convocatoryId = parseUuid(call.parameters["convocatoryId"], "convocatoryId")
                 val requesterId = call.currentUserId()
-                val applicants = service.getApplicants(convocatoryId, requesterId).map { it.toDto() }
+                val records = service.getApplicants(convocatoryId, requesterId)
+                val cards = cardsOf(records.map { it.playerId })
+                val applicants = records.map { it.toDto(cards[it.playerId].orEmpty()) }
                 call.respond(HttpStatusCode.OK, applicants)
             }
         }
@@ -119,7 +162,7 @@ private fun parseUuid(raw: String?, field: String): UUID {
     }
 }
 
-private fun PostulationRecord.toDto() = PostulationDto(
+private fun PostulationRecord.toDto(cards: List<String> = emptyList()) = PostulationDto(
     id = id.toString(),
     convocatoryId = convocatoryId.toString(),
     playerId = playerId.toString(),
@@ -138,14 +181,32 @@ private fun PostulationRecord.toDto() = PostulationDto(
             responsibilityScore = it.responsibilityScore,
             attendancePct = it.attendancePct,
             totalMatches = it.totalMatches,
+            cards = cards,
         )
     },
 )
+
+private fun ApprovalResult.toDto(): ApprovalDto {
+    val p = record.toDto()
+    return ApprovalDto(
+        id = p.id,
+        convocatoryId = p.convocatoryId,
+        playerId = p.playerId,
+        position = p.position,
+        status = p.status,
+        createdAt = p.createdAt,
+        player = p.player,
+        slotsLeft = slotsLeft,
+        filledMatch = filledMatch,
+    )
+}
 
 private fun MyPostulationRecord.toMyDto() = MyPostulationDto(
     id = id.toString(),
     status = status,
     attended = attended,
+    attendanceRecord = attendanceRecord,
+    canRate = canRate,
     convocatory = ConvocatoryDto(
         id = convocatory.id.toString(),
         organizerId = convocatory.organizerId.toString(),

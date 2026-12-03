@@ -30,6 +30,19 @@ tasks.named<JavaExec>("run") {
     // Application.kt abortaría por usar los secretos por defecto de
     // application.conf. Producción nunca pasa por este task.
     environment("KTOR_DEVELOPMENT", "true")
+    // Perfil de pruebas de la gamificación (ventanas cortas y /api/v1/dev/*):
+    //   ./gradlew -PbackendOnly -PtestProfile :backend:run
+    // Es una propiedad de Gradle y no una variable de entorno para que la caché
+    // de configuración la vea. El backend se niega a arrancar con el perfil si la
+    // base de datos no es local (ver plugins/TestingProfile.kt).
+    // `-PtestProfile` (sin valor) o `-PtestProfile=true` lo encienden;
+    // `-PtestProfile=false` lo deja apagado.
+    val testProfile = providers.gradleProperty("testProfile")
+        .map { it.isBlank() || it.trim().toBoolean() }
+        .getOrElse(false)
+    if (testProfile) {
+        environment("ELDRAFT_TEST_PROFILE", "true")
+    }
 }
 
 dependencies {

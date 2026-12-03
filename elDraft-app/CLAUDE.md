@@ -66,7 +66,7 @@ Import: `com.eldraft.android.R` (el namespace es `com.eldraft.android`).
 - **Valores de dominio** que viajan al backend, aunque se muestren: `FORMATS`
   (`"Fútbol 5"`…), `POSITIONS`, `BUILDS`, `FEET`, `ambiente` (`"Recocha"`/
   `"Competitivo"`), `CANCELLATION_REASONS`. Son datos, no etiquetas de presentación.
-- **Símbolos/glyphs** sin idioma: `"+"`, `"–"`, `"✕"`, emojis de `EmptyState`.
+- **Símbolos/glyphs** sin idioma: `"+"`, `"–"`, `"✕"`. (Los estados vacíos ya no llevan emoji: muestran la mascota con `MascotView`, cuya descripción para TalkBack sí sale de `strings.xml` como `mascot_cd_<gesto>`.)
 - **Errores de ViewModels / clients** (`e.userMessage("…")` en `ui/*ViewModel.kt`,
   `EmailAuthClient`, `GoogleAuthClient`): son estado y `userMessage` vive en
   `shared` (KMP, sin acceso a recursos Android). Se dejan en español por ahora; si

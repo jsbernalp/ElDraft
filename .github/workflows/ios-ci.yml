@@ -54,9 +54,17 @@
 
 name: iOS CI
 
+# EN PAUSA EN LOS PRs (dic 2026)
+# ------------------------------
+# La gamificación sale primero solo en Android; el port a iOS (/paridad) se
+# hizo para después. Mientras iOS quede atrás, el check de los PRs no protege
+# nada que se vaya a publicar y solo ocupa el runner de macOS. Se puede correr
+# a mano (Actions → iOS CI → Run workflow). Para reactivarlo al retomar iOS,
+# vuelve a poner:
+#
+#   pull_request:
+#     branches: [main]
 on:
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:

@@ -7,16 +7,26 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.eldraft.android.ui.rules.AppRulesViewModel
+import com.eldraft.android.ui.rules.LocalGameRules
 import com.eldraft.android.ui.screens.*
+import org.koin.androidx.compose.koinViewModel
 
 sealed class Screen(val route: String) {
     object Splash : Screen("splash")
@@ -40,6 +50,10 @@ sealed class Screen(val route: String) {
     object QRScanner : Screen("qr_scanner/{convocatoryId}?organizer={organizer}") {
         fun route(id: String, isOrganizer: Boolean) = "qr_scanner/$id?organizer=$isOrganizer"
     }
+    /** Resumen del partido de quien escaneó el QR. */
+    object MatchSummary : Screen("match_summary/{convocatoryId}") {
+        fun route(id: String) = "match_summary/$id"
+    }
     object PostMatchRating : Screen("post_match_rating/{convocatoryId}") {
         fun route(id: String) = "post_match_rating/$id"
     }
@@ -50,6 +64,12 @@ sealed class Screen(val route: String) {
     object TeamDetail : Screen("team/{teamId}") {
         fun route(id: String) = "team/$id"
     }
+    /** "Tu temporada": racha, comodines y puntos de confianza (desde el chip del Perfil). */
+    object Season : Screen("season")
+    /** Insignias: rejilla de las 9 con su detalle (desde Tu temporada, el Cromo y el push). */
+    object Badges : Screen("badges")
+    /** Liga del barrio: la tabla semanal (desde Tu temporada y los push `league_promoted` y `league_demoted`). */
+    object League : Screen("league")
 }
 
 /**
@@ -93,21 +113,55 @@ private fun resolveDeepLink(uri: Uri?): DeepLinkTarget? {
         "teams" -> DeepLinkTarget(
             Screen.Teams.route(uri.pathSegments.firstOrNull()?.let { TeamsTab.fromKey(it) }),
         )
+        // eldraft://season (push streak_at_risk) → "Tu temporada".
+        "season" -> DeepLinkTarget(Screen.Season.route)
+        // eldraft://badges (push badge_earned) → Insignias.
+        "badges" -> DeepLinkTarget(Screen.Badges.route)
+        // eldraft://league (push de la liga) → Liga del barrio.
+        "league" -> DeepLinkTarget(Screen.League.route)
         else -> null
     }
 }
 
 @Composable
-fun ElDraftApp(deepLinkUri: Uri? = null) {
-    val navController = rememberNavController()
-    var initialTab: String? = null
+fun ElDraftApp(
+    deepLink: DeepLinkEvent<Uri>? = null,
+    onDeepLinkConsumed: (DeepLinkEvent<Uri>) -> Unit = {},
+) {
+    // Reglas de juego del backend (producción o perfil de pruebas): se piden cada vez
+    // que la app vuelve al frente y se reparten a todas las pantallas por LocalGameRules.
+    val rulesViewModel: AppRulesViewModel = koinViewModel()
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { rulesViewModel.onStart() }
+    val rules by rulesViewModel.rules.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalGameRules provides rules) {
+        ElDraftNavigation(deepLink, onDeepLinkConsumed)
+    }
+}
 
-    LaunchedEffect(deepLinkUri) {
-        val target = resolveDeepLink(deepLinkUri) ?: return@LaunchedEffect
-        initialTab = target.initialTab
-        navController.navigate(target.route) {
-            launchSingleTop = true
+@Composable
+private fun ElDraftNavigation(
+    deepLink: DeepLinkEvent<Uri>?,
+    onDeepLinkConsumed: (DeepLinkEvent<Uri>) -> Unit,
+) {
+    val navController = rememberNavController()
+    // Tab a abrir dentro del MainScaffold. El id del evento acompaña al tab para que
+    // el mismo tab pedido dos veces (con el usuario en otra pestaña) vuelva a navegar.
+    var initialTab by remember { mutableStateOf<String?>(null) }
+    var initialTabEventId by remember { mutableStateOf(0L) }
+
+    // La clave es el evento (uri + id), no el Uri: el mismo enlace dos veces seguidas
+    // es un evento nuevo. Se consume al atenderlo para no renavegar al recomponer.
+    LaunchedEffect(deepLink) {
+        val event = deepLink ?: return@LaunchedEffect
+        val target = resolveDeepLink(event.payload)
+        if (target != null) {
+            initialTab = target.initialTab
+            initialTabEventId = event.id
+            navController.navigate(target.route) {
+                launchSingleTop = true
+            }
         }
+        onDeepLinkConsumed(event)
     }
 
     // Edge-to-edge centralizado: aplica safeDrawing a TODAS las pantallas
@@ -171,6 +225,7 @@ fun ElDraftApp(deepLinkUri: Uri? = null) {
         composable(Screen.Home.route) {
             MainScaffold(
                 initialTab = initialTab,
+                initialTabEventId = initialTabEventId,
                 onCreateDraft = { navController.navigate(Screen.CreateDraft.route) },
                 onOpenApplicants = { id -> navController.navigate(Screen.Applicants.route(id)) },
                 onOpenPlayerCromo = { id -> navController.navigate(Screen.PlayerCromo.route(id)) },
@@ -180,8 +235,11 @@ fun ElDraftApp(deepLinkUri: Uri? = null) {
                 },
                 onOpenRating = { id -> navController.navigate(Screen.PostMatchRating.route(id)) },
                 onOpenAttendance = { id -> navController.navigate(Screen.Attendance.route(id)) },
+                onOpenMatchSummary = { id -> navController.navigate(Screen.MatchSummary.route(id)) },
                 onEditProfile = { navController.navigate(Screen.ProfileEdit.route) },
                 onOpenTeam = { id -> navController.navigate(Screen.TeamDetail.route(id)) },
+                onOpenSeason = { navController.navigate(Screen.Season.route) { launchSingleTop = true } },
+                onOpenBadges = { navController.navigate(Screen.Badges.route) { launchSingleTop = true } },
                 onLoggedOut = {
                     navController.navigate(Screen.Login.route) {
                         popUpTo(Screen.Home.route) { inclusive = true }
@@ -264,9 +322,34 @@ fun ElDraftApp(deepLinkUri: Uri? = null) {
             QRScannerScreen(
                 convocatoryId = it.arguments?.getString("convocatoryId") ?: "",
                 isOrganizer = it.arguments?.getBoolean("organizer") ?: false,
-                onScanComplete = { navController.popBackStack() },
+                // El escáner sale de la pila: atrás desde el resumen vuelve a Mis partidos.
+                onScanComplete = { id ->
+                    navController.navigate(Screen.MatchSummary.route(id)) {
+                        popUpTo(Screen.QRScanner.route) { inclusive = true }
+                    }
+                },
                 onBack = { navController.popBackStack() },
             )
+        }
+        composable(Screen.MatchSummary.route) {
+            MatchSummaryScreen(
+                convocatoryId = it.arguments?.getString("convocatoryId") ?: "",
+                onClose = { navController.popBackStack() },
+                onOpenBadges = { navController.navigate(Screen.Badges.route) { launchSingleTop = true } },
+            )
+        }
+        composable(Screen.Season.route) {
+            SeasonScreen(
+                onBack = { navController.popBackStack() },
+                onOpenBadges = { navController.navigate(Screen.Badges.route) { launchSingleTop = true } },
+                onOpenLeague = { navController.navigate(Screen.League.route) { launchSingleTop = true } },
+            )
+        }
+        composable(Screen.Badges.route) {
+            BadgesScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Screen.League.route) {
+            LeagueScreen(onBack = { navController.popBackStack() })
         }
         composable(Screen.PostMatchRating.route) {
             PostMatchRatingScreen(

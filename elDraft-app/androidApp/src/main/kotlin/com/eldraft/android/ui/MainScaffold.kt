@@ -30,6 +30,7 @@ import androidx.navigation.compose.rememberNavController
 import com.eldraft.android.R
 import com.eldraft.android.ui.components.FloatingTabBar
 import com.eldraft.android.ui.components.FloatingTabBarItem
+import com.eldraft.android.ui.components.TestingProfileBanner
 import com.eldraft.android.ui.screens.BuscarCupoScreen
 import com.eldraft.android.ui.screens.JuegoScreen
 import com.eldraft.android.ui.screens.OrganizoScreen
@@ -64,6 +65,7 @@ private val TABS = listOf(Tab.Organizo, Tab.Juego, Tab.Equipos, Tab.BuscarCupo, 
 @Composable
 fun MainScaffold(
     initialTab: String? = null,
+    initialTabEventId: Long = 0L,
     onCreateDraft: () -> Unit,
     onOpenApplicants: (String) -> Unit,
     onOpenPlayerCromo: (String) -> Unit,
@@ -71,15 +73,18 @@ fun MainScaffold(
     onOpenQrScanner: (String, Boolean) -> Unit,
     onOpenRating: (String) -> Unit,
     onOpenAttendance: (String) -> Unit,
+    onOpenMatchSummary: (String) -> Unit,
     onEditProfile: () -> Unit,
     onOpenTeam: (String) -> Unit,
+    onOpenSeason: () -> Unit,
+    onOpenBadges: () -> Unit,
     onLoggedOut: () -> Unit,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    LaunchedEffect(initialTab) {
+    LaunchedEffect(initialTab, initialTabEventId) {
         if (initialTab != null) {
             navController.navigate(initialTab) {
                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }
@@ -92,6 +97,10 @@ fun MainScaffold(
     val items = TABS.map { FloatingTabBarItem(it.route, stringResource(it.label), it.icon) }
 
     Scaffold(
+        // Franja "Perfil de pruebas" (solo con el backend en pruebas; si no, no ocupa
+        // nada). Lleva su propio inset de arriba, así que con ella el contenido empieza
+        // debajo de la franja y sin ella, debajo de la barra de estado.
+        topBar = { TestingProfileBanner() },
         // Solo el inset de arriba: el de abajo lo aplica la barra flotante por su
         // cuenta, y dejárselo también al Scaffold lo contaría dos veces.
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Top),
@@ -116,6 +125,7 @@ fun MainScaffold(
                         onOpenQrScanner = { id -> onOpenQrScanner(id, true) },
                         onOpenRating = onOpenRating,
                         onOpenAttendance = onOpenAttendance,
+                        onOpenMatchSummary = onOpenMatchSummary,
                     )
                   }
                 }
@@ -126,6 +136,7 @@ fun MainScaffold(
                         // Un aprobado puede generar el QR para que el organizador lo escane.
                         onOpenQrGenerator = onOpenQrGenerator,
                         onOpenRating = onOpenRating,
+                        onOpenMatchSummary = onOpenMatchSummary,
                     )
                   }
                 }
@@ -143,6 +154,8 @@ fun MainScaffold(
                         ProfileTabScreen(
                             onEditProfile = onEditProfile,
                             onLoggedOut = onLoggedOut,
+                            onOpenSeason = onOpenSeason,
+                            onOpenBadges = onOpenBadges,
                         )
                     }
                 }

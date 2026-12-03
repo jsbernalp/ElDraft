@@ -20,6 +20,8 @@ data class ElDraftSizes(
     val iconMd: Dp = 18.dp,
     /** Ícono grande (botones destacados, headers). */
     val iconLg: Dp = 20.dp,
+    /** Ícono grande de estado (permiso de ubicación, visor de QR). */
+    val iconXl: Dp = 56.dp,
     /** Avatar circular estándar (cards de personas). */
     val avatar: Dp = 44.dp,
     /** Avatar mediano (edición de perfil). */
@@ -42,6 +44,28 @@ data class ElDraftSizes(
      * cuando lo visible es más chico, p. ej. las fichas del fondo de la cancha.
      */
     val minTouchTarget: Dp = 48.dp,
+    /** Diámetro del botón redondo (`ElDraftButtonVariant.Round`). */
+    val buttonRound: Dp = 54.dp,
+    /** Borde del botón secundario: más grueso que el hairline para que se lea como botón. */
+    val borderStrong: Dp = 2.dp,
+    /** Mascota chica (dentro de una hoja o una fila). */
+    val mascotSm: Dp = 56.dp,
+    /** Mascota mediana (estados vacíos, revisión de la convocatoria). */
+    val mascotMd: Dp = 112.dp,
+    /** Mascota grande (protagonista de la pantalla). */
+    val mascotLg: Dp = 160.dp,
+    /** Medallón de insignia chico (franja del Cromo, bloque del resumen). */
+    val badgeSm: Dp = 36.dp,
+    /** Medallón de insignia en la rejilla de Insignias. */
+    val badge: Dp = 64.dp,
+    /** Medallón de insignia grande (hoja de detalle). */
+    val badgeLg: Dp = 96.dp,
+    /** Alto del pictograma de tarjeta en el conteo (Cromo, postulantes). El ancho sale de su proporción. */
+    val cardPictogramSm: Dp = 16.dp,
+    /** Alto del pictograma de tarjeta en la fila de la Disciplina. */
+    val cardPictogram: Dp = 28.dp,
+    /** Grosor de las barras de progreso (cromo, retos, insignias, tarjetas). */
+    val progressBar: Dp = 7.dp,
 )
 
 val LocalElDraftSizes = staticCompositionLocalOf { ElDraftSizes() }

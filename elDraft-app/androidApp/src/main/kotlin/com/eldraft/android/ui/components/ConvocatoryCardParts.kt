@@ -11,18 +11,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import com.eldraft.android.R
+import com.eldraft.android.ui.rules.LocalGameRules
 import com.eldraft.android.ui.theme.ElDraftTheme
 import com.eldraft.data.models.Convocatory
 import com.eldraft.domain.convocatory.displaySlots
-import com.eldraft.domain.match.MATCH_END_MINUTES
+import com.eldraft.domain.match.ScanWindow
 import com.eldraft.domain.match.minutesSinceStart
+import com.eldraft.domain.match.scanWindow
+import kotlinx.coroutines.delay
+import kotlinx.datetime.toJavaLocalDateTime
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -38,6 +45,66 @@ fun formatSchedule(scheduledAt: String): String? = runCatching {
     val dt = LocalDateTime.parse(scheduledAt)
     "${dt.format(CARD_DATE_FMT)} · ${dt.format(CARD_TIME_FMT)}"
 }.getOrNull()
+
+/** Hora con el formato de las cards ("6:00 p. m."). */
+fun formatCardTime(time: kotlinx.datetime.LocalDateTime): String =
+    time.toJavaLocalDateTime().format(CARD_TIME_FMT)
+
+/** Fecha y hora con el formato de las cards ("vie 13 jun · 6:00 p. m."). */
+fun formatCardDateTime(time: kotlinx.datetime.LocalDateTime): String {
+    val dt = time.toJavaLocalDateTime()
+    return "${dt.format(CARD_DATE_FMT)} · ${dt.format(CARD_TIME_FMT)}"
+}
+
+/** Cada cuánto se reevalúa la ventana del QR mientras la card está en pantalla. */
+private const val SCAN_WINDOW_TICK_MS = 15_000L
+
+/**
+ * Estado de la ventana del QR ([scanWindow] de shared), reevaluado cada 15 s para
+ * que "Mostrar QR" / "Ya llegué" se habiliten solos al abrirse sin recargar la lista.
+ * Usa las reglas vigentes ([LocalGameRules]) y se recalcula al cambiar.
+ */
+@Composable
+fun rememberScanWindow(scheduledAt: String, convocatoryStatus: String?): ScanWindow {
+    val rules = LocalGameRules.current
+    val window by produceState(
+        scanWindow(scheduledAt, rules, convocatoryStatus),
+        scheduledAt,
+        convocatoryStatus,
+        rules,
+    ) {
+        while (true) {
+            value = scanWindow(scheduledAt, rules, convocatoryStatus)
+            delay(SCAN_WINDOW_TICK_MS)
+        }
+    }
+    return window
+}
+
+/**
+ * Por qué el QR está deshabilitado: desde qué hora abre, que ya cerró o que el
+ * partido se canceló. Null si está abierto (o la fecha no se pudo leer).
+ */
+@Composable
+fun scanWindowHintText(window: ScanWindow): String? = when (window) {
+    is ScanWindow.NotYetOpen -> stringResource(R.string.qr_window_opens_at, formatCardTime(window.opensAt))
+    ScanWindow.Cancelled -> stringResource(R.string.qr_window_cancelled)
+    // Cerrado: las tarjetas ocultan las acciones del QR, no hace falta explicar nada.
+    ScanWindow.Open, ScanWindow.Closed, ScanWindow.Unknown -> null
+}
+
+/** Pista visible bajo los accesos rápidos cuando el QR está deshabilitado. */
+@Composable
+fun ScanWindowHint(text: String?, modifier: Modifier = Modifier) {
+    if (text == null) return
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textMuted),
+        textAlign = TextAlign.Center,
+        modifier = modifier.fillMaxWidth().padding(top = ElDraftTheme.spacing.xs),
+    )
+}
 
 /** Formatea el costo: "Gratis" si es 0, si no "$X". */
 fun formatFee(fee: Double): String =
@@ -82,8 +149,9 @@ fun ScheduleBanner(scheduledAt: String, modifier: Modifier = Modifier) {
 @Composable
 fun MatchStateBadge(scheduledAt: String) {
     val mins = minutesSinceStart(scheduledAt) ?: return // Fecha ilegible: sin chip.
+    val matchEnd = LocalGameRules.current.matchEndMinutes
     val (label, container, content) = when {
-        mins >= MATCH_END_MINUTES -> Triple(
+        mins >= matchEnd -> Triple(
             stringResource(R.string.match_state_finished),
             MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.hairline),
             MaterialTheme.colorScheme.onSurface.copy(alpha = ElDraftTheme.alpha.textTertiary),

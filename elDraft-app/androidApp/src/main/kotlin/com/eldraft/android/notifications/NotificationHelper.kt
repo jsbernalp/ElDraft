@@ -19,7 +19,8 @@ import com.eldraft.android.R
  *
  * Hay un canal por categoría para que el usuario pueda silenciar unas y no
  * otras (Ajustes de Android → Notificaciones). Cada notificación elige su canal,
- * emoji y grupo según el `type` que envía el backend en el payload de datos.
+ * emoji y grupo según el `type` que envía el backend en el payload de datos, y
+ * lleva de ícono grande la mascota con el gesto de ese `type` ([MascotLargeIcon]).
  */
 object NotificationHelper {
 
@@ -55,6 +56,12 @@ object NotificationHelper {
             channelDesc = "Invitaciones para unirte a un equipo",
             groupKey = "com.eldraft.group.TEAMS",
         ),
+        GAMIFICATION(
+            channelId = "eldraft_gamification_v1",
+            channelName = "Racha y temporada",
+            channelDesc = "Avisos de tu racha semanal, tus puntos de confianza y tus insignias",
+            groupKey = "com.eldraft.group.GAMIFICATION",
+        ),
         GENERAL(
             channelId = "eldraft_general_v2",
             channelName = "General",
@@ -73,9 +80,22 @@ object NotificationHelper {
         "convocatory_cancelled" -> Category.CONVOCATORIES to "❌ "
         "new_postulation", "postulation_withdrawn" -> Category.POSTULATIONS to "🙋 "
         "postulation_approved" -> Category.POSTULATIONS to "✅ "
+        // Un "Voy" del equipo entra aprobado y sustituye a new_postulation: va en
+        // Postulaciones para que quien silenció Equipos no pierda los cambios de su nómina.
+        "team_member_joined" -> Category.POSTULATIONS to "🙋 "
+        "match_filled" -> Category.POSTULATIONS to "🎉 "
         "postulation_rejected" -> Category.POSTULATIONS to "📋 "
+        // Se le cayó una postulación por choque de horario: es de las suyas, no general.
+        "postulation_cancelled" -> Category.POSTULATIONS to "📋 "
         "team_invite" -> Category.TEAMS to "👥 "
         "team_priority", "team_window_opened" -> Category.TEAMS to "👥 "
+        // Canal propio: se puede silenciar la racha sin perder los avisos de partidos.
+        "streak_at_risk" -> Category.GAMIFICATION to "🔥 "
+        // Insignia ganada (una sola push aunque sean varias): mismo canal que la racha.
+        "badge_earned" -> Category.GAMIFICATION to "🏅 "
+        // Ascenso o descenso de división al cerrar la semana: mismo canal.
+        "league_promoted" -> Category.GAMIFICATION to "🏆 "
+        "league_demoted" -> Category.GAMIFICATION to "📉 "
         else -> Category.GENERAL to ""
     }
 
@@ -115,19 +135,28 @@ object NotificationHelper {
      * El intent-filter en AndroidManifest.xml acepta el esquema "eldraft://".
      */
     private fun deepLinkUri(type: String?, extraId: String?): android.net.Uri? = when (type) {
-        "new_postulation" ->
+        "new_postulation", "team_member_joined", "match_filled" ->
             extraId?.let { android.net.Uri.parse("eldraft://applicants/$it") }
                 ?: android.net.Uri.parse("eldraft://tab/organizo")
-        "postulation_approved", "postulation_rejected", "convocatory_cancelled" ->
+        "postulation_approved", "postulation_rejected", "postulation_cancelled", "convocatory_cancelled" ->
             android.net.Uri.parse("eldraft://tab/juego")
         "new_convocatory", "convocatory_reminder" ->
             android.net.Uri.parse("eldraft://tab/buscar_cupo")
+        // [extraId] es el teamId, pero el detalle del equipo solo lo ve un miembro
+        // activo (el backend responde 404 a una invitación pendiente): se abre la
+        // pestaña Invitaciones, donde se acepta.
         "team_invite" ->
             android.net.Uri.parse("eldraft://teams/invitations")
         "team_priority" ->
             android.net.Uri.parse("eldraft://tab/juego")
         "team_window_opened" ->
             android.net.Uri.parse("eldraft://tab/organizo")
+        "streak_at_risk" ->
+            android.net.Uri.parse("eldraft://season")
+        "badge_earned" ->
+            android.net.Uri.parse("eldraft://badges")
+        "league_promoted", "league_demoted" ->
+            android.net.Uri.parse("eldraft://league")
         else -> null
     }
 
@@ -135,7 +164,8 @@ object NotificationHelper {
      * Muestra una notificación local, eligiendo canal/emoji/grupo según [type].
      * Comprueba el permiso POST_NOTIFICATIONS (Android 13+) para no lanzar
      * SecurityException si no está concedido.
-     * [extraId] es el ID de convocatoria cuando el backend lo incluye en el payload.
+     * [extraId] es el ID de convocatoria cuando el backend lo incluye en el payload
+     * (o el teamId en `team_invite`).
      */
     fun show(
         context: Context,
@@ -176,6 +206,7 @@ object NotificationHelper {
         val notification = NotificationCompat.Builder(context, category.channelId)
             .setSmallIcon(R.drawable.ic_stat_eldraft)
             .setColor(brandColor(context))
+            .setLargeIcon(MascotLargeIcon.forPush(context, type))
             .setContentTitle(emoji + title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

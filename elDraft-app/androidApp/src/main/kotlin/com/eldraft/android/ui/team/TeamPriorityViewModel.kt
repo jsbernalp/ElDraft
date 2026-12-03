@@ -15,6 +15,14 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Qué respondió el jugador: decide el sonido y el snackbar de la pantalla. */
+enum class TeamPriorityReply {
+    /** "Voy": el backend lo aprueba al instante, ya tiene su cupo. */
+    JOINED,
+    /** "No puedo". */
+    DECLINED,
+}
+
 /** Convocatorias de mis equipos esperando mi "Voy" / "No puedo" (pestaña Juego). */
 data class TeamPriorityUiState(
     val invites: List<TeamPriorityInvite> = emptyList(),
@@ -22,8 +30,8 @@ data class TeamPriorityUiState(
     /** Convocatoria cuya respuesta está en vuelo (deshabilita sus botones). */
     val respondingId: String? = null,
     val error: String? = null,
-    /** True un instante tras responder, para avisar con un snackbar. */
-    val responded: Boolean = false,
+    /** La respuesta recién confirmada por el backend, un instante, para avisar con un snackbar. */
+    val reply: TeamPriorityReply? = null,
 )
 
 class TeamPriorityViewModel(
@@ -68,11 +76,11 @@ class TeamPriorityViewModel(
                 _state.update {
                     it.copy(
                         respondingId = null,
-                        responded = true,
+                        reply = if (accept) TeamPriorityReply.JOINED else TeamPriorityReply.DECLINED,
                         invites = it.invites.filterNot { i -> i.convocatory.id == convocatoryId },
                     )
                 }
-                // Un "Voy" crea una postulación: la lista de Juego debe recargarse.
+                // Un "Voy" crea una postulación ya aprobada: la lista de Juego debe recargarse.
                 refreshBus.emit(RefreshEvent.MY_POSTULATIONS)
             } catch (e: Exception) {
                 _state.update { it.copy(respondingId = null, error = e.userMessage("No se pudo enviar tu respuesta")) }
@@ -84,5 +92,5 @@ class TeamPriorityViewModel(
 
     fun clearError() = _state.update { it.copy(error = null) }
 
-    fun clearResponded() = _state.update { it.copy(responded = false) }
+    fun clearReply() = _state.update { it.copy(reply = null) }
 }

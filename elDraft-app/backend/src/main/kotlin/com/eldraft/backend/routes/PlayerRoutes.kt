@@ -3,6 +3,8 @@ package com.eldraft.backend.routes
 import com.eldraft.backend.plugins.currentUserId
 import com.eldraft.backend.repository.PlayerProfileRecord
 import com.eldraft.backend.repository.ProfileUpsert
+import com.eldraft.backend.service.BadgeService
+import com.eldraft.backend.service.CardService
 import com.eldraft.backend.service.PlayerService
 import io.ktor.http.*
 import io.ktor.server.application.*
@@ -12,8 +14,15 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.serialization.Serializable
 import org.koin.ktor.ext.get
+import org.slf4j.LoggerFactory
 import java.util.UUID
 
+/**
+ * Ficha técnica (El Cromo). `badges` (capa 3b): claves de las insignias ganadas,
+ * la más antigua primero; vacía si no tiene o si falló la consulta. `cards`
+ * (capa 3c): colores (yellow | red) de sus tarjetas activas, la más antigua
+ * primero. La ficha es pública: solo viajan colores, ni motivo ni partido.
+ */
 @Serializable
 data class PlayerProfileDto(
     val userId: String,
@@ -28,7 +37,9 @@ data class PlayerProfileDto(
     val skillScore: Double = 5.0,
     val sportsmanshipScore: Double = 5.0,
     val responsibilityScore: Double = 5.0,
-    val totalMatches: Int = 0
+    val totalMatches: Int = 0,
+    val badges: List<String> = emptyList(),
+    val cards: List<String> = emptyList(),
 )
 
 /** Cuerpo para crear/actualizar la ficha técnica. */
@@ -41,8 +52,28 @@ data class UpdateProfileRequest(
     val build: String? = null
 )
 
+private val log = LoggerFactory.getLogger("PlayerRoutes")
+
 fun Route.playerRoutes() {
     val playerService = application.get<PlayerService>()
+    val badgeService = application.get<BadgeService>()
+    val cardService = application.get<CardService>()
+
+    // Las insignias son un añadido del Cromo: si fallan, la ficha sale igual.
+    fun badgesOf(userId: UUID): List<String> = try {
+        badgeService.earnedKeys(userId).map { it.key }
+    } catch (e: Exception) {
+        log.warn("Cromo sin insignias para $userId: ${e.message}")
+        emptyList()
+    }
+
+    // Igual las tarjetas: solo colores, y si fallan, ninguna.
+    fun cardsOf(userId: UUID): List<String> = try {
+        cardService.activeColors(listOf(userId))[userId].orEmpty().map { it.key }
+    } catch (e: Exception) {
+        log.warn("Cromo sin tarjetas para $userId: ${e.message}")
+        emptyList()
+    }
 
     route("/players") {
         // Ficha técnica pública de un jugador (El Cromo). No requiere ser el dueño.
@@ -50,7 +81,7 @@ fun Route.playerRoutes() {
             val id = parseUuid(call.parameters["id"])
             val profile = playerService.getProfile(id)
                 ?: throw NoSuchElementException("El jugador no tiene ficha técnica")
-            call.respond(HttpStatusCode.OK, profile.toDto())
+            call.respond(HttpStatusCode.OK, profile.toDto(badgesOf(id), cardsOf(id)))
         }
 
         authenticate("firebase-auth") {
@@ -78,7 +109,8 @@ fun Route.playerRoutes() {
                         build = body.build
                     )
                 )
-                call.respond(HttpStatusCode.OK, saved.toDto())
+                // Con sus insignias: el cliente reemplaza el Cromo con esta respuesta.
+                call.respond(HttpStatusCode.OK, saved.toDto(badgesOf(authUid), cardsOf(authUid)))
             }
         }
     }
@@ -93,7 +125,7 @@ private fun parseUuid(raw: String?): UUID {
     }
 }
 
-private fun PlayerProfileRecord.toDto() = PlayerProfileDto(
+private fun PlayerProfileRecord.toDto(badges: List<String>, cards: List<String>) = PlayerProfileDto(
     userId = userId.toString(),
     positionPrimary = positionPrimary,
     positionSecondary = positionSecondary,
@@ -106,5 +138,7 @@ private fun PlayerProfileRecord.toDto() = PlayerProfileDto(
     skillScore = skillScore,
     sportsmanshipScore = sportsmanshipScore,
     responsibilityScore = responsibilityScore,
-    totalMatches = totalMatches
+    totalMatches = totalMatches,
+    badges = badges,
+    cards = cards,
 )
